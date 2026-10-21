@@ -20,6 +20,7 @@
  */
 
 import { ModelingOutput } from "@/types/plan4";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 export interface ConsistencyCheckResult {
   isConsistent: boolean;
@@ -71,7 +72,7 @@ const FIELD_PROBES: FieldProbe[] = [
     field: "target_price",
     label: "target price",
     expected: (m) => (m?.baseTargetPrice ? Math.round(m.baseTargetPrice) : null),
-    pattern: /(?:target price|tp|fair value|price target|valuation)(?:\s+\w+){0,4}?\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)/i,
+    pattern: /(?:target price|price target|fair value)(?:\s+\w+){0,3}?\s*(?:of|is|at|:)?\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)(?!\s*(?:cr|crore|lakh|mn|billion|trillion|%))/i,
     tolerance: 0.05,
     severity: "high",
   },
@@ -141,7 +142,12 @@ const FIELD_PROBES: FieldProbe[] = [
   {
     field: "net_debt",
     label: "net debt",
-    expected: (_m, fin) => num(fin?.netDebtCr),
+    expected: (m, fin) => {
+      if (m?.assumptions?.netDebtCr !== undefined) {
+        return num(m.assumptions.netDebtCr);
+      }
+      return num(fin?.netDebtCr);
+    },
     pattern: /net debt(?:\s+of|\s+is|\s*[:=])?\s*(?:₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:cr|crore|lakh|mn|million)?/i,
     tolerance: 0.05,
     severity: "medium",
@@ -179,7 +185,14 @@ export class ConsistencyCheckerTool {
       };
     }
 
+    const ticker = ((extractedFinancials as any)?.ticker ?? (modelOutput?.assumptions as any)?.ticker ?? "") as string;
+    const companyName = ((extractedFinancials as any)?.companyName ?? (modelOutput?.assumptions as any)?.companyName ?? "") as string;
+    const isBank = isFinancialOrBank(ticker, companyName) || modelOutput?.modelType === "p_bv_banking";
+
     for (const probe of FIELD_PROBES) {
+      if (isBank && (probe.field === "ebitda" || probe.field === "ebitda_margin" || probe.field === "net_debt")) {
+        continue;
+      }
       const expected = probe.expected(modelOutput, extractedFinancials);
       if (expected === null) continue; // truth unknown for this field — nothing to compare
 

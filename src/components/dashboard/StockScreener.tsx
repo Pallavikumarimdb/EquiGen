@@ -585,9 +585,18 @@ function CompanyDetailSidebar({
   onClose: () => void;
   onLaunch: () => void;
 }) {
+  const capBucket =
+    company.marketCapCr >= 50000 ? "Large Cap" : company.marketCapCr >= 15000 ? "Mid Cap" : "Small Cap";
+
   const metrics = [
-    { label: "CMP", value: `Rs.${company.cmp.toLocaleString("en-IN")}` },
-    { label: "Market Cap", value: formatCr(company.marketCapCr) },
+    {
+      label: "CMP (1D Change)",
+      value:
+        company.change1D != null
+          ? `Rs.${company.cmp.toLocaleString("en-IN")} (${company.change1D >= 0 ? "+" : ""}${company.change1D.toFixed(2)}%)`
+          : `Rs.${company.cmp.toLocaleString("en-IN")}`,
+    },
+    { label: "Market Cap", value: `${formatCr(company.marketCapCr)} (${capBucket})` },
     { label: "P/E Ratio", value: num(company.peRatio) },
     { label: "P/B Ratio", value: num(company.pbRatio) },
     { label: "ROE", value: company.roe != null ? `${company.roe.toFixed(1)}%` : "--" },
@@ -599,16 +608,19 @@ function CompanyDetailSidebar({
     },
     {
       label: "Debt / Equity",
-      value: company.debtToEquity != null ? company.debtToEquity.toFixed(2) : "--",
+      value: company.debtToEquity === 0 ? "0.00x (Debt Free)" : company.debtToEquity != null ? `${company.debtToEquity.toFixed(2)}x` : "--",
     },
     {
       label: "Dividend Yield",
       value: company.dividendYield != null ? `${company.dividendYield.toFixed(2)}%` : "--",
     },
-    { label: "ISIN", value: company.isin },
-    { label: "Exchange", value: company.exchange },
-    { label: "Headquarters", value: company.headquarters },
-    { label: "Employees", value: company.employees },
+    { label: "ISIN Code", value: company.isin },
+    { label: "Primary Exchange", value: company.exchange },
+    { label: "Capitalization Tier", value: capBucket },
+    {
+      label: "Capital Efficiency",
+      value: company.roe != null && company.roe >= 20 ? "High Compounding (≥20%)" : company.roe != null ? "Moderate" : "Under Review",
+    },
   ];
 
   const roeStrength =
@@ -675,11 +687,13 @@ function CompanyDetailSidebar({
           {/* Description */}
           <div className="px-5 py-4 border-b border-[#E2DFD6]">
             <p className="text-xs text-[#4A4844] leading-relaxed">{company.description}</p>
-            {company.founded && (
-              <p className="text-[10px] text-[#9A9590] mt-2 font-medium">
-                Founded {company.founded} · {company.headquarters}
-              </p>
-            )}
+            <div className="flex items-center gap-2 mt-2 pt-2 border-t border-[#ECE8DF] text-[10px] text-[#7A7569] font-mono">
+              <span>ISIN: {company.isin}</span>
+              <span>•</span>
+              <span>{company.exchange} Listed</span>
+              <span>•</span>
+              <span className="font-sans font-semibold text-[#1A1917]">{capBucket}</span>
+            </div>
           </div>
 
           {/* Signals */}
@@ -725,15 +739,34 @@ function CompanyDetailSidebar({
             </div>
           </div>
 
-          {/* Tags */}
+          {/* Institutional Profile Tags */}
           <div className="px-5 py-4">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-[#9A9590] mb-3">Classification Tags</h3>
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-[#9A9590] mb-3">Institutional Profile & Quality Attributes</h3>
             <div className="flex flex-wrap gap-1.5">
-              {company.tags.map((tag) => (
-                <span key={tag} className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#1A1917]/5 text-[#4A4844] border border-[#E2DFD6]">
-                  {tag}
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
+                {company.sector}
+              </span>
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200">
+                {company.industry}
+              </span>
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200">
+                {capBucket}
+              </span>
+              {company.debtToEquity === 0 && (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  Zero Debt / Net Cash
                 </span>
-              ))}
+              )}
+              {company.roe != null && company.roe >= 18 && (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                  High ROE Compounder ({company.roe.toFixed(1)}%)
+                </span>
+              )}
+              {company.revenueGrowthYoy != null && company.revenueGrowthYoy >= 15 && (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                  High Topline Growth (+{company.revenueGrowthYoy.toFixed(1)}%)
+                </span>
+              )}
             </div>
           </div>
         </div>

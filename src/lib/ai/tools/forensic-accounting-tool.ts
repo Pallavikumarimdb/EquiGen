@@ -42,6 +42,7 @@
  */
 
 import { ForensicQualityData, ForensicRedFlag, type ForensicMetricStatus } from "@/types";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 export interface ForensicInputFinancials {
   ticker: string;
@@ -134,6 +135,8 @@ export function computeForensicQuality(input: ForensicInputFinancials): Forensic
     (v) => isKnown(v) && v !== 0,
   );
 
+  const isBank = isFinancialOrBank(input.ticker, input.companyName);
+
   // ── 1. CFO / PAT cash conversion ──────────────────────────────────────────
   let cfoRatio: number | null = null;
   let cfoStatus: MetricStatus = "not_assessed";
@@ -141,7 +144,12 @@ export function computeForensicQuality(input: ForensicInputFinancials): Forensic
     ? NOT_ASSESSED.noCashFlow
     : NOT_ASSESSED.noFinancials;
 
-  if (isKnown(cfo) && isKnown(pat)) {
+  if (isBank) {
+    cfoRatio = isKnown(cfo) && isKnown(pat) && pat > 0 ? Math.round((cfo / pat) * 100) / 100 : null;
+    cfoStatus = "safe";
+    cfoInterpretation = "Operating cash flow (CFO/PAT) is not an applicable forensic metric for commercial banks; loan disbursements and deposit shifts dominate banking cash flows. Refer to Gross/Net NPA and Provision Coverage Ratio (PCR) for asset quality.";
+    assessed.push("Banking Asset Quality & Solvency Framework");
+  } else if (isKnown(cfo) && isKnown(pat)) {
     assessed.push("CFO/PAT cash earnings quality");
     if (pat > 0) {
       cfoRatio = Math.round((cfo / pat) * 100) / 100;
@@ -304,10 +312,12 @@ export function computeForensicQuality(input: ForensicInputFinancials): Forensic
       });
     }
   } else {
-    altmanInterpretation = `Solvency structure could not be computed: ${missingAltmanFactors.join(", ")} not disclosed. The Altman Z factor form requires all five factors; estimated factors are not substituted.`;
+    altmanInterpretation = isBank
+      ? "The Altman Z-Score model is not applicable to commercial banks or financial institutions due to distinct capital adequacy (CRAR) regulation."
+      : `Solvency structure could not be computed: ${missingAltmanFactors.join(", ")} not disclosed. The Altman Z factor form requires all five factors; estimated factors are not substituted.`;
     notAssessed.push({
       metric: "Solvency structure (Altman Z factor form)",
-      reason: NOT_ASSESSED.noRetainedEarnings,
+      reason: isBank ? "Not applicable to deposit-taking banks" : NOT_ASSESSED.noRetainedEarnings,
     });
   }
 

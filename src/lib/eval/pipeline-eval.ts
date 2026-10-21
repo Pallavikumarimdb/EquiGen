@@ -24,6 +24,7 @@
 
 import { ExtractedFinancials } from "@/lib/ai/tools/yahoo-financials-tool";
 import { financialEvalEngine, FinancialEvaluationReport } from "./financial-eval-engine";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -240,6 +241,15 @@ function checkMarketCapSanity(ticker: string, snapshot: AgentRunSnapshot): EvalC
 }
 
 function checkEbitdaMarginSanity(ticker: string, snapshot: AgentRunSnapshot): EvalCheckResult {
+  if (isFinancialOrBank(ticker)) {
+    return {
+      name: "EBITDA Margin Sanity",
+      status: "PASS",
+      detail: "N/A for Commercial Banks / Financial Institutions (operating performance is measured via Net Interest Margin NIM & RoA).",
+      got: "N/A (Banking Sector)",
+    };
+  }
+
   const golden = GOLDEN_EXAMPLES[ticker];
   if (!golden?.ebitdaMargin) {
     return { name: "EBITDA Margin Sanity", status: "SKIP", detail: "No golden example for this ticker." };

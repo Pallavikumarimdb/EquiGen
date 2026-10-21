@@ -87,7 +87,7 @@ export interface ExtractFinancialsMilestone extends BaseMilestone {
 export interface BuildFinancialModelMilestone extends BaseMilestone {
   type: "build_financial_model";
   config: {
-    modelType: "dcf" | "three_statement" | "sotp" | "ev_ebitda";
+    modelType: "dcf" | "three_statement" | "sotp" | "ev_ebitda" | "p_bv_banking";
     projectionYears: number;
     runMonteCarlo: boolean;
     runSensitivity: boolean;
@@ -328,7 +328,7 @@ export interface MacroDriverConfig {
 }
 
 export interface ModelingOutput {
-  modelType: "dcf" | "three_statement" | "sotp" | "ev_ebitda";
+  modelType: "dcf" | "three_statement" | "sotp" | "ev_ebitda" | "p_bv_banking";
   baseTargetPrice: number;
   bullCasePrice: number;
   bearCasePrice: number;

@@ -2,7 +2,8 @@
 
 import React from "react";
 import { EquityResearchData } from "@/types";
-import { DollarSign, Percent, Scale, Activity, BarChart2, Shield } from "lucide-react";
+import { DollarSign, Percent, Scale, Activity, BarChart2, Shield, BookOpen } from "lucide-react";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 interface MetricGridProps {
   reportData: EquityResearchData;
@@ -47,32 +48,63 @@ export function MetricGrid({ reportData }: MetricGridProps) {
   const rawMarketCap = comp?.marketCap ?? assumptions?.marketCapCr ?? assumptions?.marketCap ?? valuation?.marketCap;
   const marketCapVal = parseNum(rawMarketCap);
 
-  const raw52W = comp?.highLow52W || assumptions?.highLow52W || assumptions?.range52W || null;
+  const isBank = isFinancialOrBank(reportData?.company?.ticker, reportData?.company?.name, reportData?.company?.sector);
+
+  // Price to Book for Banks / NBFCs
+  const rawPb = valuation?.priceToBook ?? valuation?.pb ?? (comp as any)?.priceToBook ?? (comp as any)?.pbRatio ?? assumptions?.priceToBook ?? assumptions?.pb;
+  const pbVal = parseNum(rawPb);
+
+  // Institutional metric: Cash Conversion (CFO / PAT ratio) from forensic analysis
+  const forensic = reportData?.forensicAnalysis;
+  const cfoPatRatio = forensic?.cfoToPatRatio?.ratio != null ? forensic.cfoToPatRatio.ratio : null;
+
+  // Fallback institutional metric: Operating EBITDA margin
+  const latestMargin = latestSummary?.ebitdaMargin ?? assumptions?.ebitdaMargin ?? (comp as any)?.ebitdaMargin;
+  const marginVal = parseNum(latestMargin);
 
   const metrics = [
     {
       label: "P/E Ratio",
       value: peVal != null ? `${peVal.toFixed(1)}x` : "—",
-      subtext: peVal != null ? "Reported P/E" : "Under Review",
+      subtext: peVal != null ? "Valuation Multiple" : "Under Review",
       icon: Activity,
     },
-    {
-      label: "EV / EBITDA",
-      value: evEbitdaVal != null ? `${evEbitdaVal.toFixed(1)}x` : "—",
-      subtext: evEbitdaVal != null ? "Enterprise Multiple" : "Under Review",
-      icon: BarChart2,
-    },
+    isBank
+      ? {
+          label: "Price to Book (P/BV)",
+          value: pbVal != null ? `${pbVal.toFixed(2)}x` : "—",
+          subtext: pbVal != null ? (pbVal < 1.0 ? "Discount to Net Worth" : pbVal <= 2.5 ? "Fair Bank Franchise" : "Premium Lender Valuation") : "Banking Multiple",
+          icon: BookOpen,
+        }
+      : {
+          label: "EV / EBITDA",
+          value: evEbitdaVal != null ? `${evEbitdaVal.toFixed(1)}x` : "—",
+          subtext: evEbitdaVal != null ? "Enterprise Multiple" : "Under Review",
+          icon: BarChart2,
+        },
     {
       label: "Return on Equity (ROE)",
       value: roeVal != null ? `${roeVal.toFixed(1)}%` : "—",
-      subtext: roeVal != null ? "Return metric" : "Under Review",
+      subtext: roeVal != null && roeVal >= 18 ? "High Capital Efficiency" : roeVal != null ? "Return on Capital" : "Under Review",
       icon: Percent,
     },
     {
       label: "Debt / Equity",
       value: deVal != null ? `${deVal.toFixed(2)}x` : "—",
-      subtext: deVal != null ? "Financial leverage" : "Under Review",
+      subtext: deVal != null ? (deVal === 0 ? "Debt Free / Net Cash" : deVal <= 0.5 ? "Conservative Balance Sheet" : "Financial Leverage") : "Under Review",
       icon: Scale,
+    },
+    {
+      label: isBank ? "Lending Cash Flow" : "Cash Conversion (CFO/PAT)",
+      value: cfoPatRatio != null ? `${cfoPatRatio.toFixed(2)}x` : marginVal != null ? `${marginVal.toFixed(1)}%` : "—",
+      subtext: isBank
+        ? "Loan Book Outflow (N/A for Lenders)"
+        : cfoPatRatio != null
+        ? (cfoPatRatio >= 1.0 ? "High Cash Quality (≥1.0x)" : "Accrual Divergence (<1.0x)")
+        : marginVal != null
+        ? "EBITDA Margin"
+        : "Earnings Quality",
+      icon: Shield,
     },
     {
       label: "Market Capitalization",
@@ -81,14 +113,8 @@ export function MetricGrid({ reportData }: MetricGridProps) {
         : typeof comp?.marketCap === "string" && comp.marketCap
         ? comp.marketCap
         : "—",
-      subtext: marketCapVal != null ? "Current market cap" : "Under Review",
+      subtext: marketCapVal != null ? (marketCapVal >= 50000 ? "Large Cap" : marketCapVal >= 15000 ? "Mid Cap" : "Small Cap") : "Under Review",
       icon: DollarSign,
-    },
-    {
-      label: "52-Week Range",
-      value: raw52W || "—",
-      subtext: raw52W ? "52W High / Low" : "Under Review",
-      icon: Shield,
     },
   ];
 

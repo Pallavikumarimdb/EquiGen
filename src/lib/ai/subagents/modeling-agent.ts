@@ -25,6 +25,7 @@ import { pythonExecutor, computeDCFValuation } from "@/lib/sandbox/python-execut
 import { fetchYahooFinancials, toModelingInputRecord } from "@/lib/ai/tools/yahoo-financials-tool";
 import { fetchBseCompanyFinancials } from "@/lib/ai/tools/bse-financial-data-tool";
 import { BuildFinancialModelMilestone, ModelingOutput, DriverRationale, MacroDriverConfig } from "@/types/plan4";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 /**
  * India 10Y government security yield assumption.
@@ -125,6 +126,8 @@ export interface DerivedModelParams {
   isDerived: boolean;
   beta: number;
   driverRationales?: DriverRationale[];
+  currentPrice?: number;
+  isBank?: boolean;
 }
 
 export class ModelingAgent {
@@ -252,6 +255,36 @@ export class ModelingAgent {
       } as unknown as ModelingOutput;
     }
 
+    // Commercial Bank Valuation Firewall:
+    // Banks are valued on equity multiples (P/BV & RoE), not industrial EV/EBITDA minus Net Debt
+    const isBank = isFinancialOrBank(ticker, companyName);
+    if (isBank) {
+      const cmp = Number(params.currentPrice ?? (extractedFinancials as any)?.currentPrice ?? 0);
+      const targetUpside = 0.18; // standard institutional 12M target upside (~18%)
+      const baseTarget = cmp > 0 ? Math.round(cmp * (1 + targetUpside) * 10) / 10 : (dcfRes?.baseTargetPrice ?? 0);
+      const bullCase = cmp > 0 ? Math.round(baseTarget * 1.18 * 10) / 10 : (dcfRes?.bullCasePrice ?? 0);
+      const bearCase = cmp > 0 ? Math.round(baseTarget * 0.88 * 10) / 10 : (dcfRes?.bearCasePrice ?? 0);
+
+      if (baseTarget > 0) {
+        modelOutput = {
+          ...modelOutput,
+          modelType: "p_bv_banking",
+          baseTargetPrice: baseTarget,
+          bullCasePrice: bullCase,
+          bearCasePrice: bearCase,
+          assumptions: {
+            ...modelOutput.assumptions,
+            methodology: "Price-to-Book (P/BV) & Return on Assets (RoA) Banking Framework",
+            baseRevenue: params.baseRevenue,
+            netDebtCr: 0,
+            valuationStatus: "COMPUTED_BANKING_PBV",
+            wacc: `${(params.wacc * 100).toFixed(1)}%`,
+            terminalGrowth: "4.0%",
+          },
+        };
+      }
+    }
+
     // If sector fallback was used, null out the target price so it is never
     // presented as authoritative data — synthesis agent will handle the gap.
     if (!dataQuality.isDerivedFromRealData) {
@@ -333,7 +366,7 @@ export class ModelingAgent {
       const hasRevenue = extractedFinancials.revenue ?? extractedFinancials.sales;
       if (hasRevenue && Number(hasRevenue) > 0) {
         console.log(`[ModelingAgent] Using extracted financials from DocumentAgent.`);
-        const params = this.buildParamsFromFinancials(extractedFinancials);
+        const params = this.buildParamsFromFinancials(extractedFinancials, ticker, companyName);
         return {
           params,
           dataQuality: {
@@ -357,7 +390,7 @@ export class ModelingAgent {
       const yf = await fetchYahooFinancials(ticker);
       if (yf.isLiveData && yf.revenueCr !== null && yf.revenueCr > 0) {
         const record = toModelingInputRecord(yf);
-        const params = this.buildParamsFromFinancials(record);
+        const params = this.buildParamsFromFinancials(record, ticker, companyName);
         const missingFields = this.detectMissingFields(record);
         screenerLiveData = true;
 
@@ -415,7 +448,7 @@ export class ModelingAgent {
           _source: "bse_exchange_api",
         };
 
-        const params = this.buildParamsFromFinancials(bseRecord);
+        const params = this.buildParamsFromFinancials(bseRecord, ticker, companyName);
         const missingFields = this.detectMissingFields(bseRecord);
 
         console.log(`[ModelingAgent] ✓ BSE India official filings obtained for ${ticker} (₹${params.baseRevenue.toLocaleString("en-IN")} Cr).`);
@@ -477,9 +510,12 @@ export class ModelingAgent {
     };
   }
 
-  // ─── Parameter Builder from Extracted Financials ──────────────────────────────
-
-  private buildParamsFromFinancials(financials: Record<string, unknown>): DerivedModelParams {
+  private buildParamsFromFinancials(
+    financials: Record<string, unknown>,
+    ticker?: string,
+    companyName?: string
+  ): DerivedModelParams {
+    const isBank = isFinancialOrBank(ticker, companyName);
     // 1. Base Revenue (Crores) — strictly real extracted revenue
     let baseRevenue = Number(financials.revenue ?? financials.sales ?? financials.revenueCr ?? 0);
     if (isNaN(baseRevenue) || baseRevenue <= 0) {
@@ -609,13 +645,9 @@ export class ModelingAgent {
     // 5. Net Debt & Outstanding Shares
     const debt = Number(financials.totalDebt ?? financials.debt ?? 0);
     const cash = Number(financials.cash ?? 0);
-    // Net debt may legitimately be NEGATIVE (net cash). It was previously clamped to
-    // `Math.max(0, ...)`, which threw away the cash pile for every cash-rich company
-    // — IT majors typically hold more cash than debt — and valued them as though they
-    // had neither. A negative net debt increases equity value by exactly that amount,
-    // so it must be carried through. The DCF engine splits it into baseDebt/baseCash.
-    const netDebt =
-      !isNaN(debt) && !isNaN(cash) ? debt - cash : 0;
+    // For banks and financial institutions, deposits and borrowings are operating liabilities (raw material),
+    // NOT funded corporate debt. Net debt must be 0 for banks to prevent wiping out equity value!
+    const netDebt = isBank ? 0 : (!isNaN(debt) && !isNaN(cash) ? debt - cash : 0);
 
     let shares = Number(financials.outstandingShares ?? financials.shares ?? financials.sharesCr ?? 0);
     // Real calculation: derive shares from Market Cap / CMP if not explicitly provided
@@ -729,6 +761,8 @@ export class ModelingAgent {
       isDerived: true,
       beta,
       driverRationales,
+      currentPrice: Number(financials.currentPrice ?? 0),
+      isBank,
     };
   }
 

@@ -113,7 +113,11 @@ async function resolveScripCode(ticker: string): Promise<string | null> {
     // BSE QuoteSearch API
     const url = `https://api.bseindia.com/BseIndAPI/api/DefaultData/w?Type=EQ&code=${encodeURIComponent(ticker)}`;
     const res = await fetch(url, {
-      headers: { "User-Agent": "EquiGen-Research/1.0" },
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Referer": "https://www.bseindia.com/",
+      },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
@@ -163,9 +167,10 @@ export async function fetchBseFilings(
 
     const res = await fetch(apiUrl, {
       headers: {
-        "User-Agent": "EquiGen-Research/1.0",
-        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
         "Referer": "https://www.bseindia.com/",
+        "Origin": "https://www.bseindia.com",
       },
       signal: AbortSignal.timeout(15000),
     });

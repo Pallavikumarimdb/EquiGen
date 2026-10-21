@@ -23,6 +23,7 @@ import { prisma } from "@/lib/db";
 import { getModelForRequest, recordActualUsage, getFallbackGroqModel, FALLBACK_GROQ_MODEL } from "@/lib/ai/model-router";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import type { ConcallTranscriptResult } from "../tools/concall-transcript-tool";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 export interface SynthesisInput {
   planId: string;
@@ -185,6 +186,11 @@ function buildExecutiveSummaryPrompt(input: SynthesisInput): string {
     ? `Peer benchmark summary:\n${mi.benchmarkTableMarkdown.slice(0, 600)}`
     : "Peer benchmark: not yet available.";
 
+  const isBank = isFinancialOrBank(input.ticker, input.companyName);
+  const impliedRating = m && mi?.currentPrice && mi.currentPrice > 0 && m.baseTargetPrice > 0
+    ? (m.baseTargetPrice > mi.currentPrice * 1.15 ? "BUY" : m.baseTargetPrice > mi.currentPrice ? "ACCUMULATE" : "HOLD")
+    : null;
+
   return `Write an Executive Summary for ${input.companyName} (NSE: ${input.ticker}) for an institutional equity research initiation report.
 
 Available data:
@@ -192,11 +198,14 @@ Available data:
 - Live market data: ${marketDataLines.length > 0 ? marketDataLines.join("; ") : "not available"}
 - Credit profile: ${creditRating}
 - ${peerBenchmark}
+${impliedRating ? `- Target Rating: ${impliedRating} (ensure your recommendation throughout is strictly ${impliedRating}, never contradict this)` : ""}
 
 The executive summary must:
 1. State the investment rating and target price (if modeled and available).
 2. Summarize the 3 most important investment thesis points supported by the data above.
-3. Mention the DCF methodology and key assumptions if valuation data is available.
+${isBank 
+  ? `3. CRITICAL: This is a COMMERCIAL BANK / FINANCIAL INSTITUTION. DO NOT mention EBITDA, EBITDA margin, factories, supply chains, volume growth, pricing mix, or PLI subsidies. Focus on Net Interest Income (NII), Net Interest Margin (NIM), CASA deposit ratio, Asset Quality (GNPAs and credit costs), and Return on Assets (RoA) / Return on Equity (RoE). Mention valuation is anchored on Price to Book Value (P/BV) and book value compounding.`
+  : `3. Mention the DCF methodology and key assumptions if valuation data is available.`}
 4. Include current market price, market cap and P/E if provided.
 5. Be 180–250 words.`;
 }
@@ -245,6 +254,8 @@ Keep this to 80–100 words.`;
     ? `Model inputs sourced from: ${financialSource} (real financial data).`
     : `⚠️ IMPORTANT: Model used sector-average fallback constants (source: ${financialSource}) — actual financial data was unavailable. DO NOT present target price as research-grade. State this limitation clearly in the section.`;
 
+  const isBank = isFinancialOrBank(input.ticker, input.companyName);
+
   return `Write the Financial Analysis section for ${input.companyName} (NSE: ${input.ticker}).
 
 DCF Model Output:
@@ -263,7 +274,7 @@ Market intelligence:
 Rules:
 1. Summarize based ONLY on the above data.
 2. ${isDerivedFromReal ? "Mention that model inputs were sourced from real exchange filings." : "You MUST include a clear disclaimer that the financial model used sector-average fallback constants, not actual audited financials. This is mandatory."}
-3. Do not fabricate CAGR percentages or margin figures not present in the model output.
+${isBank ? `3. CRITICAL: This is a COMMERCIAL BANK. Discuss Net Interest Margin (NIM), Net Interest Income (NII), cost of funds, CASA deposits, and asset quality (GNPA). Never mention EBITDA or industrial manufacturing supply chains.` : `3. Do not fabricate CAGR percentages or margin figures not present in the model output.`}
 Be 150–180 words.`;
 }
 

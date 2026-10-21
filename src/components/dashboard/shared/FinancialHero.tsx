@@ -68,6 +68,18 @@ export function FinancialHero({
 
   const isPositiveUpside = (upside ?? 0) >= 0;
 
+  // 1-Day Price Change (if available from market feeds or performance history)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rawAnyHero = reportData as any;
+  const change1D =
+    typeof rawAnyHero?.change1D === "number"
+      ? rawAnyHero.change1D
+      : typeof (rec as any)?.change1D === "number"
+      ? (rec as any).change1D
+      : typeof (reportData?.companyData as any)?.change1D === "number"
+      ? (reportData?.companyData as any).change1D
+      : null;
+
   // RC-8: Data quality indicators
   // targetPrice === 0 or null means sector fallback was used (baseTargetPrice sentinel)
   const isFallbackData = !targetPrice || targetPrice === 0;
@@ -263,7 +275,18 @@ const auditFreshness = useMemo(
           {/* CMP Block */}
           {cmp !== null && cmp !== undefined && (
             <div className="px-3 py-2 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl hidden sm:block">
-              <div className="text-[10px] uppercase tracking-wider text-[#7A7569] font-bold">CMP</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] uppercase tracking-wider text-[#7A7569] font-bold">CMP</span>
+                {change1D !== null && (
+                  <span
+                    className={`text-[10px] font-bold font-mono px-1.5 py-0.5 rounded leading-none ${
+                      change1D >= 0 ? "text-emerald-800 bg-emerald-100" : "text-rose-800 bg-rose-100"
+                    }`}
+                  >
+                    {change1D >= 0 ? `+${change1D.toFixed(2)}%` : `${change1D.toFixed(2)}%`}
+                  </span>
+                )}
+              </div>
               <div suppressHydrationWarning className="text-base font-bold text-[#3D3A32] font-mono leading-none mt-0.5">
                 ₹{typeof cmp === "number" ? cmp.toLocaleString("en-IN") : cmp}
               </div>
