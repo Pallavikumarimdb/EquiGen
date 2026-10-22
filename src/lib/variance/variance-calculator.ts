@@ -219,3 +219,6 @@ export function calculateVariance(input: VarianceCalculationInput): VarianceCalc
     },
   };
 }
+
+export const calculateEarningsVariance = calculateVariance;
+
