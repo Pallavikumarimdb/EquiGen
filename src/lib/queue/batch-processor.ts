@@ -41,7 +41,10 @@ export class BatchProcessorService {
           status: "running",
           stepIndex: 0,
           createdById: userId || null,
-          orgId: orgId || "default-org",
+          // Do NOT fall back to "default-org": that is the billing-exempt operator org
+          // and silently assigning jobs to it would bypass quota enforcement. Null means
+          // unowned; the tenant guard restricts null-org rows to platform operators.
+          orgId: orgId ?? null,
         },
       });
     }

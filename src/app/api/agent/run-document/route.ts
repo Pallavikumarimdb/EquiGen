@@ -73,10 +73,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Get API key for the org
-    const orgId = plan.session?.orgId ?? "default-org";
+    // Use the verified caller's orgId for API key resolution.
+    // Tenant ownership was already proved above; plan.session?.orgId may be null for
+    // legacy rows and falling back to "default-org" would decrypt the operator key.
+    const orgId = session.orgId;
     const dbKey = await getDecryptedApiKey(orgId, "groq").catch(() => null);
     const apiKey = dbKey || process.env.GROQ_API_KEY || "";
+
 
     // Create SubagentRun record
     const subagentRun = await prisma.subagentRun.create({

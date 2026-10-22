@@ -317,7 +317,10 @@ model CorrectionProposal {
 model ResearchSession {
   id        String   @id @default(uuid())
   reportId  String
-  orgId     String?  @default("default-org")
+  // orgId must be explicitly set at creation time; there is no schema-level default so
+  // that a missing orgId fails loudly rather than silently joining the billing-exempt
+  // operator org ("default-org"). Null means a legacy row that predates tenancy.
+  orgId     String?
   org       Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdBy String   @default("analyst")
   createdAt DateTime @default(now())

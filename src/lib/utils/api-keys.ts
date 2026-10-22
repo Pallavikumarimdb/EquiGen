@@ -28,7 +28,7 @@ function masterKey(): Buffer {
     throw new Error(
       "[api-keys] ENCRYPTION_KEY is not set. Every tenant's stored provider key is " +
         "encrypted with it, so it must be configured rather than defaulted. " +
-        "Generate one with `openssl rand -hex 16` and set it in your .env.",
+        "Generate one with `openssl rand -hex 32` and set it in your .env.",
     );
   }
 
@@ -36,7 +36,7 @@ function masterKey(): Buffer {
   if (key.length !== 32) {
     throw new Error(
       `[api-keys] ENCRYPTION_KEY must be 64 hex characters (32 bytes) for AES-256; got ${key.length} bytes. ` +
-        "Generate one with `openssl rand -hex 16`.",
+        "Generate one with `openssl rand -hex 32`.",
     );
   }
 

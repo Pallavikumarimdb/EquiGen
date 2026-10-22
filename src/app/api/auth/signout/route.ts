@@ -14,11 +14,15 @@ export async function POST(req: NextRequest) {
 
     const response = NextResponse.json({ message: "Signout successful" });
 
-    // 2. Clear cookie by setting it with an expired date
+    // 2. Clear cookie by setting it with an expired date.
+    //    Match the original cookie's Secure + SameSite attributes so strict
+    //    SameSite policies don't prevent the browser from seeing the deletion.
     response.cookies.set({
       name: "session_token",
       value: "",
       httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
       expires: new Date(0),
       path: "/",
     });

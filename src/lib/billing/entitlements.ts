@@ -24,10 +24,19 @@ const ENTITLED_STATUSES = new Set(["active", "pending", "past_due"]);
 export const EXEMPT_ORG_ID = "default-org";
 
 /** Admin accounts with unrestricted, unlimited access */
+// SECURITY: Hardcoded admin emails create a registration-race window — if an attacker
+// registers with one of these emails before the real admin does, they inherit unlimited
+// quota (not auth bypass). Prefer using the ADMIN_EMAIL env var and ensuring admins
+// sign up immediately after deployment. Move emails entirely to env var in a future
+// refactor by removing the hardcoded set below.
 export const ADMIN_EMAILS = new Set<string>([
+  // TODO: Move these to ADMIN_EMAIL env var. Hardcoded emails are in git history
+  // and create a registration-race risk on new deployments.
   "pallavi@gmail.com",
   "pallavilpmt1995@gmail.com",
-  ...(process.env.ADMIN_EMAIL ? [process.env.ADMIN_EMAIL.toLowerCase().trim()] : []),
+  ...(process.env.ADMIN_EMAIL
+    ? process.env.ADMIN_EMAIL.split(",").map((e) => e.toLowerCase().trim()).filter(Boolean)
+    : []),
 ]);
 
 export interface UserContext {

@@ -621,7 +621,10 @@ export class MasterOrchestrator {
     // Save/Upsert completed report into ReportHistory for sidebar history tracking
     if (finalStatus === "completed") {
       reportId = `rep_${planId}`;
-      const activeOrgId = plan.session?.orgId || "default-org";
+      // Use the plan's actual orgId; null for legacy rows that predate tenancy.
+      // Do NOT fall back to "default-org": that would assign the report to the shared
+      // operator org and make it inaccessible to the user who ran it.
+      const activeOrgId = plan.session?.orgId ?? null;
       let activeCreatedById: string | null = null;
       if (plan.session?.createdBy) {
         const userExists = await prisma.user.findUnique({

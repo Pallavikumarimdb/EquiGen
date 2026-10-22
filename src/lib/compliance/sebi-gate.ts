@@ -66,8 +66,11 @@ export function verifySebiCompliance(input: SebiAuditInput): SebiAuditResult {
   if (!hasConflict) missingDisclosures.push("Financial Interest Disclosure (Reg 19(2))");
 
   // Check 3: Registration Number Validation (Reg 20)
-  const regCandidate = input.sebiRegNo || (text.match(/inh[0-9]{8,12}/i) ? text.match(/inh[0-9]{8,12}/i)![0] : "");
-  const hasValidReg = /^inh[0-9]{8,12}$/i.test(regCandidate.trim());
+  // SEBI RA registration numbers are exactly INH + 9 digits (e.g. INH000012345).
+  // The regex here intentionally matches the same format enforced in /api/auth/signup
+  // and /api/approve to prevent a number that passes this check from failing sign-off.
+  const regCandidate = input.sebiRegNo || (text.match(/inh[0-9]{9}/i) ? text.match(/inh[0-9]{9}/i)![0] : "");
+  const hasValidReg = /^INH[0-9]{9}$/i.test(regCandidate.trim());
   checks.push({
     id: "reg_20_sebi_no",
     rule: "SEBI Reg 20 - Valid Registration Identifier",

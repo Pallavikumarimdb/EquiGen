@@ -62,9 +62,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const orgId = plan.session?.orgId ?? "default-org";
+    // Use the verified caller's orgId (not the plan's potentially-null orgId) for
+    // API key resolution. Tenant ownership was already proved above; falling back to
+    // "default-org" here would decrypt the platform operator's shared key instead.
+    const orgId = session.orgId;
     const dbKey = await getDecryptedApiKey(orgId, "groq").catch(() => null);
     const apiKey = dbKey || process.env.GROQ_API_KEY || "";
+
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const subagentRunData: any = {
