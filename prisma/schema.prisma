@@ -33,6 +33,7 @@ model Organization {
   quarterlyForecasts QuarterlyForecast[]
   earningsVariances  EarningsVariance[]
   estimateChanges    EstimateChange[]
+  thesisClaims       ThesisClaim[]
 }
 
 model User {
@@ -649,6 +650,45 @@ model EstimateChange {
 
   @@index([orgId, ticker])
   @@index([orgId, createdAt])
+}
+
+/** Living Thesis Claim tracked across earnings cycles (W8-1). */
+model ThesisClaim {
+  id              String       @id @default(uuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  ticker          String
+  reportId        String?
+  claim           String       // e.g. "EBITDA margins will sustain above 18% on backward integration"
+  driver          String       // e.g. "ebitda_margin", "revenue_growth", "nim", "credit_cost"
+  modelValue      Float        // Base expected value, e.g. 0.18
+  breakThreshold  Float        // Threshold below/above which claim breaks, e.g. 0.16
+  direction       String       // "greater_than" | "less_than"
+  sourceSection   String       // e.g. "investment_thesis", "executive_summary"
+  status          String       @default("intact") // "intact" | "drifting" | "broken" | "not_assessed"
+  lastAssessedAt  DateTime?
+  evidence        String?      // Exact actual number or quote from filing
+  verdictNote     String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  history         ThesisClaimHistory[]
+
+  @@index([orgId, ticker])
+}
+
+/** Historical evaluation record for a thesis claim after a quarterly result (W8-2). */
+model ThesisClaimHistory {
+  id              String       @id @default(uuid())
+  claimId         String
+  claim           ThesisClaim  @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  fiscalQuarter   String       // e.g. "Q2 FY25"
+  observedValue   Float?
+  status          String       // "intact" | "drifting" | "broken" | "not_assessed"
+  evidence        String
+  assessedAt      DateTime     @default(now())
+
+  @@index([claimId])
 }
 
 
