@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required eventId" }, { status: 400 });
     }
 
-    if (!["dismiss", "pin_to_note", "mark_read", "annotate"].includes(action)) {
+    if (!["dismiss", "pin_to_note", "mark_read", "annotate", "mark_relevant"].includes(action)) {
       return NextResponse.json({ error: "Invalid action" }, { status: 400 });
     }
 
@@ -42,13 +42,15 @@ export async function POST(req: NextRequest) {
         eventId,
         isDismissed: action === "dismiss",
         dismissedReason: reason || null,
+        isRelevant: action === "mark_relevant" ? true : action === "dismiss" ? false : null,
         isPinnedToNote: action === "pin_to_note",
         pinnedNoteId: noteId || null,
         readAt: action === "mark_read" ? new Date() : null,
         analystNotes: notes || null,
       },
       update: {
-        ...(action === "dismiss" ? { isDismissed: true, dismissedReason: reason || null } : {}),
+        ...(action === "dismiss" ? { isDismissed: true, dismissedReason: reason || null, isRelevant: false } : {}),
+        ...(action === "mark_relevant" ? { isRelevant: true, isDismissed: false } : {}),
         ...(action === "pin_to_note" ? { isPinnedToNote: true, pinnedNoteId: noteId || null } : {}),
         ...(action === "mark_read" ? { readAt: new Date() } : {}),
         ...(notes ? { analystNotes: notes } : {}),

@@ -545,6 +545,7 @@ model EventState {
   coverageCompany    CoverageCompany? @relation(fields: [coverageCompanyId], references: [id], onDelete: SetNull)
   isDismissed        Boolean         @default(false)
   dismissedReason    String?
+  isRelevant         Boolean?        // Feedback tracking (W9-4): true = relevant, false = noise/dismissed
   isPinnedToNote     Boolean         @default(false)
   pinnedNoteId       String?         // Link to ReportHistory ID if attached
   readAt             DateTime?
