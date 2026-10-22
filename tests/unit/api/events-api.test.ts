@@ -93,9 +93,7 @@ describe("W3-7: /api/events & /api/events/action endpoints", () => {
       },
     ];
 
-    vi.mocked(prisma.marketEvent.findMany).mockResolvedValueOnce(
-      mockEvents as unknown as Awaited<ReturnType<typeof prisma.marketEvent.findMany>>,
-    );
+    vi.mocked(prisma.marketEvent.findMany).mockResolvedValueOnce(mockEvents as never);
 
     const req = await makeAuthRequest("http://localhost:3000/api/events?criticalOnly=true", "org-alpha");
     const res = await getEvents(req);
@@ -109,16 +107,14 @@ describe("W3-7: /api/events & /api/events/action endpoints", () => {
   });
 
   it("handles event dismiss and pin_to_note actions with tenant isolation", async () => {
-    vi.mocked(prisma.marketEvent.findUnique).mockResolvedValueOnce(
-      { id: "ev-101" } as unknown as Awaited<ReturnType<typeof prisma.marketEvent.findUnique>>,
-    );
+    vi.mocked(prisma.marketEvent.findUnique).mockResolvedValueOnce({ id: "ev-101" } as never);
     vi.mocked(prisma.eventState.upsert).mockResolvedValueOnce({
       id: "state-1",
       orgId: "org-alpha",
       eventId: "ev-101",
       isDismissed: true,
       isPinnedToNote: false,
-    } as unknown as Awaited<ReturnType<typeof prisma.eventState.upsert>>);
+    } as never);
 
     const req = await makeAuthRequest("http://localhost:3000/api/events/action", "org-alpha", {
       method: "POST",

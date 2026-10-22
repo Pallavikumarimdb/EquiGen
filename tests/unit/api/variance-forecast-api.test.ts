@@ -72,9 +72,7 @@ describe("W4-1 & W4-2: /api/forecast & /api/variance endpoints", () => {
       patEstimateCr: 1000,
     };
 
-    vi.mocked(prisma.quarterlyForecast.upsert).mockResolvedValueOnce(
-      mockForecast as unknown as Awaited<ReturnType<typeof prisma.quarterlyForecast.upsert>>,
-    );
+    vi.mocked(prisma.quarterlyForecast.upsert).mockResolvedValueOnce(mockForecast as never);
 
     const req = await makeAuthRequest("http://localhost:3000/api/forecast", "org-alpha", {
       method: "POST",
@@ -117,9 +115,7 @@ describe("W4-1 & W4-2: /api/forecast & /api/variance endpoints", () => {
       epsEstimate: 0.8,
     };
 
-    vi.mocked(prisma.quarterlyForecast.findUnique).mockResolvedValueOnce(
-      mockForecast as unknown as Awaited<ReturnType<typeof prisma.quarterlyForecast.findUnique>>,
-    );
+    vi.mocked(prisma.quarterlyForecast.findUnique).mockResolvedValueOnce(mockForecast as never);
 
     const mockSavedVariance = {
       id: "var-1",
@@ -130,9 +126,7 @@ describe("W4-1 & W4-2: /api/forecast & /api/variance endpoints", () => {
       patVerdict: "beat",
     };
 
-    vi.mocked(prisma.earningsVariance.create).mockResolvedValueOnce(
-      mockSavedVariance as unknown as Awaited<ReturnType<typeof prisma.earningsVariance.create>>,
-    );
+    vi.mocked(prisma.earningsVariance.create).mockResolvedValueOnce(mockSavedVariance as never);
 
     const req = await makeAuthRequest("http://localhost:3000/api/variance", "org-alpha", {
       method: "POST",
@@ -168,9 +162,7 @@ describe("W4-1 & W4-2: /api/forecast & /api/variance endpoints", () => {
       },
     ];
 
-    vi.mocked(prisma.earningsVariance.findMany).mockResolvedValueOnce(
-      mockVariances as unknown as Awaited<ReturnType<typeof prisma.earningsVariance.findMany>>,
-    );
+    vi.mocked(prisma.earningsVariance.findMany).mockResolvedValueOnce(mockVariances as never);
 
     const req = await makeAuthRequest("http://localhost:3000/api/variance?ticker=TATASTEEL", "org-alpha");
     const res = await getVariances(req);
@@ -192,9 +184,7 @@ describe("W4-1 & W4-2: /api/forecast & /api/variance endpoints", () => {
       },
     ];
 
-    vi.mocked(prisma.quarterlyForecast.findMany).mockResolvedValueOnce(
-      mockForecasts as unknown as Awaited<ReturnType<typeof prisma.quarterlyForecast.findMany>>,
-    );
+    vi.mocked(prisma.quarterlyForecast.findMany).mockResolvedValueOnce(mockForecasts as never);
 
     const req = await makeAuthRequest("http://localhost:3000/api/forecast?ticker=TATASTEEL", "org-alpha");
     const res = await getForecasts(req);
