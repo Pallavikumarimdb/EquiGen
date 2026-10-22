@@ -186,7 +186,7 @@ npm install -g pnpm
 | Command | Description |
 | :--- | :--- |
 | `pnpm run dev` | Starts Next.js development server with hot module reload on port 3000. |
-| `pnpm test` / `pnpm test:unit` | Runs the Vitest unit & integration suite (38 files, 437 tests). |
+| `pnpm test` / `pnpm test:unit` | Runs the Vitest unit & integration suite (41 files, 447 tests). |
 | `pnpm test:e2e` | Runs the Playwright end-to-end suite (needs Postgres + a browser). |
 | `pnpm typecheck` | Runs `tsc --noEmit`. |
 | `pnpm run build` | Builds the production Next.js bundle. |

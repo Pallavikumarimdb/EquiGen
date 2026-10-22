@@ -30,6 +30,8 @@ model Organization {
   billingEvents  BillingEvent[]
   coverageCompanies CoverageCompany[]
   eventStates       EventState[]
+  quarterlyForecasts QuarterlyForecast[]
+  earningsVariances  EarningsVariance[]
 }
 
 model User {
@@ -552,4 +554,74 @@ model EventState {
   @@index([orgId, isDismissed])
   @@index([coverageCompanyId])
 }
+
+// ─── planv1.md: Actuals vs. Analyst's Model (Week 4 / Gate 1) ────────────────
+
+/** Per-quarter forecast from the 3-statement model or analyst input (W4-1). */
+model QuarterlyForecast {
+  id                         String             @id @default(uuid())
+  orgId                      String
+  org                        Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  ticker                     String             // e.g. "TATASTEEL"
+  fiscalQuarter              String             // e.g. "Q1 FY25", "Q2 FY25", "Q3 FY25"
+  periodEnded                DateTime?
+  revenueEstimateCr          Float
+  ebitdaEstimateCr           Float?
+  operatingProfitEstimateCr  Float?             // For banks
+  patEstimateCr              Float
+  epsEstimate                Float?
+  netInterestIncomeEstimateCr Float?            // For BFSI
+  gnpaEstimatePercent        Float?             // For BFSI
+  reportId                   String?            // Link to ReportHistory ID if derived from a model run
+  createdBy                  String?            // Analyst userId
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
+
+  variances                  EarningsVariance[]
+
+  @@unique([orgId, ticker, fiscalQuarter])
+  @@index([orgId, ticker])
+}
+
+/** Computed variance between filing actuals and analyst forecast (W4-2). */
+model EarningsVariance {
+  id                   String             @id @default(uuid())
+  orgId                String
+  org                  Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  forecastId           String?
+  forecast             QuarterlyForecast? @relation(fields: [forecastId], references: [id], onDelete: SetNull)
+  marketEventId        String?
+  ticker               String
+  fiscalQuarter        String
+  actualRevenueCr      Float?
+  estimatedRevenueCr   Float?
+  revenueDeltaCr       Float?
+  revenueVariancePct   Float?
+  revenueVerdict       String             // "beat" | "miss" | "in_line"
+  
+  actualPatCr          Float?
+  estimatedPatCr       Float?
+  patDeltaCr           Float?
+  patVariancePct       Float?
+  patVerdict           String             // "beat" | "miss" | "in_line"
+
+  actualEbitdaCr       Float?
+  estimatedEbitdaCr    Float?
+  ebitdaVariancePct    Float?
+  ebitdaVerdict        String?
+
+  actualEps            Float?
+  estimatedEps         Float?
+  epsVariancePct       Float?
+  epsVerdict           String?
+
+  overallVerdict       String             // "strong_beat" | "beat" | "in_line" | "miss" | "severe_miss"
+  sourcePdfUrl         String?
+  filingPageRef        String?
+  arithmeticAudit      Json?              // Strict provenance of code calculation
+  createdAt            DateTime           @default(now())
+
+  @@index([orgId, ticker, fiscalQuarter])
+}
+
 
