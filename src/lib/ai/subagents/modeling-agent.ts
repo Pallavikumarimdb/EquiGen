@@ -26,6 +26,7 @@ import { fetchYahooFinancials, toModelingInputRecord } from "@/lib/ai/tools/yaho
 import { fetchBseCompanyFinancials } from "@/lib/ai/tools/bse-financial-data-tool";
 import { BuildFinancialModelMilestone, ModelingOutput, DriverRationale, MacroDriverConfig } from "@/types/plan4";
 import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
+import { runBankingValuation } from "@/lib/financial-modeling/banking-valuation-engine";
 
 /**
  * India 10Y government security yield assumption.
@@ -264,26 +265,42 @@ export class ModelingAgent {
           (extractedFinancials as Record<string, unknown> | null)?.currentPrice ??
           0,
       );
-      const targetUpside = 0.18; // standard institutional 12M target upside (~18%)
-      const baseTarget = cmp > 0 ? Math.round(cmp * (1 + targetUpside) * 10) / 10 : (dcfRes?.baseTargetPrice ?? 0);
-      const bullCase = cmp > 0 ? Math.round(baseTarget * 1.18 * 10) / 10 : (dcfRes?.bullCasePrice ?? 0);
-      const bearCase = cmp > 0 ? Math.round(baseTarget * 0.88 * 10) / 10 : (dcfRes?.bearCasePrice ?? 0);
 
-      if (baseTarget > 0) {
+      const shares = params.sharesCr > 0 ? params.sharesCr : 500;
+      const bankingVal = runBankingValuation({
+        ticker,
+        companyName,
+        baseAdvancesCr: params.baseRevenue > 0 ? params.baseRevenue * 3.5 : 500000,
+        baseNetWorthCr: params.baseRevenue > 0 ? params.baseRevenue * 0.70 : 100000,
+        sharesOutstandingCr: shares,
+        advancesGrowthRate: 0.13,
+        nim: 0.036,
+        costToIncomeRatio: 0.42,
+        creditCost: 0.006,
+        costOfEquity: Math.max(0.10, params.wacc),
+        terminalGrowth: 0.06,
+        currentMarketPrice: cmp > 0 ? cmp : undefined,
+      });
+
+      if (bankingVal.status === "COMPUTED" && bankingVal.baseTargetPrice > 0) {
         modelOutput = {
           ...modelOutput,
           modelType: "p_bv_banking",
-          baseTargetPrice: baseTarget,
-          bullCasePrice: bullCase,
-          bearCasePrice: bearCase,
+          baseTargetPrice: bankingVal.baseTargetPrice,
+          bullCasePrice: bankingVal.bullCasePrice,
+          bearCasePrice: bankingVal.bearCasePrice,
           assumptions: {
             ...modelOutput.assumptions,
-            methodology: "Price-to-Book (P/BV) & Return on Assets (RoA) Banking Framework",
+            methodology: `Price-to-Book (P/BV) ${bankingVal.impliedPbMultiple}x & Sustainable RoE (${bankingVal.sustainableRoe}%) Banking Framework`,
             baseRevenue: params.baseRevenue,
             netDebtCr: 0,
             valuationStatus: "COMPUTED_BANKING_PBV",
             wacc: `${(params.wacc * 100).toFixed(1)}%`,
-            terminalGrowth: "4.0%",
+            terminalGrowth: "6.0%",
+            pbMultiple: bankingVal.impliedPbMultiple,
+            sustainableRoe: `${bankingVal.sustainableRoe}%`,
+            workingCapitalSuppressed: "true",
+            workingCapitalNotice: bankingVal.workingCapitalNotice,
           },
         };
       }
