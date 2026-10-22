@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { CheckCircle2, AlertTriangle, ExternalLink, RefreshCw, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import type { VarianceCalculationOutput } from "@/lib/variance/types";
+import { WhatIfRerunModal } from "./WhatIfRerunModal";
 
 interface VarianceCardProps {
   data: VarianceCalculationOutput;
@@ -10,6 +11,7 @@ interface VarianceCardProps {
 }
 
 export function VarianceCard({ data, onRerunValuation }: VarianceCardProps) {
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const { ticker, fiscalQuarter, revenue, pat, ebitda, operatingProfit, eps, overallVerdict, overallSummary, sourcePdfUrl } = data;
 
   // Verdict style mapping
@@ -129,21 +131,28 @@ export function VarianceCard({ data, onRerunValuation }: VarianceCardProps) {
       </div>
 
       {/* Rerun Action Footer */}
-      {onRerunValuation && (
-        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-          <p className="text-[11px] text-slate-400 flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-            Deterministic Code Calculation · Arithmetic Provenance Verified
-          </p>
-          <button
-            onClick={() => onRerunValuation(data)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors shadow-2xs"
-          >
-            <RefreshCw className="h-3 w-3 text-emerald-600" />
-            Re-run Model with these Assumptions
-          </button>
-        </div>
-      )}
+      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+        <p className="text-[11px] text-slate-400 flex items-center gap-1">
+          <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+          Deterministic Code Calculation · Arithmetic Provenance Verified
+        </p>
+        <button
+          onClick={() => {
+            setIsModalOpen(true);
+            if (onRerunValuation) onRerunValuation(data);
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors shadow-2xs cursor-pointer"
+        >
+          <RefreshCw className="h-3 w-3 text-emerald-600" />
+          Re-run Model with these Assumptions
+        </button>
+      </div>
+
+      <WhatIfRerunModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        varianceData={data}
+      />
     </div>
   );
 }

@@ -32,6 +32,7 @@ model Organization {
   eventStates       EventState[]
   quarterlyForecasts QuarterlyForecast[]
   earningsVariances  EarningsVariance[]
+  estimateChanges    EstimateChange[]
 }
 
 model User {
@@ -622,6 +623,32 @@ model EarningsVariance {
   createdAt            DateTime           @default(now())
 
   @@index([orgId, ticker, fiscalQuarter])
+}
+
+/** Historical record of approved estimate changes triggered by what-if runs or earnings releases (W6-3). */
+model EstimateChange {
+  id                   String       @id @default(uuid())
+  orgId                String
+  org                  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  ticker               String
+  reportId             String?
+  triggerEvent         String       // "quarterly_earnings_variance" | "analyst_what_if" | "bse_announcement" | "thesis_drift"
+  marketEventId        String?
+  oldDrivers           Json         // Previous baseline assumptions
+  newDrivers           Json         // Revised assumptions after analyst what-if
+  driverDeltas         Json?        // Incremental deltas applied
+  oldTargetPrice       Float?
+  newTargetPrice       Float?
+  targetPriceDelta     Float?
+  targetPriceChangePct Float?
+  impliedMultipleDelta Float?
+  valuationEngine      String       // "three_statement_dcf" | "banking_residual_income" | "banking_pb_roe"
+  approvedBy           String       // User ID or SEBI registration / analyst name
+  notes                String?
+  createdAt            DateTime     @default(now())
+
+  @@index([orgId, ticker])
+  @@index([orgId, createdAt])
 }
 
 
