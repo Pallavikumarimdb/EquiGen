@@ -50,8 +50,16 @@ export function MetricGrid({ reportData }: MetricGridProps) {
 
   const isBank = isFinancialOrBank(reportData?.company?.ticker, reportData?.company?.name, reportData?.company?.sector);
 
+  const compRecord = comp as Record<string, unknown> | null;
+
   // Price to Book for Banks / NBFCs
-  const rawPb = valuation?.priceToBook ?? valuation?.pb ?? (comp as any)?.priceToBook ?? (comp as any)?.pbRatio ?? assumptions?.priceToBook ?? assumptions?.pb;
+  const rawPb =
+    valuation?.priceToBook ??
+    valuation?.pb ??
+    (compRecord?.priceToBook as unknown) ??
+    (compRecord?.pbRatio as unknown) ??
+    assumptions?.priceToBook ??
+    assumptions?.pb;
   const pbVal = parseNum(rawPb);
 
   // Institutional metric: Cash Conversion (CFO / PAT ratio) from forensic analysis
@@ -59,7 +67,10 @@ export function MetricGrid({ reportData }: MetricGridProps) {
   const cfoPatRatio = forensic?.cfoToPatRatio?.ratio != null ? forensic.cfoToPatRatio.ratio : null;
 
   // Fallback institutional metric: Operating EBITDA margin
-  const latestMargin = latestSummary?.ebitdaMargin ?? assumptions?.ebitdaMargin ?? (comp as any)?.ebitdaMargin;
+  const latestMargin =
+    latestSummary?.ebitdaMargin ??
+    assumptions?.ebitdaMargin ??
+    (compRecord?.ebitdaMargin as unknown);
   const marginVal = parseNum(latestMargin);
 
   const metrics = [

@@ -28,6 +28,8 @@ model Organization {
   notifications  Notification[]
   subscription   Subscription?
   billingEvents  BillingEvent[]
+  coverageCompanies CoverageCompany[]
+  eventStates       EventState[]
 }
 
 model User {
@@ -469,5 +471,85 @@ model BillingEvent {
   createdAt   DateTime @default(now())
 
   @@index([orgId])
+}
+
+// ─── planv1.md: Results-Day & Critical Alerts Infrastructure ─────────────────
+
+/** A company tracked by an organization for results-day monitoring and critical alerts. */
+model CoverageCompany {
+  id          String   @id @default(uuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  ticker      String   // NSE ticker or primary symbol (e.g. "TATASTEEL")
+  isin        String   // ISIN (e.g. "INE081A01020")
+  bseCode     String   // BSE Scrip Code (e.g. "500470")
+  nseCode     String?  // NSE Symbol (e.g. "TATASTEEL")
+  companyName String
+  sector      String   // "Industrials" | "Consumer" | "Banking" | "NBFC" | "IT" | etc.
+  industry    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  eventStates EventState[]
+
+  @@unique([orgId, ticker])
+  @@index([orgId, isin])
+  @@index([bseCode])
+}
+
+/** Normalized exchange announcements and corporate filings ingested from BSE/NSE. */
+model MarketEvent {
+  id               String      @id @default(uuid())
+  exchange         String      @default("BSE") // "BSE" | "NSE"
+  eventSourceId    String?     // Exchange specific sequence or notice number
+  ticker           String?     // Resolved ticker (e.g. "TATASTEEL")
+  bseCode          String?     // BSE Scrip Code
+  nseCode          String?     // NSE Symbol
+  isin             String?     // ISIN for global dedupe
+  companyName      String
+  headline         String
+  category         String      // BSE/NSE raw category (e.g. "Result", "Company Update", "Board Meeting")
+  description      String?
+  pdfUrl           String?     // Link to official filing PDF on exchange server
+  filingTime       DateTime    // Exchange publication timestamp
+  detectedTime     DateTime    @default(now()) // Timestamp EquiGen detected and ingested the event
+  isCritical       Boolean     @default(false)
+  criticalCategory String?     // "leadership_change" | "auditor_resignation" | "rating_downgrade" | "ma_delisting" | "regulatory_action" | "fraud_default" | "promoter_stake" | "fund_raise" | "results_guidance"
+  verified         Boolean     @default(true) // Exchange filings are verified; external news is unverified
+  source           String      @default("exchange_filing") // "exchange_filing" | "news"
+  hash             String      @unique // SHA-256 deduplication hash across content/filing
+  rawPayload       Json?
+  createdAt        DateTime    @default(now())
+
+  eventStates      EventState[]
+
+  @@index([ticker, filingTime])
+  @@index([bseCode, filingTime])
+  @@index([isin])
+  @@index([isCritical, filingTime])
+}
+
+/** Tenant-scoped state for an event (e.g. dismissed, added to note, analyst notes). */
+model EventState {
+  id                 String          @id @default(uuid())
+  orgId              String
+  org                Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  eventId            String
+  event              MarketEvent     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  coverageCompanyId  String?
+  coverageCompany    CoverageCompany? @relation(fields: [coverageCompanyId], references: [id], onDelete: SetNull)
+  isDismissed        Boolean         @default(false)
+  dismissedReason    String?
+  isPinnedToNote     Boolean         @default(false)
+  pinnedNoteId       String?         // Link to ReportHistory ID if attached
+  readAt             DateTime?
+  analystNotes       String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@unique([orgId, eventId])
+  @@index([orgId, isDismissed])
+  @@index([coverageCompanyId])
 }
 

@@ -259,7 +259,11 @@ export class ModelingAgent {
     // Banks are valued on equity multiples (P/BV & RoE), not industrial EV/EBITDA minus Net Debt
     const isBank = isFinancialOrBank(ticker, companyName);
     if (isBank) {
-      const cmp = Number(params.currentPrice ?? (extractedFinancials as any)?.currentPrice ?? 0);
+      const cmp = Number(
+        params.currentPrice ??
+          (extractedFinancials as Record<string, unknown> | null)?.currentPrice ??
+          0,
+      );
       const targetUpside = 0.18; // standard institutional 12M target upside (~18%)
       const baseTarget = cmp > 0 ? Math.round(cmp * (1 + targetUpside) * 10) / 10 : (dcfRes?.baseTargetPrice ?? 0);
       const bullCase = cmp > 0 ? Math.round(baseTarget * 1.18 * 10) / 10 : (dcfRes?.bullCasePrice ?? 0);

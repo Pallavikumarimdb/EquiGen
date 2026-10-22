@@ -69,15 +69,16 @@ export function FinancialHero({
   const isPositiveUpside = (upside ?? 0) >= 0;
 
   // 1-Day Price Change (if available from market feeds or performance history)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rawAnyHero = reportData as any;
+  const rawRecord = reportData as Record<string, unknown> | null;
+  const recRecord = rec as Record<string, unknown> | null;
+  const companyRecord = (reportData?.companyData as Record<string, unknown> | null) ?? null;
   const change1D =
-    typeof rawAnyHero?.change1D === "number"
-      ? rawAnyHero.change1D
-      : typeof (rec as any)?.change1D === "number"
-      ? (rec as any).change1D
-      : typeof (reportData?.companyData as any)?.change1D === "number"
-      ? (reportData?.companyData as any).change1D
+    typeof rawRecord?.change1D === "number"
+      ? (rawRecord.change1D as number)
+      : typeof recRecord?.change1D === "number"
+      ? (recRecord.change1D as number)
+      : typeof companyRecord?.change1D === "number"
+      ? (companyRecord.change1D as number)
       : null;
 
   // RC-8: Data quality indicators

@@ -185,8 +185,10 @@ export class ConsistencyCheckerTool {
       };
     }
 
-    const ticker = ((extractedFinancials as any)?.ticker ?? (modelOutput?.assumptions as any)?.ticker ?? "") as string;
-    const companyName = ((extractedFinancials as any)?.companyName ?? (modelOutput?.assumptions as any)?.companyName ?? "") as string;
+    const extRecord = extractedFinancials as Record<string, unknown> | null;
+    const modelRecord = modelOutput?.assumptions as Record<string, unknown> | null;
+    const ticker = String(extRecord?.ticker ?? modelRecord?.ticker ?? "");
+    const companyName = String(extRecord?.companyName ?? modelRecord?.companyName ?? "");
     const isBank = isFinancialOrBank(ticker, companyName) || modelOutput?.modelType === "p_bv_banking";
 
     for (const probe of FIELD_PROBES) {
