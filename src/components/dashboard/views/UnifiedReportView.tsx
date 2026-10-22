@@ -12,6 +12,10 @@ import {
   Lightbulb,
   MessageSquareQuote,
   CheckCircle2,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Search,
 } from "lucide-react";
 import { EquityResearchData } from "@/types";
 import { FinancialHero } from "../shared/FinancialHero";
@@ -54,7 +58,7 @@ export function UnifiedReportView({
   isDownloadingPdf,
   isDownloadingExcel,
   isDownloadingDocx,
-  onAskCopilotPrompt: _onAskCopilotPrompt,
+  onAskCopilotPrompt,
   onOpenAgentStudio,
   reviewerName,
   sebiRegNo,
@@ -63,6 +67,9 @@ export function UnifiedReportView({
 }: UnifiedReportViewProps) {
   const [activeTab, setActiveTab] = useState<ReportTab>("thesis");
   const [copiedMemo, setCopiedMemo] = useState(false);
+  const [isTranscriptExpanded, setIsTranscriptExpanded] = useState(false);
+  const [transcriptSearch, setTranscriptSearch] = useState("");
+  const [copiedTranscript, setCopiedTranscript] = useState(false);
 
 
   const isApproved = status === "approved" || status === "published" || Boolean(approvedAt);
@@ -573,33 +580,89 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
             )}
           </div>
 
-          {/* Concall Reality Check */}
-          <div className="bg-white border border-[#E3DFD5] rounded-2xl p-5 shadow-xs">
-            <div className="flex items-center gap-2 mb-3">
-              <span className="p-1 rounded-md bg-amber-100 text-amber-800">
-                <MessageSquareQuote className="w-4 h-4" />
-              </span>
-              <div>
-                <h3 className="text-sm font-extrabold text-[#1A1917]">Earnings Concall Guidance vs. Reality Tracker</h3>
-                <p className="text-xs text-[#7A7569]">Comparing historical management commentary against reported execution</p>
-              </div>
-            </div>
+          {/* Concall Reality Check & Transcript Reader */}
+          {(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const dataSources = (reportData as any)?.dataSources;
+            const concallLive = dataSources?.concallTranscript?.isLive ?? false;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const concallData = (reportData as any)?.concallTranscript;
+            const hasItems = concallData && (
+              (Array.isArray(concallData.guidance) && concallData.guidance.length > 0) ||
+              (Array.isArray(concallData.takeaways) && concallData.takeaways.length > 0) ||
+              (Array.isArray(concallData.managementCommentary) && concallData.managementCommentary.length > 0) ||
+              (Array.isArray(concallData.quotes) && concallData.quotes.length > 0)
+            );
+            const hasConcallData = (concallLive || hasItems) && Boolean(hasItems);
+            const fullTranscript = typeof concallData?.transcriptText === "string" ? concallData.transcriptText.trim() : "";
+            const wordCount = fullTranscript ? fullTranscript.split(/\s+/).length : 0;
 
-            {(() => {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const dataSources = (reportData as any)?.dataSources;
-              const concallLive = dataSources?.concallTranscript?.isLive;
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const concallData = (reportData as any)?.concallTranscript;
-              const hasConcallData = concallLive && concallData && (
-                (Array.isArray(concallData.guidance) && concallData.guidance.length > 0) ||
-                (Array.isArray(concallData.takeaways) && concallData.takeaways.length > 0) ||
-                (Array.isArray(concallData.managementCommentary) && concallData.managementCommentary.length > 0)
-              );
+            const rawItems = concallData?.guidance || concallData?.takeaways || concallData?.managementCommentary || concallData?.quotes || [];
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const items = rawItems.map((item: any) => ({
+              metric: item.metric || (item.topic ? String(item.topic).replace(/_/g, " ").replace(/\b\w/g, (l: string) => l.toUpperCase()) : undefined),
+              guidance: item.guidance || item.quote,
+              actual: item.actual || (item.sentiment ? `${item.speakerRole || "Management"}${item.speakerName ? ` (${item.speakerName})` : ""} — ${item.sentiment}` : undefined),
+              period: item.period || item.quarter,
+            }));
 
-              if (hasConcallData) {
-                const items = concallData.guidance || concallData.takeaways || concallData.managementCommentary || [];
-                return (
+            const filteredTranscript = transcriptSearch.trim()
+              ? fullTranscript
+                  .split("\n")
+                  .filter((line: string) => line.toLowerCase().includes(transcriptSearch.toLowerCase()))
+                  .join("\n")
+              : fullTranscript;
+
+            return (
+              <div className="bg-white border border-[#E3DFD5] rounded-2xl p-5 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EFECE6] pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="p-1.5 rounded-lg bg-amber-100 text-amber-800">
+                      <MessageSquareQuote className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-extrabold text-[#1A1917]">Earnings Concall Guidance vs. Reality Tracker</h3>
+                        {concallData?.quarter && (
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#E5E1D7] text-[#7A7569] font-bold">
+                            {concallData.quarter}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#7A7569]">Comparing historical management commentary against reported execution</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {concallData?.sourceUrl && (
+                      <a
+                        href={concallData.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#5A5549] hover:text-[#1A1917] bg-[#F5F2EB] hover:bg-[#EAE5D9] border border-[#E3DFD5] rounded-lg transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>BSE/NSE Filing</span>
+                      </a>
+                    )}
+                    {onAskCopilotPrompt && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAskCopilotPrompt(
+                            `Summarize the latest management guidance, EBITDA margin commitments, and growth outlook from the earnings call transcript for ${companyName} (${ticker || ""}).`
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors shadow-2xs"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Ask Copilot</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {hasConcallData ? (
                   <div className="space-y-3">
                     {items.map((item: { metric?: string; guidance?: string; actual?: string; period?: string }, idx: number) => (
                       <div key={idx} className="p-3.5 bg-[#FAF8F5] border border-[#E5E1D7] rounded-xl">
@@ -613,24 +676,105 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
                             <span className="text-[#3D3A32]">{item.guidance || "—"}</span>
                           </div>
                           <div>
-                            <span className="text-[10px] font-bold text-[#7A7569] uppercase tracking-wider block mb-0.5">Actual</span>
+                            <span className="text-[10px] font-bold text-[#7A7569] uppercase tracking-wider block mb-0.5">Actual / Execution</span>
                             <span className="text-[#3D3A32]">{item.actual || "—"}</span>
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
-                );
-              }
+                ) : (
+                  <div className="py-5 px-4 text-center bg-[#FAF8F5] border border-[#EAE6DD] rounded-xl">
+                    <p className="text-xs font-medium text-[#7A7569]">
+                      Concall guidance tracking requires a parsed earnings call transcript.
+                    </p>
+                    <p className="text-[11px] text-[#9E988A] mt-1 max-w-md mx-auto">
+                      Once a transcript is filed on BSE/NSE or uploaded, management guidance vs. actual execution will be displayed automatically.
+                    </p>
+                    {onAskCopilotPrompt && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAskCopilotPrompt(
+                            `Analyze publicly disclosed management commentary and broker earnings notes for ${companyName} (${ticker || ""}). What were management's recent statements regarding revenue and margin outlook?`
+                          )
+                        }
+                        className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1A1917] bg-white hover:bg-[#F2EFE9] border border-[#D5D0C5] rounded-lg transition-colors shadow-2xs"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Ask Copilot to analyze public management commentary</span>
+                      </button>
+                    )}
+                  </div>
+                )}
 
-              return (
-                <div className="py-6 text-center">
-                  <p className="text-xs text-[#9E988A] italic">Concall guidance tracking requires a parsed earnings call transcript.</p>
-                  <p className="text-[11px] text-[#B0AA9E] mt-1">Once a concall transcript is ingested, management guidance vs. actual execution will be displayed here automatically.</p>
-                </div>
-              );
-            })()}
-          </div>
+                {/* Verbatim Transcript Reader */}
+                {fullTranscript ? (
+                  <div className="mt-4 border border-[#E5E1D7] rounded-xl bg-[#FAF8F5] overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-[#F2EFE9] border-b border-[#E5E1D7]">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#1A1917]">Full Earnings Call Transcript</span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 bg-white border border-[#E0DCD3] rounded text-[#7A7569]">
+                          {wordCount.toLocaleString()} words
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(fullTranscript);
+                            setCopiedTranscript(true);
+                            setTimeout(() => setCopiedTranscript(false), 2000);
+                          }}
+                          className="px-2 py-1 text-[11px] font-medium text-[#5A5549] hover:text-[#1A1917] bg-white border border-[#E0DCD3] rounded transition-colors"
+                        >
+                          {copiedTranscript ? "Copied" : "Copy"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsTranscriptExpanded(!isTranscriptExpanded)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#1A1917] bg-white hover:bg-[#FAF8F5] border border-[#D5D0C5] rounded transition-colors"
+                        >
+                          {isTranscriptExpanded ? (
+                            <>
+                              <span>Collapse</span>
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              <span>Read Transcript</span>
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isTranscriptExpanded && (
+                      <div className="p-3.5 space-y-2.5">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8C877D]" />
+                          <input
+                            type="text"
+                            placeholder="Search transcript (e.g., 'capex', 'margin', 'export')..."
+                            value={transcriptSearch}
+                            onChange={(e) => setTranscriptSearch(e.target.value)}
+                            className="w-full bg-white border border-[#E0DCD3] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#1A1917] placeholder-[#8C877D] focus:outline-none focus:border-[#1A1917]"
+                          />
+                        </div>
+
+                        <div className="max-h-[380px] overflow-y-auto p-3 bg-white border border-[#E5E1D7] rounded-lg font-mono text-[11px] text-[#2C2A26] leading-relaxed whitespace-pre-wrap select-text">
+                          {filteredTranscript || (
+                            <p className="text-[#8C877D] italic">No transcript passages matching &quot;{transcriptSearch}&quot;.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })()}
         </div>
       )}
 

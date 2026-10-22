@@ -747,6 +747,36 @@ export class MasterOrchestrator {
         financialAudit?.provenance?.dataAsOfIstDate ??
         reportedFetchedAt;
 
+      const docConcalls = (docOutRec.concallTranscripts as Array<{
+        quarter?: string;
+        transcriptText?: string;
+        quotes?: Array<{
+          quarter?: string;
+          speakerRole?: string;
+          speakerName?: string;
+          quote?: string;
+          topic?: string;
+          sentiment?: string;
+        }>;
+        sourceUrl?: string;
+      }>) ?? [];
+      const extractedConcallQuotes = docConcalls.flatMap(t => t.quotes ?? []);
+      const primaryConcall = docConcalls[0];
+      const hasAnyConcall = extractedConcallQuotes.length > 0 || !!primaryConcall?.transcriptText || !!primaryConcall?.sourceUrl;
+
+      const concallTranscriptData = hasAnyConcall ? {
+        quarter: primaryConcall?.quarter || "Latest",
+        sourceUrl: primaryConcall?.sourceUrl || null,
+        transcriptText: primaryConcall?.transcriptText || null,
+        quotes: extractedConcallQuotes,
+        guidance: extractedConcallQuotes.map(q => ({
+          metric: (q.topic || "Guidance").replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase()),
+          guidance: q.quote,
+          actual: `${q.speakerRole || "Management"}${q.sentiment ? ` (${q.sentiment})` : ""}`,
+          period: q.quarter || primaryConcall?.quarter || "FY25",
+        })),
+      } : null;
+
       const rawPayload = {
         sourceType: "autonomous",
         ticker,
@@ -757,6 +787,7 @@ export class MasterOrchestrator {
         marketIntelData,
         forensicAnalysis,
         financialAudit,
+        concallTranscript: concallTranscriptData,
         // Persisted so the publication gate can read them: both were previously
         // computed and then discarded, making them unenforceable.
         consistencyCheck: (synthOut?.consistencyCheck as Record<string, unknown>) ?? null,

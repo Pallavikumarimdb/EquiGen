@@ -183,6 +183,38 @@ ${reportData.headlineTakeaway ? `**Headline Takeaway**: ${reportData.headlineTak
     sections.push(peerTable.trim());
   }
 
+  // 9. Earnings Call (Concall) Transcript & Management Dialogue
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const concall = (reportData as any)?.concallTranscript;
+  if (concall) {
+    let concallText = `### 9. Earnings Call (Concall) Transcript & Management Dialogue\n`;
+    concallText += `- **Quarter/Period**: ${concall.quarter || "Latest"}\n`;
+    if (concall.sourceUrl) {
+      concallText += `- **Filing Source**: ${concall.sourceUrl}\n`;
+    }
+
+    if (Array.isArray(concall.guidance) && concall.guidance.length > 0) {
+      concallText += `\n**Management Guidance Scorecard**:\n`;
+      for (const g of concall.guidance) {
+        concallText += `- **${g.metric || "Guidance"}** (${g.period || concall.quarter || "Period"}): Guided: "${g.guidance || "—"}" | Actual/Execution: "${g.actual || "—"}"\n`;
+      }
+    }
+
+    if (Array.isArray(concall.quotes) && concall.quotes.length > 0) {
+      concallText += `\n**Key Verbatim Management Quotes**:\n`;
+      for (const q of concall.quotes.slice(0, 15)) {
+        concallText += `- [${q.speakerRole || "Management"}${q.speakerName ? ` - ${q.speakerName}` : ""} (${q.topic || "general"}, ${q.sentiment || "neutral"})]: "${q.quote}"\n`;
+      }
+    }
+
+    if (typeof concall.transcriptText === "string" && concall.transcriptText.trim().length > 0) {
+      const cleanTranscript = concall.transcriptText.trim().slice(0, 25000);
+      concallText += `\n**Earnings Call Transcript Excerpt**:\n\`\`\`text\n${cleanTranscript}\n\`\`\`\n`;
+    }
+
+    sections.push(concallText.trim());
+  }
+
   return sections.join("\n\n");
 }
 
@@ -228,6 +260,7 @@ Guidelines:
    - When asked about forensic accounting, health scores, CFO/PAT ratios, Altman Z-Score, or Beneish M-Score, cite the exact figures and zone evaluations from Section 4.
    - When asked about valuation, DCF assumptions, WACC, or working capital cycles (DSO, DIO, DPO), cite the exact drivers from Section 5.
    - When asked about strategic positioning, reference the SWOT analysis from Section 6 and investment risks from Section 7.
+   - When asked about management commentary, earnings call guidance, concall transcripts, or executive Q&A, reference Section 9 (Earnings Call Transcript & Management Dialogue). Quote verbatim statements from the MD, CEO, or CFO, analyze their tone, and compare their guidance against the reported financials and DCF projections.
 3. For mathematical/valuation questions (e.g., WACC sensitivity, DCF impacts, Cost of Equity Ke, Beta, terminal growth rate g):
    - Explain both the mathematical mechanics (e.g. Enterprise Value discount rate formula, Terminal Value = FCFF / (WACC - g)) and the economic significance.
    - Provide concrete numerical sensitivities (e.g., typically a 100 bps change in WACC impacts fair value by 8% to 15% depending on cash flow duration and debt-to-equity ratio).
