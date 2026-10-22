@@ -69,8 +69,8 @@ export function FinancialHero({
   const isPositiveUpside = (upside ?? 0) >= 0;
 
   // 1-Day Price Change (if available from market feeds or performance history)
-  const rawRecord = reportData as Record<string, unknown> | null;
-  const recRecord = rec as Record<string, unknown> | null;
+  const rawRecord = reportData as unknown as Record<string, unknown> | null;
+  const recRecord = rec as unknown as Record<string, unknown> | null;
   const companyRecord = (reportData?.companyData as Record<string, unknown> | null) ?? null;
   const change1D =
     typeof rawRecord?.change1D === "number"

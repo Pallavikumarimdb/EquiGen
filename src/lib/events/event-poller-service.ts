@@ -10,6 +10,7 @@
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { BseAnnouncementsAdapter } from "./bse-announcements-adapter";
+import { marketEventBus } from "./event-emitter";
 import {
   PILOT_COMPANIES,
   classifyCriticalEvent,
@@ -186,6 +187,9 @@ export class EventPollerService {
 
     // Seed EventState for active organizations tracking this company
     await this.seedTenantEventStates(created);
+
+    // Emit live to connected SSE streams
+    marketEventBus.emitEvent(event);
 
     return true;
   }
