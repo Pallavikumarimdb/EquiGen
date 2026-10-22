@@ -63,6 +63,15 @@ export async function POST(req: NextRequest) {
 
     const approverIdentity = session.userId || "authorized_analyst";
 
+    if (reportId) {
+      const report = await prisma.reportHistory.findUnique({
+        where: { id: reportId },
+      });
+      if (report && report.orgId && report.orgId !== session.orgId && !session.isPlatformOperator) {
+        return NextResponse.json({ error: "Forbidden: Report belongs to another organization" }, { status: 403 });
+      }
+    }
+
     // 1. Create durable EstimateChange record
     const estimateChange = await prisma.estimateChange.create({
       data: {
