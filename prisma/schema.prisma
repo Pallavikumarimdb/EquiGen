@@ -21,6 +21,7 @@ model Organization {
   // Relations
   users          User[]
   apiKeys        ApiKey[]
+  tenantApiKeys  TenantApiKey[]
   reports        ReportHistory[]
   jobs           ExtractionJob[]
   documents      Document[]
@@ -692,4 +693,22 @@ model ThesisClaimHistory {
   @@index([claimId])
 }
 
+/** Tenant-scoped API key for programmatic distribution & MCP integration (W10-4). */
+model TenantApiKey {
+  id           String       @id @default(uuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name         String       // e.g. "Trading Desk Connector", "MCP Terminal"
+  keyHash      String       @unique // SHA-256 hash of the generated secret key
+  keyPrefix    String       // First 10 characters for display (e.g. "eq_live_8f3a...")
+  rateLimitRpm Int          @default(60) // Configured requests per minute for this key
+  scopes       Json         // e.g. ["read", "valuation", "variance", "reports", "mcp"]
+  lastUsedAt   DateTime?
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
+  @@index([orgId])
+  @@index([keyHash])
+}

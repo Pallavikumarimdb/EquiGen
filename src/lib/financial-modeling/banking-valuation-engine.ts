@@ -298,3 +298,47 @@ function failClosed(reason: string): BankingValuationResult {
     },
   };
 }
+
+export type BankingValuationDrivers = Partial<BankingModelDrivers> & {
+  bookValuePerShare?: number;
+  targetRoe?: number;
+  currentRoe?: number;
+};
+
+export function calculateBankingValuation(drivers: BankingValuationDrivers) {
+  const shares = drivers.sharesOutstandingCr || 50;
+  const bvps = drivers.bookValuePerShare || 200;
+  const netWorth = drivers.baseNetWorthCr || bvps * shares;
+  const advances = drivers.baseAdvancesCr || netWorth * 5;
+
+  const fullDrivers: BankingModelDrivers = {
+    baseAdvancesCr: advances,
+    baseNetWorthCr: netWorth,
+    sharesOutstandingCr: shares,
+    advancesGrowthRate: drivers.advancesGrowthRate || 0.12,
+    nim: drivers.nim || 0.038,
+    costToIncomeRatio: drivers.costToIncomeRatio || 0.45,
+    creditCost: drivers.creditCost || 0.008,
+    costOfEquity: drivers.costOfEquity || 0.125,
+    terminalGrowth: drivers.terminalGrowth || 0.05,
+    sustainableRoe: drivers.targetRoe || drivers.currentRoe || 0.16,
+  };
+
+  const result = runBankingValuation(fullDrivers);
+
+  return {
+    ...result,
+    synthesis: {
+      targetPrice: result.baseTargetPrice,
+      method: "residual_income_and_pb_roe" as const,
+    },
+    residualIncome: {
+      targetPrice: result.baseTargetPrice,
+      pvResidualIncomeCr: result.valuationAudit.residualIncomePvCr,
+    },
+    pbRoe: {
+      targetPrice: result.baseTargetPrice,
+      targetPbMultiple: result.impliedPbMultiple,
+    },
+  };
+}
