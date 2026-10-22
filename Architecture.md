@@ -424,11 +424,84 @@ To prevent hallucinated data in financial research, EquiGen implements strict da
 
 ---
 
+## ⚡ Results-Day Wedge: Real-Time Event Processing, Variance Engine & Living Thesis
+
+```mermaid
+flowchart TD
+    subgraph Ingestion ["1. Real-Time Ingestion Layer"]
+        BSE[BSE Announcements Poller] --> ES[EventSource Interface]
+        NSE[NSE Announcements Poller] --> ES
+        ES --> DEDUP[ISIN & Scrip Entity Resolution]
+        DEDUP --> SCORE[Deterministic Relevance Classifier]
+    end
+
+    subgraph Alerting ["2. Alerting & Feed Boundary"]
+        SCORE --> CRIT{Critical Alert?}
+        CRIT -->|Yes: CEO/CFO, Auditor, Downgrade| SSE_CRIT[SSE Stream: Priority Popup Toast]
+        CRIT -->|No: Routine Announcement| SSE_DIG[SSE Stream: Digest Lane]
+    end
+
+    subgraph Processing ["3. Automated Variance & Thesis Pipeline"]
+        SCORE -->|Quarterly Results Filing| EXTR[Quarterly Results Parser]
+        EXTR --> UNIT_CHK[Lakhs vs Crores & Consolidated Detection]
+        UNIT_CHK --> VAR_ENG[Variance Engine: Actuals vs Model Forecast]
+        VAR_ENG --> VC[Variance Card & Provenance Delta]
+        VC --> WHAT_IF[What-If Rerun Engine: Target Price Diff]
+        VC --> THESIS[Living Thesis Evaluator: Intact / Drifting / Broken]
+        WHAT_IF --> NOTE[Results Update Note Generator]
+        THESIS --> NOTE
+        NOTE --> GATE{Distribution Gate: Consistency & SEBI Audit}
+        GATE -->|Passed| PUB[Publication PDF & Live Excel]
+    end
+```
+
+### 1. Real-Time Ingestion & Critical Alerts Pipeline
+- **EventSource Adapters** (`src/lib/events/`): Robust polling interfaces querying official BSE and NSE disclosure endpoints every 2 minutes.
+- **Critical Rules Classifier** (`src/lib/events/relevance-scoring.ts`): Applies deterministic keyword and categorization rules without LLM dependency to flag market-moving corporate events:
+  - CEO / MD / CFO changes
+  - Auditor resignations
+  - Acquisitions, mergers, open offers, or delisting notices
+  - Credit rating downgrades (e.g. CRISIL, ICRA, CARE)
+  - SEBI or regulatory enforcement actions
+  - Promoter share pledges or large promoter disposals
+- **SSE Stream with Replay** (`/api/events/stream`): Pushes high-priority alerts with `Last-Event-ID` resumption, timeline displays, and verified exchange badges.
+
+### 2. Quarterly Results Parser & Automated Variance Engine
+- **Structured Extraction** (`src/lib/parsers/quarterly-results-extractor.ts`): Automatically extracts Revenue, EBITDA/Operating Profit, PAT, EPS, and segment breakdowns from quarterly filing tables.
+- **Sanity Auditing & Unit Mismatch**: Detects standalone vs. consolidated disclosures, asserts financial validity, and flags potential lakhs-vs-crores unit mismatches.
+- **Deterministic Variance Calculation** (`src/lib/variance/variance-calculator.ts`, `/api/variance-forecast`): Compares extracted actuals directly against stored model forecasts. Computes exact basis point differences in code and links each figure to its source filing table.
+
+### 3. Sector-Specific Valuation: Banking & Financials Engine
+- **Banking Valuation Architecture** (`src/lib/financial-modeling/banking-valuation-engine.ts`): Specialized engine for banks and NBFCs calculating Net Interest Margin (NIM), Cost of Funds, Credit Costs, GNPA/NNPA ratios, CASA %, Return on Equity (RoE), and Price-to-Book (P/B).
+- **Valuation Methods**: Employs Residual Income and P/BV multiple valuation.
+- **Working Capital Suppression**: Cleanly eliminates non-applicable industrial metrics (DSO, DIO, CCC) from banking coverage notes.
+
+### 4. Interactive What-If Engine & Excel Round-Trip
+- **What-If Valuation Rerun** (`src/lib/financial-modeling/what-if-engine.ts`, `/api/what-if`): Enables analysts to adjust key assumptions (e.g. volume growth, terminal margins) from the Variance Card and immediately receive the updated Target Price and valuation matrix.
+- **Audit Logging**: Every estimate revision is permanently logged with the trigger event, prior assumptions, updated values, timestamp, and analyst ID.
+- **Excel Round-Trip Importer** (`src/lib/excel/excel-importer.ts`, `/api/excel/import`): Allows analysts to modify models offline in Microsoft Excel and re-import drivers into EquiGen with automated bounds validation and parameter diffs.
+
+### 5. Living Thesis Ledger
+- **Thesis Claim Tracking** (`src/lib/thesis/thesis-evaluator.ts`): Formalizes investment theses into verifiable atomic claims (`ThesisClaim`) tied to key drivers and break thresholds.
+- **Continuous Evaluation**: Following each earnings release or price movement, claims are classified as **Intact**, **Drifting**, or **Broken** based on empirical evidence, creating an immutable history of variant perception.
+
+### 6. Model Context Protocol (MCP) Server
+- **Tool Exporter** (`src/lib/mcp/server.ts`, `/api/mcp`): Implements the standard Model Context Protocol, exposing `valuation_engine`, `variance_check`, and `compliance_check` to Claude Desktop, Cursor, and internal agent workflows.
+
+---
+
 ## 🗄️ Database Schema Overview (PostgreSQL via Prisma)
 
 * **`Organization`**: Multi-tenant workspace boundary with custom branding logo and primary/accent colors.
 * **`User`**: User accounts with role-based permissions (`admin`, `analyst`, `reviewer` with SEBI registration numbers).
-* **`ApiKey`**: AES-256-GCM encrypted provider API keys (`groq`, `openai`) tied to organizations.
+* **`UserSession`**: Live tenant sessions carrying JWT expiration and revocation checkpoints.
+* **`ApiKey`**: AES-256-GCM encrypted provider API keys (`groq`, `openai`, `anthropic`, `openrouter`) tied to organizations.
+* **`CoverageCompany`**: Company coverage universe (ticker, company name, BSE scrip code, NSE symbol, ISIN, sector, active monitoring flag).
+* **`MarketEvent`**: Shared exchange announcements and corporate filings scraped from BSE/NSE with category, headline, PDF link, and criticality score.
+* **`EventState`**: Tenant-scoped status of market events (`new`, `read`, `dismissed`, `converted_to_note`).
+* **`ThesisClaim`**: Discrete investment thesis statements and quantitative thresholds monitored over time (`intact`, `drifting`, `broken`).
+* **`Subscription`**: Tenant billing status, tier (`starter`, `pro`, `desk`), billing cycle, and seat quota.
+* **`BillingEvent`**: Idempotent audit ledger of provider webhook events and quota transactions.
 * **`ResearchSession`**: Interactive research session container.
 * **`ResearchPlan`**: Execution graph record with milestones JSON, cost estimates, and latency tracking.
 * **`SubagentRun`**: Individual subagent execution trace with input/output payloads, status, and latency.

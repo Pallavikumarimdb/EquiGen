@@ -12,7 +12,7 @@ publicly-known key.
 | Variable | How to generate | Failure mode if missing |
 |---|---|---|
 | `JWT_SECRET` | `openssl rand -base64 48` | Throws on first sign-in / token verify |
-| `ENCRYPTION_KEY` | `openssl rand -hex 16` (64 hex chars = 32 bytes) | Throws when a provider key is stored or read |
+| `ENCRYPTION_KEY` | `openssl rand -hex 32` (64 hex chars = 32 bytes) | Throws when a provider key is stored or read |
 | `DATABASE_URL` | your DSN | Throws when the connection pool is constructed |
 | `INTERNAL_API_SECRET` | `openssl rand -hex 32` | Headless callers rejected; no default |
 | `API_SECRET` | `openssl rand -hex 32` | Optional — empty disables the credential entirely |
