@@ -14,6 +14,7 @@ import {
   buildValuationBands,
 } from "@/lib/financial-modeling/valuation-bands-engine";
 import { EquityResearchData } from "@/types";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 // SVG Chart Geometry dimensions constant
 const CHART_DIMS = { width: 880, height: 320, padL: 60, padR: 40, padT: 30, padB: 40 };
@@ -36,6 +37,12 @@ export function ValuationBandsChart({
     "TATASTEEL";
   const companyName =
     propCompanyName || reportData?.company?.name || ticker;
+
+  const isFinancial = isFinancialOrBank(
+    ticker,
+    companyName,
+    reportData?.company?.sector || (reportData?.companyData as { sector?: string } | undefined)?.sector
+  );
 
   const [metric, setMetric] = useState<ValuationMetric>("PE");
   const [lookback, setLookback] = useState<LookbackPeriod>("5Y");
@@ -282,41 +289,61 @@ export function ValuationBandsChart({
           <p className="text-[11px] text-[#7A7569] mt-0.5">
             Statistical standard deviation bands contextualize current multiple against 3Y/5Y cyclical extremes.
           </p>
+          {bandsData && (
+            <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#7A7569] mt-1 font-mono">
+              <span>
+                Latest CMP: <strong className="text-[#1A1917]">₹{bandsData.currentPrice.toLocaleString("en-IN")}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Month-End Close: <strong className="text-[#1A1917]">₹{bandsData.monthEndPrice.toLocaleString("en-IN")}</strong> ({bandsData.monthEndDate})
+              </span>
+              <span>•</span>
+              <span className="text-[#9E988A]">Source: {bandsData.source}</span>
+            </div>
+          )}
         </div>
 
         {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap shrink-0">
           {/* Multiple Selector */}
-          <div className="flex items-center bg-[#FAF8F5] p-0.5 rounded-xl border border-[#E5E1D7] text-xs font-bold">
+          <div className="flex items-center bg-[#FAF8F5] p-0.5 rounded-lg border border-[#E5E1D7] text-[11px] font-semibold">
             <button
               onClick={() => setMetric("PE")}
-              className={`px-3 py-1 rounded-lg transition-all ${
+              className={`px-2.5 py-1 rounded-md transition-all ${
                 metric === "PE"
-                  ? "bg-[#1A1917] text-white shadow-2xs"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
             >
-              P/E Band
+              P/E
             </button>
             <button
-              onClick={() => setMetric("EV_EBITDA")}
-              className={`px-3 py-1 rounded-lg transition-all ${
-                metric === "EV_EBITDA"
-                  ? "bg-[#1A1917] text-white shadow-2xs"
+              onClick={() => {
+                if (!isFinancial) setMetric("EV_EBITDA");
+              }}
+              disabled={isFinancial}
+              title={isFinancial ? "EV/EBITDA is not assessed for Banks & NBFCs (operating liabilities negate EV)" : "Enterprise Value to EBITDA multiple"}
+              className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 ${
+                isFinancial
+                  ? "opacity-40 cursor-not-allowed text-[#9E988A]"
+                  : metric === "EV_EBITDA"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
             >
-              EV/EBITDA Band
+              <span>EV/EBITDA</span>
+              {isFinancial && <span className="text-[9px] px-1 py-0.2 rounded bg-neutral-200 text-neutral-600 font-normal">N/A</span>}
             </button>
           </div>
 
           {/* Lookback Selector */}
-          <div className="flex items-center bg-[#FAF8F5] p-0.5 rounded-xl border border-[#E5E1D7] text-xs font-bold">
+          <div className="flex items-center bg-[#FAF8F5] p-0.5 rounded-lg border border-[#E5E1D7] text-[11px] font-semibold">
             <button
               onClick={() => setLookback("3Y")}
-              className={`px-2.5 py-1 rounded-lg transition-all ${
+              className={`px-2 py-1 rounded-md transition-all ${
                 lookback === "3Y"
-                  ? "bg-[#1A1917] text-white shadow-2xs"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
             >
@@ -324,9 +351,9 @@ export function ValuationBandsChart({
             </button>
             <button
               onClick={() => setLookback("5Y")}
-              className={`px-2.5 py-1 rounded-lg transition-all ${
+              className={`px-2 py-1 rounded-md transition-all ${
                 lookback === "5Y"
-                  ? "bg-[#1A1917] text-white shadow-2xs"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
             >
@@ -335,28 +362,28 @@ export function ValuationBandsChart({
           </div>
 
           {/* Mode Switcher */}
-          <div className="flex items-center bg-[#FAF8F5] p-0.5 rounded-xl border border-[#E5E1D7] text-xs font-bold">
+          <div className="flex items-center bg-[#FAF8F5] p-0.5 rounded-lg border border-[#E5E1D7] text-[11px] font-semibold">
             <button
               onClick={() => setViewMode("price")}
-              className={`px-2.5 py-1 rounded-lg transition-all ${
+              className={`px-2.5 py-1 rounded-md transition-all ${
                 viewMode === "price"
-                  ? "bg-amber-600 text-white shadow-2xs"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
               title="Corridors translated to implied share price levels"
             >
-              ₹ Price Corridors
+              Price (₹)
             </button>
             <button
               onClick={() => setViewMode("multiple")}
-              className={`px-2.5 py-1 rounded-lg transition-all ${
+              className={`px-2.5 py-1 rounded-md transition-all ${
                 viewMode === "multiple"
-                  ? "bg-amber-600 text-white shadow-2xs"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
               title="Corridors plotted as multiple multiples (x)"
             >
-              Multiples (x)
+              Multiple (x)
             </button>
           </div>
         </div>
@@ -698,25 +725,29 @@ export function ValuationBandsChart({
           <div className="flex items-center gap-3 shrink-0 text-xs">
             <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg">
               <div className="text-[10px] font-bold uppercase text-rose-800">
-                Peak (+2σ) Touches: {bandsData.historicalExtremes.peakTouchCount}
+                Peak (+2σ) Episodes: {bandsData.historicalExtremes.peakTouchCount}
               </div>
               <div className="font-mono font-bold text-rose-950 mt-0.5">
                 Avg 12M Return:{" "}
                 {bandsData.historicalExtremes.avgReturnAfterPeak12M != null
-                  ? `${bandsData.historicalExtremes.avgReturnAfterPeak12M > 0 ? "+" : ""}${bandsData.historicalExtremes.avgReturnAfterPeak12M}%`
-                  : "-16.4%"}
+                  ? `${bandsData.historicalExtremes.avgReturnAfterPeak12M > 0 ? "+" : ""}${bandsData.historicalExtremes.avgReturnAfterPeak12M}% (n = ${bandsData.historicalExtremes.peakSampleSize})`
+                  : bandsData.historicalExtremes.peakSampleSize > 0
+                  ? `n/a (n = ${bandsData.historicalExtremes.peakSampleSize}, min 5 required)`
+                  : "n/a (no forward history)"}
               </div>
             </div>
 
             <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
               <div className="text-[10px] font-bold uppercase text-emerald-800">
-                Trough (-2σ) Touches: {bandsData.historicalExtremes.troughTouchCount}
+                Trough (-2σ) Episodes: {bandsData.historicalExtremes.troughTouchCount}
               </div>
               <div className="font-mono font-bold text-emerald-950 mt-0.5">
                 Avg 12M Return:{" "}
                 {bandsData.historicalExtremes.avgReturnAfterTrough12M != null
-                  ? `+${bandsData.historicalExtremes.avgReturnAfterTrough12M}%`
-                  : "+38.2%"}
+                  ? `+${bandsData.historicalExtremes.avgReturnAfterTrough12M}% (n = ${bandsData.historicalExtremes.troughSampleSize})`
+                  : bandsData.historicalExtremes.troughSampleSize > 0
+                  ? `n/a (n = ${bandsData.historicalExtremes.troughSampleSize}, min 5 required)`
+                  : "n/a (no forward history)"}
               </div>
             </div>
           </div>

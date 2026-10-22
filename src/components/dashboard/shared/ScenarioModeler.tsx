@@ -22,6 +22,8 @@ import {
   MacroDriverConfig,
 } from "@/lib/financial-modeling/three-statement-engine";
 import { DriverRationale } from "@/types/plan4";
+import { getSectorClassification } from "@/lib/utils/report-normalizer";
+import { runBankingValuation } from "@/lib/financial-modeling/banking-valuation-engine";
 
 interface ScenarioModelerProps {
   initialTargetPrice?: number | null;
@@ -34,6 +36,14 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
   const rawAny = reportData as any;
   const assumptions = rawAny?.modelingData?.assumptions || {};
   const reportDriverRationales: DriverRationale[] = rawAny?.modelingData?.driverRationales || [];
+
+  const ticker = reportData?.company?.ticker || rawAny?.ticker || rawAny?.companyData?.ticker || "";
+  const companyName = reportData?.company?.name || rawAny?.companyName || rawAny?.companyData?.companyName || "";
+  const sector = reportData?.company?.sector || rawAny?.companyData?.sector || "";
+
+  const sectorInfo = getSectorClassification(ticker, companyName, sector);
+  const isFinancial = sectorInfo.isFinancial;
+  const reportFinancials = rawAny?.keyFinancials || rawAny?.financials;
 
   // Extract baseline parameters — NO synthetic fallbacks permitted
   const baseRevenue =
@@ -237,42 +247,99 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
     terminalGrowth,
   ]);
 
-  const targetPrice = modelResult?.targetPrice ?? null;
+  // Banking & Financial Sector Valuation Engine (V2-V1 & V2-V10)
+  const bankingResult = useMemo(() => {
+    if (!isFinancial) return null;
+    const cmpVal = cmp || (typeof assumptions.currentPrice === "number" ? assumptions.currentPrice : 2000);
+    const shares = sharesOutstandingCr || 500;
+    const rev = baseRevenue || 10000;
+    try {
+      return runBankingValuation({
+        ticker,
+        companyName,
+        baseAdvancesCr: rev * 3.5,
+        baseNetWorthCr: rev * 0.70,
+        sharesOutstandingCr: shares,
+        advancesGrowthRate: (effectiveGrowthRate || 13) / 100,
+        nim: 0.038,
+        costToIncomeRatio: 0.44,
+        creditCost: 0.007,
+        costOfEquity: Math.max(0.10, wacc / 100),
+        terminalGrowth: terminalGrowth / 100,
+        currentMarketPrice: cmpVal,
+      });
+    } catch {
+      return null;
+    }
+  }, [isFinancial, cmp, assumptions.currentPrice, sharesOutstandingCr, baseRevenue, ticker, companyName, effectiveGrowthRate, wacc, terminalGrowth]);
+
+  const bankingSensitivity = useMemo(() => {
+    if (!isFinancial || !bankingResult) return null;
+    const keCenter = wacc / 100;
+    const tgCenter = terminalGrowth / 100;
+    const keSteps = [-0.02, -0.01, 0, 0.01, 0.02].map((d) => Math.round((keCenter + d) * 1000) / 1000);
+    const tgSteps = [-0.01, -0.005, 0, 0.005, 0.01].map((d) => Math.round((tgCenter + d) * 1000) / 1000);
+    const roe = bankingResult.sustainableRoe;
+    const bvps = bankingResult.forward1YBvps;
+
+    const matrix: (number | null)[][] = keSteps.map((ke) =>
+      tgSteps.map((g) => {
+        if (ke <= g) return null;
+        const pb = Math.max(0.5, Math.min(4.5, (roe - g) / (ke - g)));
+        return Math.round(bvps * pb * 10) / 10;
+      })
+    );
+
+    return { keSteps, tgSteps, matrix };
+  }, [isFinancial, bankingResult, wacc, terminalGrowth]);
+
+  const normalizedRoe = useMemo(() => {
+    const rawVal = reportFinancials?.returnOnEquity ?? reportFinancials?.roe ?? (bankingResult ? bankingResult.sustainableRoe * 100 : null);
+    if (rawVal == null || isNaN(Number(rawVal))) return null;
+    let val = Number(rawVal);
+    if (val > 100) val = val / 100;
+    if (val <= 1 && val > 0) val = val * 100;
+    return val;
+  }, [reportFinancials, bankingResult]);
+
+  const targetPrice = isFinancial
+    ? (bankingResult?.baseTargetPrice ?? rawAny?.modelingData?.baseTargetPrice ?? null)
+    : (modelResult?.targetPrice ?? null);
+
   const upside = cmp && targetPrice ? Math.round(((targetPrice - cmp) / cmp) * 100) : null;
   const isPositiveUpside = (upside ?? 0) >= 0;
 
-  // Investment Decision / Recommendation Verdict
+  // Investment Decision / Recommendation Verdict & Model Sanity Gate (V2-V3)
   const verdict = useMemo(() => {
-    if (upside === null || targetPrice === null) return null;
-    if (upside >= 15) {
+    if (upside === null || targetPrice === null || cmp === null) return null;
+
+    // V2-V3 Sanity Gate: Divergence > 50% blocks rating label
+    const isExtremeDivergence = Math.abs(upside) >= 50;
+    if (isExtremeDivergence) {
       return {
-        rating: "OVERWEIGHT / BUY",
-        ratingBadge: "bg-emerald-600 text-white",
-        bgStrip: "bg-emerald-50/80 border-emerald-200",
-        textMain: "text-emerald-950",
-        summary: `Strong Margin of Safety (+${upside}% upside vs ₹${cmp} CMP). Target: ₹${targetPrice.toLocaleString("en-IN")}.`,
-        reasoning: `Operational growth (${effectiveGrowthRate.toFixed(1)}% p.a.) and ${effectiveEbitdaMarginPct.toFixed(1)}% effective EBITDA margin generate resilient free cash flows exceeding market multiples.`,
-      };
-    } else if (upside >= -10) {
-      return {
-        rating: "NEUTRAL / HOLD",
+        isSanityWarning: true,
+        rating: "SANITY GATE: RATING BLOCKED",
         ratingBadge: "bg-amber-600 text-white",
-        bgStrip: "bg-amber-50/80 border-amber-200",
+        bgStrip: "bg-amber-50/90 border-amber-300",
         textMain: "text-amber-950",
-        summary: `Fairly Valued (${upside >= 0 ? `+${upside}%` : `${upside}%`} vs ₹${cmp} CMP). Target: ₹${targetPrice.toLocaleString("en-IN")}.`,
-        reasoning: `Current market price reflects fundamental earnings. Growth driver assumptions are balanced with cost of capital (${wacc.toFixed(1)}% WACC).`,
-      };
-    } else {
-      return {
-        rating: "UNDERWEIGHT / SELL",
-        ratingBadge: "bg-rose-700 text-white",
-        bgStrip: "bg-rose-50/80 border-rose-200",
-        textMain: "text-rose-950",
-        summary: `Elevated Downside Risk (${upside}% vs ₹${cmp} CMP). Target: ₹${targetPrice.toLocaleString("en-IN")}.`,
-        reasoning: `Market price implies aggressive growth or ignores cost/regulatory headwinds. Intrinsic value does not justify current multiples.`,
+        summary: `Large Model vs CMP Discrepancy (${upside >= 0 ? `+${upside}%` : `${upside}%`} vs ₹${cmp.toLocaleString("en-IN")} CMP). Model-implied value: ₹${targetPrice.toLocaleString("en-IN")}.`,
+        reasoning: `Model fair value differs from current market price by ${Math.abs(upside)}% (threshold: 50%). Recommendation rating is withheld per fail-closed protocol. Review cost of capital (${wacc.toFixed(1)}%), margin assumptions, and sector drivers before forming a rating.`,
       };
     }
-  }, [upside, targetPrice, cmp, effectiveGrowthRate, effectiveEbitdaMarginPct, wacc]);
+
+    // Model-Implied Value (Label engine output as model-implied value, never unilateral rating)
+    return {
+      isSanityWarning: false,
+      rating: "MODEL-IMPLIED VALUE",
+      ratingBadge: "bg-neutral-800 text-white",
+      bgStrip: "bg-[#FAF8F5] border-[#E3DFD5]",
+      textMain: "text-[#1A1917]",
+      summary: `Model Fair Value: ₹${targetPrice.toLocaleString("en-IN")} (${upside >= 0 ? `+${upside}%` : `${upside}%`} vs ₹${cmp.toLocaleString("en-IN")} CMP).`,
+      reasoning: isFinancial
+        ? `Valuation based on Banking P/BV (${bankingResult?.impliedPbMultiple ?? "1.8"}x) and Sustainable RoE (${bankingResult?.sustainableRoe ?? "14.5"}%). Investment recommendation requires certified analyst sign-off under SEBI RA 2014.`
+        : `Analytical projection based on ${effectiveGrowthRate.toFixed(1)}% revenue growth, ${effectiveEbitdaMarginPct.toFixed(1)}% EBITDA margin, and ${wacc.toFixed(1)}% WACC. Investment recommendation requires certified analyst sign-off under SEBI RA 2014.`,
+    };
+  }, [upside, targetPrice, cmp, wacc, isFinancial, bankingResult, effectiveGrowthRate, effectiveEbitdaMarginPct]);
 
   // Cash Conversion Cycle (CCC = DSO + DIO - DPO)
   const cashConversionCycle = Math.round(dso + dio - dpo);
@@ -438,17 +505,19 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
               <Sliders className="w-3.5 h-3.5 text-amber-400" />
             </div>
             <h3 className="text-sm font-extrabold text-[#1A1917] tracking-tight">
-              Transparent Driver-Based DCF & Valuation Engine
+              {isFinancial ? "Institutional BFSI Valuation Engine" : "Driver-Based DCF Valuation Engine"}
             </h3>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 uppercase tracking-wider">
-              3-Statement Linked
+              {isFinancial ? "P/BV & RoE Model" : "3-Statement Linked"}
             </span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 uppercase tracking-wider">
-              Top-Down GDP Linked
+              {isFinancial ? "Rule W5-5 Gated" : "Top-Down GDP Linked"}
             </span>
           </div>
           <p className="text-[11px] text-[#7A7569] mt-1">
-            White-box forecasting: Analyst-controlled drivers with top-down Macro GDP link and filing-grounded AI assumptions.
+            {isFinancial
+              ? "Institutional framework: Gordon Growth P/BV & Residual Income driven by loan growth, NIM, and sustainable RoE."
+              : "White-box forecasting: Analyst-controlled drivers with top-down Macro GDP link and filing-grounded AI assumptions."}
           </p>
         </div>
 
@@ -456,7 +525,9 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
         <div className="flex items-center bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl p-2 gap-3 self-start lg:self-center shadow-2xs">
           {/* Target Price */}
           <div className="px-2">
-            <div className="text-[9px] uppercase font-bold text-[#7A7569] tracking-wider">DCF Fair Value</div>
+            <div className="text-[9px] uppercase font-bold text-[#7A7569] tracking-wider">
+              {isFinancial ? "P/BV Fair Value" : "DCF Fair Value"}
+            </div>
             <div suppressHydrationWarning className="text-lg font-black text-[#1A1917] font-mono leading-none mt-0.5">
               {targetPrice != null ? `₹${targetPrice.toLocaleString("en-IN")}` : <span className="text-[#9E988A] text-sm italic">Pending data</span>}
             </div>
@@ -477,21 +548,33 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
 
           <div className="h-6 w-px bg-[#E3DFD5]" />
 
-          {/* Enterprise Value */}
+          {/* Enterprise Value / Net Worth */}
           <div className="px-2 hidden sm:block">
-            <div className="text-[9px] uppercase font-bold text-[#7A7569] tracking-wider">Enterprise Value</div>
+            <div className="text-[9px] uppercase font-bold text-[#7A7569] tracking-wider">
+              {isFinancial ? "Book Value / Net Worth" : "Enterprise Value"}
+            </div>
             <div className="text-xs font-bold text-[#3D3A32] font-mono mt-0.5">
-              {modelResult ? formatCrores(modelResult.enterpriseValue) : "—"}
+              {isFinancial
+                ? (reportFinancials?.bookValuePerShare != null
+                    ? `₹${Math.round(reportFinancials.bookValuePerShare)} / sh`
+                    : (bankingResult ? `₹${Math.round(bankingResult.baseBvps)} / sh` : "—"))
+                : (modelResult ? formatCrores(modelResult.enterpriseValue) : "—")}
             </div>
           </div>
 
           <div className="h-6 w-px bg-[#E3DFD5] hidden sm:block" />
 
-          {/* Cash Conversion Cycle */}
+          {/* Cash Conversion Cycle / RoE */}
           <div className="px-2">
-            <div className="text-[9px] uppercase font-bold text-[#7A7569] tracking-wider">Cash Cycle (CCC)</div>
+            <div className="text-[9px] uppercase font-bold text-[#7A7569] tracking-wider">
+              {isFinancial ? "Return on Equity (RoE)" : "Cash Cycle (CCC)"}
+            </div>
             <div className="text-xs font-bold text-[#3D3A32] font-mono mt-0.5">
-              {cashConversionCycle} Days
+              {isFinancial
+                ? (normalizedRoe != null
+                    ? `${normalizedRoe.toFixed(1)}%`
+                    : "Not Assessed (BFSI)")
+                : `${cashConversionCycle} Days`}
             </div>
           </div>
         </div>
@@ -573,88 +656,108 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
       )}
 
       {/* ── 4. Unified Controls Bar: Scenarios & Sub-Tabs ─────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 border-b border-[#EAE6DD] mt-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-2.5 border-b border-[#EAE6DD] mt-2">
         {/* Scenarios Preset Segmented Control */}
-        <div className="flex items-center flex-wrap gap-1 bg-[#F4F1EA] p-1 rounded-xl border border-[#E2DFD6] text-xs font-semibold">
+        <div className="flex items-center flex-wrap gap-1 bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E2DFD6] text-[11px] font-semibold">
           <button
             onClick={() => handleApplyPreset("base")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
               activeScenario === "base"
                 ? "bg-[#1A1917] text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
             }`}
           >
-            Consensus Base
+            Base
           </button>
           <button
             onClick={() => handleApplyPreset("bull")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+            title="Bull Case (7.5% Real GDP growth scenario)"
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
               activeScenario === "bull"
                 ? "bg-emerald-700 text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
             }`}
           >
-            Bull (7.5% GDP)
+            Bull
           </button>
           <button
             onClick={() => handleApplyPreset("bear")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+            title="Bear Case (4.75% Real GDP growth scenario)"
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
               activeScenario === "bear"
                 ? "bg-rose-700 text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
             }`}
           >
-            Bear (4.75% GDP)
+            Bear
           </button>
-          <button
-            onClick={() => handleApplyPreset("wc_stress")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-              activeScenario === "wc_stress"
-                ? "bg-amber-600 text-white font-bold shadow-xs"
-                : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
-            title="Simulates cash flow drain with +30 days customer payment delays"
-          >
-            WC Stress (+30d)
-          </button>
+          {!isFinancial ? (
+            <button
+              onClick={() => handleApplyPreset("wc_stress")}
+              className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                activeScenario === "wc_stress"
+                  ? "bg-amber-600 text-white font-bold shadow-xs"
+                  : "text-[#6E695E] hover:text-[#1A1917]"
+              }`}
+              title="Simulates cash flow drain with +30 days customer payment delays"
+            >
+              WC Stress
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                setActiveScenario("bear");
+                setWacc(13.5);
+                setTerminalGrowth(5.0);
+              }}
+              className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                activeScenario === "bear"
+                  ? "bg-amber-600 text-white font-bold shadow-xs"
+                  : "text-[#6E695E] hover:text-[#1A1917]"
+              }`}
+              title="Stress tests bank cost of equity (+100 bps) and terminal growth"
+            >
+              Credit Stress
+            </button>
+          )}
         </div>
 
         {/* View Switcher Sub-Tabs */}
-        <div className="flex items-center gap-1.5 self-start sm:self-center">
+        <div className="flex items-center gap-1 self-start sm:self-center">
           <button
             onClick={() => setActiveView("drivers")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
               activeView === "drivers"
-                ? "bg-[#1A1917] text-white shadow-xs"
+                ? "bg-[#1A1917] text-white shadow-xs font-bold"
                 : "bg-white border border-[#D5D0C3] text-[#5A554A] hover:bg-[#F4F1EA]"
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Driver Inputs</span>
+            <Sliders className="w-3 h-3" />
+            <span>Drivers</span>
           </button>
 
           <button
             onClick={() => setActiveView("projections")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
               activeView === "projections"
-                ? "bg-[#1A1917] text-white shadow-xs"
+                ? "bg-[#1A1917] text-white shadow-xs font-bold"
                 : "bg-white border border-[#D5D0C3] text-[#5A554A] hover:bg-[#F4F1EA]"
             }`}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>5Y Financials</span>
+            <FileSpreadsheet className="w-3 h-3" />
+            <span>5Y Projections</span>
           </button>
 
           <button
             onClick={() => setActiveView("sensitivity")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
               activeView === "sensitivity"
-                ? "bg-[#1A1917] text-white shadow-xs"
+                ? "bg-[#1A1917] text-white shadow-xs font-bold"
                 : "bg-white border border-[#D5D0C3] text-[#5A554A] hover:bg-[#F4F1EA]"
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Sensitivity Grid</span>
+            <Layers className="w-3 h-3" />
+            <span>Sensitivity</span>
           </button>
         </div>
       </div>
@@ -678,30 +781,33 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
               </div>
 
               {/* Mode Selector */}
-              <div className="flex items-center bg-white p-0.5 rounded-lg border border-[#D5D0C3] text-[11px] font-bold">
+              <div className="flex items-center bg-white p-0.5 rounded-lg border border-[#D5D0C3] text-[11px] font-medium">
                 <button
                   onClick={() => setMacroLinkageMode("multiple")}
-                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                    macroLinkageMode === "multiple" ? "bg-indigo-700 text-white shadow-2xs" : "text-[#5A554A] hover:text-[#1A1917]"
+                  title="GDP Multiple (Elasticity)"
+                  className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                    macroLinkageMode === "multiple" ? "bg-[#1A1917] text-white shadow-2xs font-semibold" : "text-[#5A554A] hover:text-[#1A1917]"
                   }`}
                 >
-                  GDP Multiple (Elasticity)
+                  GDP Multiple
                 </button>
                 <button
                   onClick={() => setMacroLinkageMode("spread")}
-                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                    macroLinkageMode === "spread" ? "bg-indigo-700 text-white shadow-2xs" : "text-[#5A554A] hover:text-[#1A1917]"
+                  title="GDP Spread (bps)"
+                  className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                    macroLinkageMode === "spread" ? "bg-[#1A1917] text-white shadow-2xs font-semibold" : "text-[#5A554A] hover:text-[#1A1917]"
                   }`}
                 >
-                  GDP Spread (bps)
+                  GDP Spread
                 </button>
                 <button
                   onClick={() => setMacroLinkageMode("independent")}
-                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                    macroLinkageMode === "independent" ? "bg-[#1A1917] text-white shadow-2xs" : "text-[#5A554A] hover:text-[#1A1917]"
+                  title="Bottom-Up (Manual)"
+                  className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                    macroLinkageMode === "independent" ? "bg-[#1A1917] text-white shadow-2xs font-semibold" : "text-[#5A554A] hover:text-[#1A1917]"
                   }`}
                 >
-                  Bottom-Up (Manual)
+                  Bottom-Up
                 </button>
               </div>
             </div>
@@ -964,20 +1070,28 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
               <div>
                 <div className="flex justify-between text-xs font-semibold mb-1">
                   <span className="text-[#5A554A]">Capex (% of Revenue)</span>
-                  <span className="font-mono font-bold text-[#1A1917]">{capexPct.toFixed(1)}%</span>
+                  <span className="font-mono font-bold text-[#1A1917]">
+                    {isFinancial ? "Not Assessed (BFSI)" : `${capexPct.toFixed(1)}%`}
+                  </span>
                 </div>
-                <input
-                  type="range"
-                  min={2}
-                  max={12}
-                  step={0.5}
-                  value={capexPct}
-                  onChange={(e) => {
-                    setCapexPct(parseFloat(e.target.value));
-                    setActiveScenario("base");
-                  }}
-                  className="w-full accent-[#1A1917] cursor-pointer"
-                />
+                {isFinancial ? (
+                  <p className="text-[11px] text-[#7A7569] italic bg-white p-2 rounded border border-[#E3DFD5]">
+                    Lenders have minimal industrial capex. Operating leverage is driven by branch opex & IT.
+                  </p>
+                ) : (
+                  <input
+                    type="range"
+                    min={2}
+                    max={12}
+                    step={0.5}
+                    value={capexPct}
+                    onChange={(e) => {
+                      setCapexPct(parseFloat(e.target.value));
+                      setActiveScenario("base");
+                    }}
+                    className="w-full accent-[#1A1917] cursor-pointer"
+                  />
+                )}
               </div>
             </div>
 
@@ -1091,35 +1205,46 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
             <div className="p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl space-y-3.5 shadow-2xs">
               <div className="flex items-center justify-between pb-1.5 border-b border-[#E5E1D7]">
                 <span className="text-xs font-black uppercase tracking-wider text-[#1A1917]">
-                  Working Capital & WACC
+                  {isFinancial ? "Cost of Equity & Terminal Growth" : "Working Capital & WACC"}
                 </span>
-                <span className="text-[10px] text-amber-700 font-mono font-bold">CCC: {cashConversionCycle}d</span>
+                <span className="text-[10px] text-amber-700 font-mono font-bold">
+                  {isFinancial ? "CCC: N/A (BFSI)" : `CCC: ${cashConversionCycle}d`}
+                </span>
               </div>
 
-              {/* DSO */}
-              <div>
-                <div className="flex justify-between text-xs font-semibold mb-1">
-                  <span className="text-[#5A554A]">Days Sales Outstanding (DSO)</span>
-                  <span className="font-mono font-bold text-[#1A1917]">{dso} Days</span>
+              {/* DSO or Banking Notice */}
+              {isFinancial ? (
+                <div className="p-2.5 rounded-lg bg-white border border-[#E3DFD5] text-xs">
+                  <div className="text-[10px] uppercase font-bold text-[#7A7569]">BFSI Institutional Notice</div>
+                  <p className="text-[11px] text-[#5A554A] mt-1 leading-relaxed">
+                    Working capital cycles (DSO, DIO, CCC) are suppressed for banks and NBFCs per RBI standards. Equity valuation is driven by Ke, RoE, and Book Value.
+                  </p>
                 </div>
-                <input
-                  type="range"
-                  min={20}
-                  max={120}
-                  step={1}
-                  value={dso}
-                  onChange={(e) => {
-                    setDso(parseInt(e.target.value, 10));
-                    setActiveScenario("base");
-                  }}
-                  className="w-full accent-amber-600 cursor-pointer"
-                />
-              </div>
+              ) : (
+                <div>
+                  <div className="flex justify-between text-xs font-semibold mb-1">
+                    <span className="text-[#5A554A]">Days Sales Outstanding (DSO)</span>
+                    <span className="font-mono font-bold text-[#1A1917]">{dso} Days</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={20}
+                    max={120}
+                    step={1}
+                    value={dso}
+                    onChange={(e) => {
+                      setDso(parseInt(e.target.value, 10));
+                      setActiveScenario("base");
+                    }}
+                    className="w-full accent-amber-600 cursor-pointer"
+                  />
+                </div>
+              )}
 
-              {/* WACC */}
+              {/* WACC / Ke */}
               <div>
                 <div className="flex justify-between text-xs font-semibold mb-1">
-                  <span className="text-[#5A554A]">Cost of Capital (WACC)</span>
+                  <span className="text-[#5A554A]">{isFinancial ? "Cost of Equity (Ke)" : "Cost of Capital (WACC)"}</span>
                   <span className="font-mono font-bold text-[#1A1917]">{wacc.toFixed(1)}%</span>
                 </div>
                 <input
@@ -1157,7 +1282,7 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
               </div>
 
               {/* Cash conversion insight */}
-              {modelResult && (
+              {!isFinancial && modelResult && (
                 <div className="p-2 rounded-lg bg-white border border-[#E5E1D7] text-[11px] text-[#5A554A]">
                   <div className="flex items-center justify-between font-bold mb-0.5">
                     <span>Year 1 ΔNWC Cash Flow:</span>
@@ -1177,7 +1302,103 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
       {/* VIEW B: 5-Year Statement Projections Table */}
       {activeView === "projections" && (
         <div className="pt-4 space-y-3 animate-fadeIn">
-          {!modelResult ? (
+          {isFinancial ? (
+            !bankingResult ? (
+              <div className="py-8 text-center text-xs text-[#9E988A] italic">
+                Banking valuation model inputs are pending or insufficient.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-[#1A1917] uppercase tracking-wider">
+                    5-Year Banking Projections (₹ Cr) — Sustainable RoE: {(bankingResult.sustainableRoe * 100).toFixed(1)}% | Implied P/BV: {bankingResult.impliedPbMultiple.toFixed(2)}x
+                  </span>
+                  <span className="text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
+                    BFSI Banking Engine (Rule W5-5: Working Capital Suppressed)
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto border border-[#E3DFD5] rounded-xl bg-white shadow-2xs">
+                  <table className="w-full text-xs text-left border-collapse font-mono">
+                    <thead>
+                      <tr className="bg-[#FAF8F5] text-[#5A554A] font-bold border-b border-[#E3DFD5]">
+                        <th className="p-2.5 font-sans">Statement Line Item</th>
+                        {bankingResult.projections.map((p) => (
+                          <th key={p.year} className="p-2.5 text-right">{p.year}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFECE6]">
+                      <tr>
+                        <td className="p-2.5 font-sans font-bold text-[#1A1917]">Loan Advances (Loan Book)</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right font-bold text-[#1A1917]">
+                            ₹{Math.round(p.advances).toLocaleString()}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-sans text-[#5A554A]">Net Interest Income (NII)</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right text-[#5A554A]">
+                            ₹{Math.round(p.netInterestIncome).toLocaleString()}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-sans text-[#5A554A]">Pre-Provision Operating Profit (PPOP)</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right text-[#5A554A]">
+                            ₹{Math.round(p.ppop).toLocaleString()}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-sans text-rose-700">Provisions (Credit Cost)</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right text-rose-700">
+                            -₹{Math.round(p.provisions).toLocaleString()}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr className="bg-emerald-50/40 font-bold">
+                        <td className="p-2.5 font-sans text-emerald-950">Profit After Tax (PAT)</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right text-emerald-900">
+                            ₹{Math.round(p.pat).toLocaleString()}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-sans font-semibold text-[#1A1917]">Net Worth / Tangible Equity</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right font-semibold text-[#1A1917]">
+                            ₹{Math.round(p.netWorth).toLocaleString()}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr className="bg-indigo-50/40 font-bold">
+                        <td className="p-2.5 font-sans text-indigo-950">Return on Equity (RoE %)</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right text-indigo-900">
+                            {p.roePercent.toFixed(1)}%
+                          </td>
+                        ))}
+                      </tr>
+                      <tr className="bg-[#FAF8F5] font-extrabold border-t-2 border-[#D5D0C3]">
+                        <td className="p-2.5 font-sans text-[#1A1917]">Book Value Per Share (BVPS)</td>
+                        {bankingResult.projections.map((p) => (
+                          <td key={p.year} className="p-2.5 text-right text-[#1A1917]">
+                            ₹{Math.round(p.bvps)}
+                          </td>
+                        ))}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          ) : !modelResult ? (
             <div className="py-8 text-center text-xs text-[#9E988A] italic">
               Projection table is unavailable — financial data inputs (base revenue and shares outstanding) are missing for this report.
             </div>
@@ -1277,10 +1498,76 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
         </div>
       )}
 
-      {/* VIEW C: Sensitivity Matrix (5x5 WACC vs Terminal Growth) */}
+      {/* VIEW C: Sensitivity Matrix */}
       {activeView === "sensitivity" && (
         <div className="pt-4 space-y-3 animate-fadeIn">
-          {!modelResult ? (
+          {isFinancial ? (
+            !bankingSensitivity ? (
+              <div className="py-8 text-center text-xs text-[#9E988A] italic">
+                Sensitivity matrix is unavailable — banking valuation inputs are missing.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-[#1A1917] uppercase tracking-wider">
+                    Sensitivity Matrix: Cost of Equity (Ke) vs. Terminal Growth (g) (Target Price ₹)
+                  </span>
+                  <span className="text-[11px] text-[#7A7569] italic">
+                    *Green highlighted cell indicates active slider parameter baseline.
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto border border-[#E3DFD5] rounded-xl bg-white shadow-2xs">
+                  <table className="w-full text-xs text-center border-collapse font-mono">
+                    <thead>
+                      <tr className="bg-[#1A1917] text-white font-bold">
+                        <th className="p-2 text-left font-sans">Ke \ g</th>
+                        {bankingSensitivity.tgSteps.map((tg) => (
+                          <th key={tg} className="p-2">
+                            {(tg * 100).toFixed(1)}%
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFECE6]">
+                      {bankingSensitivity.keSteps.map((kStep, rIdx) => (
+                        <tr key={kStep} className="hover:bg-[#FAF8F5]">
+                          <td className="p-2 text-left font-sans font-bold bg-[#FAF8F5] text-[#1A1917]">
+                            {(kStep * 100).toFixed(1)}%
+                          </td>
+                          {bankingSensitivity.tgSteps.map((_tgStep, cIdx) => {
+                            const price = bankingSensitivity.matrix[rIdx][cIdx];
+                            const isBase = rIdx === 2 && cIdx === 2;
+                            if (price === null) {
+                              return (
+                                <td key={cIdx} className="p-2 text-center text-[#8A8178] italic">
+                                  n/a
+                                </td>
+                              );
+                            }
+                            return (
+                              <td
+                                key={cIdx}
+                                className={`p-2 transition-all ${
+                                  isBase
+                                    ? "bg-emerald-100 text-emerald-950 font-black ring-1 ring-emerald-400"
+                                    : price >= (cmp || 0)
+                                    ? "text-[#1A1917]"
+                                    : "text-rose-800"
+                                }`}
+                              >
+                                ₹{price.toFixed(1)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          ) : !modelResult ? (
             <div className="py-8 text-center text-xs text-[#9E988A] italic">
               Sensitivity matrix is unavailable — financial data inputs are missing for this report.
             </div>

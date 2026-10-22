@@ -126,3 +126,68 @@ describe("normalizeEquityResearchData", () => {
   });
 });
 
+describe("V2-V1 & V2-V2 Sector Classification & Financial Gating", () => {
+  it("correctly identifies Piramal Finance (PEL, PIRAMALFIN) as financial", async () => {
+    const { isFinancialOrBank, getSectorClassification } = await import("@/lib/utils/report-normalizer");
+
+    expect(isFinancialOrBank("PEL")).toBe(true);
+    expect(isFinancialOrBank("PIRAMALFIN")).toBe(true);
+    expect(isFinancialOrBank("PIRAMAL")).toBe(true);
+
+    const pelClass = getSectorClassification("PEL", "Piramal Enterprises Ltd", "Finance");
+    expect(pelClass.isFinancial).toBe(true);
+    expect(pelClass.category).toBe("financial");
+    expect(pelClass.isUnknown).toBe(false);
+
+    const piramalFinClass = getSectorClassification("PIRAMALFIN", "Piramal Capital & Housing Finance", "NBFC");
+    expect(piramalFinClass.isFinancial).toBe(true);
+    expect(piramalFinClass.category).toBe("financial");
+  });
+
+  it("correctly identifies major banks and NBFCs as financial", async () => {
+    const { isFinancialOrBank, getSectorClassification } = await import("@/lib/utils/report-normalizer");
+
+    const financialTickers = [
+      "HDFCBANK", "ICICIBANK", "SBIN", "KOTAKBANK", "AXISBANK",
+      "BAJFINANCE", "BAJAJFINSV", "CHOLAFIN", "SHRIRAMFIN", "MUTHOOTFIN",
+      "HDFCLIFE", "SBILIFE", "ICICIPRULI", "HDFCAMC", "NAM-INDIA",
+      "LICHSGFIN", "CANFINHOME", "AAVAS", "HOMEFIRST"
+    ];
+
+    for (const ticker of financialTickers) {
+      expect(isFinancialOrBank(ticker)).toBe(true);
+      const res = getSectorClassification(ticker);
+      expect(res.isFinancial).toBe(true);
+      expect(res.category).toBe("financial");
+    }
+  });
+
+  it("correctly classifies industrial, IT, consumer, and pharma companies as non-financial", async () => {
+    const { isFinancialOrBank, getSectorClassification } = await import("@/lib/utils/report-normalizer");
+
+    const nonFinancialTickers = [
+      { ticker: "TCS", name: "Tata Consultancy Services Ltd", sector: "Information Technology" },
+      { ticker: "TATASTEEL", name: "Tata Steel Ltd", sector: "Metals & Mining" },
+      { ticker: "RELIANCE", name: "Reliance Industries Ltd", sector: "Oil & Gas" },
+      { ticker: "HINDALCO", name: "Hindalco Industries Ltd", sector: "Metals" },
+      { ticker: "SUNPHARMA", name: "Sun Pharmaceutical Industries Ltd", sector: "Healthcare" },
+      { ticker: "HINDUNILVR", name: "Hindustan Unilever Ltd", sector: "Consumer Staples" },
+    ];
+
+    for (const co of nonFinancialTickers) {
+      expect(isFinancialOrBank(co.ticker, co.name, co.sector)).toBe(false);
+      const res = getSectorClassification(co.ticker, co.name, co.sector);
+      expect(res.isFinancial).toBe(false);
+      expect(res.isUnknown).toBe(false);
+    }
+  });
+
+  it("flags completely unknown tickers with unknown sector as isUnknown: true", async () => {
+    const { getSectorClassification } = await import("@/lib/utils/report-normalizer");
+
+    const res = getSectorClassification("RANDOMCO123", "Random Unknown Company", "Unknown Sector");
+    expect(res.isUnknown).toBe(true);
+    expect(res.isFinancial).toBe(false);
+  });
+});
+

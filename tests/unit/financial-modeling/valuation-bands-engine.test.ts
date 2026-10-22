@@ -240,20 +240,35 @@ describe("Valuation bands data provenance", () => {
     ).rejects.toThrow(InsufficientPriceHistoryError);
   });
 
-  it("marks a short-but-real series as partial rather than silently trusting it", async () => {
+  it("marks a short-but-sufficient series (e.g. 40 months) as partial rather than silently trusting it", async () => {
     const result = await buildValuationBands({
       ticker: "SHORTCO",
       companyName: "Short History Co",
       metric: "PE",
       lookback: "5Y",
       currentPrice: 200,
-      historicalCandles: generateSyntheticHistory(20, 200, false),
+      historicalCandles: generateSyntheticHistory(40, 200, false),
       baseEps: 12,
     });
 
     expect(result.dataProvenance).toBe("partial");
-    expect(result.dataQualityNote).toMatch(/20 months of real price history/);
+    expect(result.dataQualityNote).toMatch(/40 months of real price history/);
     expect(result.dataQualityNote).toMatch(/60 requested/);
+    expect(result.effectiveLookbackMonths).toBe(40);
+  });
+
+  it("strictly rejects price history with fewer than 36 months (< 3 years) per V2-V4", async () => {
+    await expect(
+      buildValuationBands({
+        ticker: "NEWIPO",
+        companyName: "Recent IPO Co",
+        metric: "PE",
+        lookback: "5Y",
+        currentPrice: 200,
+        historicalCandles: generateSyntheticHistory(24, 200, false), // 24 months < 36 required
+        baseEps: 12,
+      }),
+    ).rejects.toThrow(InsufficientPriceHistoryError);
   });
 
   it("marks a full real series as live with no caveat", async () => {
@@ -269,5 +284,46 @@ describe("Valuation bands data provenance", () => {
 
     expect(result.dataProvenance).toBe("live");
     expect(result.dataQualityNote).toBeNull();
+    expect(result.effectiveLookbackMonths).toBe(60);
+  });
+
+  it("enforces V2-V5 minimum sample size n >= 5 for 12M forward returns", async () => {
+    // Generate 48 months of mild oscillation with only 1 or 2 peak episodes
+    const candles = generateSyntheticHistory(48, 100, false);
+    const result = await buildValuationBands({
+      ticker: "LOWSAMPLE",
+      companyName: "Low Sample Co",
+      metric: "PE",
+      lookback: "3Y",
+      currentPrice: 100,
+      historicalCandles: candles,
+      baseEps: 10,
+    });
+
+    // If independent episodes are < 5, forward returns must return null with sampleSizeNote
+    if (result.historicalExtremes.peakSampleSize < 5) {
+      expect(result.historicalExtremes.avgReturnAfterPeak12M).toBeNull();
+      expect(result.historicalExtremes.sampleSizeNote).toMatch(/Insufficient sample size/);
+    }
+    if (result.historicalExtremes.troughSampleSize < 5) {
+      expect(result.historicalExtremes.avgReturnAfterTrough12M).toBeNull();
+    }
+  });
+
+  it("enforces V2-V1 EV/EBITDA rejection on financial tickers via /api/valuation-bands", async () => {
+    const req = new NextRequest(
+      "http://localhost:3000/api/valuation-bands?ticker=PEL&metric=EV_EBITDA&lookback=5Y",
+      {
+        headers: {
+          "x-api-secret": process.env.INTERNAL_API_SECRET ?? "unit-test-internal-secret",
+        },
+      },
+    );
+
+    const res = await GET(req);
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toBe("SECTOR_GATED");
+    expect(body.message).toMatch(/EV\/EBITDA valuation corridors are not assessed/);
   });
 });

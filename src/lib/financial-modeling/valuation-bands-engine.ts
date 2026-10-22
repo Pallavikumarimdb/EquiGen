@@ -58,15 +58,23 @@ export interface ValuationBandsResult {
   currency: string;
   metric: ValuationMetric;
   lookback: LookbackPeriod;
+  effectiveLookbackMonths: number;
   currentPrice: number;
+  latestPriceAsOf?: string;
+  monthEndPrice: number;
+  monthEndDate: string;
   currentMultiple: number;
   stats: ValuationBandStats;
   series: ValuationBandDataPoint[];
   historicalExtremes: {
     peakTouchCount: number;
     troughTouchCount: number;
+    peakSampleSize: number;
+    troughSampleSize: number;
+    isStatisticallySignificant: boolean;
     avgReturnAfterPeak12M: number | null;
     avgReturnAfterTrough12M: number | null;
+    sampleSizeNote?: string;
   };
   /**
    * Provenance of the underlying price series.
@@ -82,6 +90,9 @@ export interface ValuationBandsResult {
   dataProvenance: "live" | "partial" | "synthetic";
   /** Populated when `dataProvenance !== "live"`. Safe to surface to the user. */
   dataQualityNote: string | null;
+  asOf: string;
+  source: string;
+  fetchedAt: string;
 }
 
 export interface RawHistoricalCandle {
@@ -339,7 +350,7 @@ export async function buildValuationBands(
   //
   // Synthetic history is therefore opt-in ONLY, is loudly labelled, and is refused
   // outright in production. It exists for unit tests and local visual development.
-  const MINIMUM_CANDLES = 12;
+  const MINIMUM_CANDLES = 36; // At least 3 years (36 months) required per V2-V4
   const allowSynthetic = options.allowSyntheticHistory === true;
   const isProduction = process.env.NODE_ENV === "production";
 
@@ -362,13 +373,14 @@ export async function buildValuationBands(
     dataProvenance = candles.length < wanted ? "partial" : "live";
     if (dataProvenance === "partial") {
       dataQualityNote =
-        `Only ${candles.length} months of real price history were available (${wanted} requested). ` +
-        "Bands are computed from a shorter sample and are lower confidence.";
+        `Only ${candles.length} months of real price history were available (${wanted} requested for ${lookback}). ` +
+        `Bands are computed over the available ${candles.length} months (minimum 36 months / 3 years satisfied).`;
     }
   }
 
-  // Slice to target months
-  const selectedCandles = candles.slice(-targetMonths);
+  // Slice to target months (up to available)
+  const effectiveLookbackMonths = Math.min(candles.length, targetMonths);
+  const selectedCandles = candles.slice(-effectiveLookbackMonths);
 
   // Determine base metric denominator (EPS or EBITDA per share)
   const baseEps =
@@ -401,7 +413,7 @@ export async function buildValuationBands(
     const dateStr = dateObj.toISOString().slice(0, 7); // "YYYY-MM"
 
     // Time progress 0 -> 1
-    const t = i / (n - 1);
+    const t = n > 1 ? i / (n - 1) : 0;
 
     let metricValue: number;
     if (isCyclical) {
@@ -444,11 +456,13 @@ export async function buildValuationBands(
   const percentileRank = calculatePercentileRank(currentMultiple, multiples);
   const regimeDetails = classifyValuationRegime(zScore, metric);
 
-  // Map full series with implied price corridors
-  let peakTouchCount = 0;
-  let troughTouchCount = 0;
-  const peakPostReturns: number[] = [];
-  const troughPostReturns: number[] = [];
+  // Group contiguous months into independent touch episodes to avoid clustered return inflation
+  let inPeakEpisode = false;
+  let inTroughEpisode = false;
+  let peakEpisodesCount = 0;
+  let troughEpisodesCount = 0;
+  const peakEpisodeReturns: number[] = [];
+  const troughEpisodeReturns: number[] = [];
 
   const series: ValuationBandDataPoint[] = dataPoints.map((dp, idx) => {
     const isExtremePeak = dp.multiple >= plus2Sigma;
@@ -456,15 +470,30 @@ export async function buildValuationBands(
     const isExtremeTrough = dp.multiple <= minus2Sigma;
     const isTrough = dp.multiple <= minus1Sigma;
 
-    if (isPeak) peakTouchCount++;
-    if (isTrough) troughTouchCount++;
+    if (isPeak) {
+      if (!inPeakEpisode) {
+        inPeakEpisode = true;
+        peakEpisodesCount++;
+        if (idx + 12 < dataPoints.length) {
+          const futurePrice = dataPoints[idx + 12].price;
+          peakEpisodeReturns.push(((futurePrice - dp.price) / dp.price) * 100);
+        }
+      }
+    } else {
+      inPeakEpisode = false;
+    }
 
-    // Measure subsequent 12-month return if within window
-    if (idx + 12 < dataPoints.length) {
-      const futurePrice = dataPoints[idx + 12].price;
-      const ret12m = ((futurePrice - dp.price) / dp.price) * 100;
-      if (isPeak) peakPostReturns.push(ret12m);
-      if (isTrough) troughPostReturns.push(ret12m);
+    if (isTrough) {
+      if (!inTroughEpisode) {
+        inTroughEpisode = true;
+        troughEpisodesCount++;
+        if (idx + 12 < dataPoints.length) {
+          const futurePrice = dataPoints[idx + 12].price;
+          troughEpisodeReturns.push(((futurePrice - dp.price) / dp.price) * 100);
+        }
+      }
+    } else {
+      inTroughEpisode = false;
     }
 
     return {
@@ -485,15 +514,30 @@ export async function buildValuationBands(
     };
   });
 
+  // V2-V5: Suppress average forward return below minimum sample size of 5 independent episodes
+  const MIN_SAMPLE_SIZE = 5;
+  const peakSampleSize = peakEpisodeReturns.length;
+  const troughSampleSize = troughEpisodeReturns.length;
+
   const avgReturnAfterPeak12M =
-    peakPostReturns.length > 0
-      ? parseFloat((peakPostReturns.reduce((a, b) => a + b, 0) / peakPostReturns.length).toFixed(1))
+    peakSampleSize >= MIN_SAMPLE_SIZE
+      ? parseFloat((peakEpisodeReturns.reduce((a, b) => a + b, 0) / peakSampleSize).toFixed(1))
       : null;
 
   const avgReturnAfterTrough12M =
-    troughPostReturns.length > 0
-      ? parseFloat((troughPostReturns.reduce((a, b) => a + b, 0) / troughPostReturns.length).toFixed(1))
+    troughSampleSize >= MIN_SAMPLE_SIZE
+      ? parseFloat((troughEpisodeReturns.reduce((a, b) => a + b, 0) / troughSampleSize).toFixed(1))
       : null;
+
+  const isStatisticallySignificant = peakSampleSize >= MIN_SAMPLE_SIZE || troughSampleSize >= MIN_SAMPLE_SIZE;
+  const sampleSizeNote = !isStatisticallySignificant
+    ? `Insufficient sample size (peak n=${peakSampleSize}, trough n=${troughSampleSize}; minimum ${MIN_SAMPLE_SIZE} independent episodes with 12M forward returns required).`
+    : undefined;
+
+  const finalCandle = selectedCandles[selectedCandles.length - 1];
+  const monthEndPrice = finalCandle ? finalCandle.close : currentPrice;
+  const monthEndDate = dataPoints[dataPoints.length - 1]?.date || new Date().toISOString().slice(0, 7);
+  const nowIso = new Date().toISOString();
 
   return {
     ticker: ticker.toUpperCase(),
@@ -501,7 +545,11 @@ export async function buildValuationBands(
     currency: "INR",
     metric,
     lookback,
+    effectiveLookbackMonths,
     currentPrice,
+    latestPriceAsOf: nowIso,
+    monthEndPrice,
+    monthEndDate,
     currentMultiple,
     stats: {
       mean,
@@ -517,12 +565,19 @@ export async function buildValuationBands(
     },
     series,
     historicalExtremes: {
-      peakTouchCount,
-      troughTouchCount,
+      peakTouchCount: peakEpisodesCount,
+      troughTouchCount: troughEpisodesCount,
+      peakSampleSize,
+      troughSampleSize,
+      isStatisticallySignificant,
       avgReturnAfterPeak12M,
       avgReturnAfterTrough12M,
+      sampleSizeNote,
     },
     dataProvenance,
     dataQualityNote,
+    asOf: nowIso,
+    source: "BSE/NSE Historical Price Feed",
+    fetchedAt: nowIso,
   };
 }

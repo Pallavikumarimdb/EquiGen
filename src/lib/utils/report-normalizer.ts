@@ -1,27 +1,102 @@
 import { EquityResearchData, FiveYearSummaryData } from "@/types";
 
+export type SectorCategory = "financial" | "industrial" | "unknown";
+
 /**
- * Robust detection of Banks, NBFCs, and Financial Institutions.
- * Commercial banks cannot be modeled with industrial EV/EBITDA DCF subtracting net debt,
- * as customer deposits are operating liabilities, not funded corporate debt.
+ * Robust detection of Banks, NBFCs, Housing Finance Companies, and Financial Institutions.
+ * Commercial banks and lenders cannot be modeled with industrial EV/EBITDA DCF subtracting net debt,
+ * as customer deposits and borrowings are operating liabilities, not funded corporate debt.
  */
 export function isFinancialOrBank(ticker?: string, name?: string, sector?: string): boolean {
-  const t = (ticker || "").toUpperCase();
-  const n = (name || "").toLowerCase();
-  const s = (sector || "").toLowerCase();
+  const t = (ticker || "").toUpperCase().trim();
+  const n = (name || "").toLowerCase().trim();
+  const s = (sector || "").toLowerCase().trim();
 
-  const bankTickers = new Set([
+  const financialTickers = new Set([
     "HDFCBANK", "ICICIBANK", "SBIN", "KOTAKBANK", "AXISBANK", "INDUSINDBK",
     "BANKBARODA", "PNB", "FEDERALBNK", "IDFCFIRSTB", "BANDHANBNK", "AUBANK",
     "CANBK", "UNIONBANK", "BAJFINANCE", "BAJAJFINSV", "CHOLAFIN", "SHRIRAMFIN",
-    "MUTHOOTFIN", "M&MFIN", "LICHSGFIN", "HDFCLIFE", "SBILIFE", "ICICIPRULI"
+    "MUTHOOTFIN", "M&MFIN", "LICHSGFIN", "HDFCLIFE", "SBILIFE", "ICICIPRULI",
+    "PEL", "PIRAMAL", "PIRAMALFIN", "POONAWALLA", "L&TFH", "MANAPPURAM",
+    "CREDITACC", "HOMEFIRST", "AAVAS", "CANFINHOME", "PNBHOUSING", "IIFL",
+    "GEOJITFSL", "MOTILALOFS", "ANGELONE", "ICICIGI", "GICRE", "NIACL",
+    "STARHEALTH", "PAYTM", "JIOFIN", "SBICARD", "CHOLAHLDNG", "SUNDARMFIN",
+    "HUDCO", "IREDA", "PFC", "REC", "NABARD", "MASFIN", "UJJIVANSFB", "EQUITASBNK",
+    "HDFCAMC", "NAM-INDIA", "UTIAMC"
   ]);
 
-  if (bankTickers.has(t)) return true;
-  if (t.endsWith("BANK") || t.endsWith("FIN") || t.includes("FINANCE") || t.includes("INSUR")) return true;
-  if (n.includes("bank") || n.includes("finance") || n.includes("financial services") || n.includes("insurance") || n.includes("lending")) return true;
-  if (s.includes("banking") || s.includes("financial services") || s.includes("bfsi") || s.includes("nbfc")) return true;
+  if (financialTickers.has(t)) return true;
+  if (t.endsWith("BANK") || t.endsWith("FIN") || t.includes("FINANCE") || t.includes("INSUR") || t.includes("CAPITAL") || t.includes("HOLDING") || t.endsWith("AMC")) return true;
+
+  // Name keywords
+  if (
+    n.includes("bank") ||
+    n.includes("finance") ||
+    n.includes("financial") ||
+    n.includes("insurance") ||
+    n.includes("lending") ||
+    n.includes("housing finance") ||
+    n.includes("microfinance") ||
+    n.includes("securities") ||
+    n.includes("broking") ||
+    n.includes("asset management") ||
+    n.includes("wealth management") ||
+    n.includes("capital") ||
+    n.includes("amc") ||
+    (n.includes("piramal") && (n.includes("enterprises") || n.includes("finance")))
+  ) {
+    return true;
+  }
+
+  // Sector keywords
+  if (
+    s.includes("banking") ||
+    s.includes("financial") ||
+    s.includes("bfsi") ||
+    s.includes("nbfc") ||
+    s.includes("insurance") ||
+    s.includes("lending") ||
+    s.includes("housing finance") ||
+    s.includes("capital markets") ||
+    s.includes("asset management")
+  ) {
+    return true;
+  }
+
   return false;
+}
+
+export function getSectorClassification(ticker?: string, name?: string, sector?: string): {
+  category: SectorCategory;
+  isFinancial: boolean;
+  isUnknown: boolean;
+  sectorName: string;
+} {
+  if (isFinancialOrBank(ticker, name, sector)) {
+    return {
+      category: "financial",
+      isFinancial: true,
+      isUnknown: false,
+      sectorName: sector || "Financial Services / Lending",
+    };
+  }
+
+  const s = (sector || "").trim().toLowerCase();
+  if (!s || s.includes("unknown") || s === "not_assessed") {
+    return {
+      category: "unknown",
+      isFinancial: false,
+      isUnknown: true,
+      sectorName: "Unknown / Not Assessed",
+    };
+  }
+
+  return {
+    category: "industrial",
+    isFinancial: false,
+    isUnknown: false,
+    sectorName: sector || "Industrial / Commercial",
+  };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
