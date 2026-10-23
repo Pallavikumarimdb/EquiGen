@@ -136,12 +136,12 @@ ${reportData.headlineTakeaway ? `**Headline Takeaway**: ${reportData.headlineTak
     const growthVal = typeof assumptions.revenueGrowthRate === "number"
       ? assumptions.revenueGrowthRate <= 1 ? (assumptions.revenueGrowthRate * 100).toFixed(1) + "%" : assumptions.revenueGrowthRate + "%"
       : "12.0%";
-    const dsoVal = assumptions.dso ?? 55;
-    const dioVal = assumptions.dio ?? 45;
-    const dpoVal = assumptions.dpo ?? 40;
+    const dsoVal = typeof assumptions.dso === "number" ? assumptions.dso : null;
+    const dioVal = typeof assumptions.dio === "number" ? assumptions.dio : null;
+    const dpoVal = typeof assumptions.dpo === "number" ? assumptions.dpo : null;
     const cccVal = (typeof dsoVal === "number" && typeof dioVal === "number" && typeof dpoVal === "number")
       ? dsoVal + dioVal - dpoVal
-      : "N/A";
+      : null;
 
     sections.push(`### 5. DCF Valuation & 3-Statement Model Drivers
 - **DCF Base Target Price**: ₹${modeling.baseTargetPrice || tp || "N/A"} (Bull: ₹${modeling.bullTargetPrice || "N/A"}, Bear: ₹${modeling.bearTargetPrice || "N/A"})
@@ -149,7 +149,7 @@ ${reportData.headlineTakeaway ? `**Headline Takeaway**: ${reportData.headlineTak
 - **Terminal Growth Rate (g)**: ${tgVal}
 - **Operating EBITDA Margin**: ${marginVal}
 - **Projected Revenue Growth Rate**: ${growthVal}
-- **Working Capital Days**: DSO: ${dsoVal} days, DIO: ${dioVal} days, DPO: ${dpoVal} days (Cash Conversion Cycle / CCC: ${cccVal} days)
+- **Working Capital Days**: ${dsoVal != null ? `DSO: ${dsoVal}d, DIO: ${dioVal ?? "—"}d, DPO: ${dpoVal ?? "—"}d (Cash Conversion Cycle / CCC: ${cccVal ?? "—"}d)` : "Not Assessed — working capital schedules not disclosed"}
 - **Capex Intensity**: ${assumptions.capexAsPercentRevenue != null ? (assumptions.capexAsPercentRevenue <= 1 ? `${(assumptions.capexAsPercentRevenue * 100).toFixed(1)}%` : `${assumptions.capexAsPercentRevenue}%`) : "5.0% of revenue"}
 - **Base Year Revenue**: ₹${assumptions.baseRevenue || assumptions.revenue || "10,000"} Cr | Shares Diluted: ${assumptions.sharesCr || reportData.companyData?.outstandingShares || "50"} Cr`);
   }
