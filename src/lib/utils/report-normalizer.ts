@@ -325,6 +325,10 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
       const pPe = marketCap && p.pat && p.pat > 0 ? parseFloat((marketCap / p.pat).toFixed(1)) : null;
       const pEvEbitda = !isBank && assumptions.enterpriseValue && p.ebitda && p.ebitda > 0 ? parseFloat((Number(assumptions.enterpriseValue) / p.ebitda).toFixed(1)) : null;
 
+      // Calculate projected ROE if projected equity is tracked, otherwise do not copy current ROE
+      const pEquity = typeof assumptions.equityValueCr === "number" ? assumptions.equityValueCr : null;
+      const pRoe = p.pat && pEquity && pEquity > 0 ? `${parseFloat(((p.pat / pEquity) * 100).toFixed(1))}%` : null;
+
       return {
         period: yearLabel,
         basis: reportingBasis,
@@ -337,8 +341,8 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
         adjEps,
         pe: pPe,
         evEbitda: pEvEbitda,
-        roe: roe != null ? `${roe}%` : null,
-        deRatio: deRatio != null ? String(deRatio) : null,
+        roe: pRoe,
+        deRatio: null, // do not copy historical leverage to projection
       };
     });
 

@@ -511,7 +511,7 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
                 <h3 className="text-sm font-extrabold text-[#1A1917]">5-Year Summary Financial Statements</h3>
-                <p className="text-xs text-[#7A7569]">Audited historicals and consensus forward estimates</p>
+                <p className="text-xs text-[#7A7569]">Audited historicals and model forward projections</p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 {onOpenAgentStudio && (

@@ -23,6 +23,7 @@ import { aiService } from "@/lib/ai";
 import { trajectoryBus } from "../trajectory-emitter";
 import { prisma } from "@/lib/db";
 import { normalizeEquityResearchData } from "@/lib/utils/report-normalizer";
+import { computePeriodRatios } from "@/lib/financial-modeling/period-ratio-calculator";
 import { pipelineEval, AgentRunSnapshot } from "@/lib/eval/pipeline-eval";
 import { financialEvalEngine, type FinancialEvaluationReport } from "@/lib/eval/financial-eval-engine";
 import { forcedStatusForAudit, readAuditSummary } from "@/lib/eval/distribution-gate";
@@ -825,17 +826,35 @@ export class MasterOrchestrator {
           enterpriseValue:  effectiveFin.enterpriseValueCr ?? null,
         } : null,
         fiveYearSummary: effectiveFin ? [
-          ...(effectiveFin.historicalSeries ?? []).map((h) => ({
-            period: h.period,
-            sales: h.sales ?? h.revenueCr ?? h.revenue ?? null,
-            ebitda: h.ebitda ?? null,
-            patAdjusted: h.pat ?? null,
-            cfo: h.cfo ?? null,
-            pe: effectiveFin?.trailingPE ?? null,
-            evEbitda: effectiveFin?.evEbitda ?? null,
-            roe: effectiveFin?.roe ?? null,
-            deRatio: effectiveFin?.debtToEquity ?? null,
-          })),
+          ...(effectiveFin.historicalSeries ?? []).map((h) => {
+            const hRecord = h as Record<string, unknown>;
+            const hPat = (h.pat ?? hRecord.patCr ?? null) as number | null;
+            const hEbitda = (h.ebitda ?? hRecord.ebitdaCr ?? null) as number | null;
+            const hEquity = (hRecord.equity ?? hRecord.netWorth ?? hRecord.totalShareholdersEquityCr ?? null) as number | null;
+            const hMktCap = (hRecord.marketCap ?? hRecord.marketCapCr ?? null) as number | null;
+            const hEv = (hRecord.enterpriseValue ?? hRecord.enterpriseValueCr ?? null) as number | null;
+
+            const periodRatios = computePeriodRatios({
+              period: h.period,
+              pat: hPat,
+              equity: hEquity,
+              ebitda: hEbitda,
+              marketCap: hMktCap,
+              enterpriseValue: hEv,
+            });
+
+            return {
+              period: h.period,
+              sales: h.sales ?? h.revenueCr ?? h.revenue ?? null,
+              ebitda: h.ebitda ?? null,
+              patAdjusted: h.pat ?? null,
+              cfo: h.cfo ?? null,
+              pe: periodRatios.pe.value,
+              evEbitda: periodRatios.evEbitda.value,
+              roe: periodRatios.roe.value,
+              deRatio: (hRecord.debtToEquity ?? hRecord.deRatio ?? null) as string | number | null,
+            };
+          }),
           {
             period: "TTM",
             sales: effectiveFin.revenueCr ?? effectiveFin.revenue ?? null,
