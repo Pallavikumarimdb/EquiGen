@@ -86,7 +86,7 @@ const FIELD_PROBES: FieldProbe[] = [
       // Stored either as a decimal (0.115) or a percent string ("11.5%").
       return n <= 1 ? n * 100 : n;
     },
-    pattern: /wacc(?:\s+of|\s+is|\s*[:=])?\s*(\d+(?:\.\d+)?)\s*%/i,
+    pattern: /(?:wacc(?:\s+of|\s+is|\s*[:=]|\s+at|\s+using)?\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*wacc)/i,
     tolerance: 0.02,
     severity: "medium",
   },
@@ -225,9 +225,11 @@ export class ConsistencyCheckerTool {
       if (expected === null) continue; // truth unknown for this field — nothing to compare
 
       const match = sectionText.match(probe.pattern);
-      if (!match || !match[1]) continue; // section is silent on this field
+      if (!match) continue; // section is silent on this field
+      const rawCapture = match[1] ?? match[2];
+      if (!rawCapture) continue;
 
-      const found = parseFloat(match[1].replace(/,/g, ""));
+      const found = parseFloat(rawCapture.replace(/,/g, ""));
       if (!Number.isFinite(found)) continue;
 
       const diff = Math.abs(found - expected);
@@ -315,12 +317,54 @@ export class ConsistencyCheckerTool {
       ),
     );
 
+    // Cross-section consistency audit: ensure target price, fair value, growth, margin, and WACC do not diverge across sections
+    const crossSectionContradictions: ContradictionItem[] = [];
+    const fieldsToCrossCheck = ["target_price", "wacc", "growth_rate", "ebitda_margin"];
+    for (const field of fieldsToCrossCheck) {
+      const probe = FIELD_PROBES.find((p) => p.field === field);
+      if (!probe) continue;
+      const sectionValues: Array<{ sectionName: string; val: number; raw: string }> = [];
+      for (const s of sections) {
+        const m = s.content.match(probe.pattern);
+        if (m) {
+          const raw = m[1] ?? m[2];
+          if (raw) {
+            const val = parseFloat(raw.replace(/,/g, ""));
+            if (Number.isFinite(val)) {
+              sectionValues.push({ sectionName: s.name, val, raw });
+            }
+          }
+        }
+      }
+      if (sectionValues.length >= 2) {
+        for (let i = 0; i < sectionValues.length - 1; i++) {
+          for (let j = i + 1; j < sectionValues.length; j++) {
+            const a = sectionValues[i];
+            const b = sectionValues[j];
+            const diff = Math.abs(a.val - b.val);
+            const diffPct = a.val !== 0 ? diff / Math.abs(a.val) : 0;
+            if (diffPct > probe.tolerance) {
+              crossSectionContradictions.push({
+                sectionName: `${a.sectionName} vs ${b.sectionName}`,
+                field,
+                expectedValue: a.raw,
+                foundValue: b.raw,
+                description: `${probe.label} differs across sections: ${a.sectionName} states ${a.raw} while ${b.sectionName} states ${b.raw}.`,
+                severity: "high",
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const allContradictions = [...all.flatMap((r) => r.contradictions), ...crossSectionContradictions];
     return {
-      isConsistent: all.every((r) => r.isConsistent),
+      isConsistent: allContradictions.length === 0,
       score: parseFloat(
         (all.reduce((sum, r) => sum + r.score, 0) / Math.max(all.length, 1)).toFixed(2),
       ),
-      contradictions: all.flatMap((r) => r.contradictions),
+      contradictions: allContradictions,
       warnings: all.flatMap((r) => r.warnings),
       sectionsChecked: all.flatMap((r) => r.sectionsChecked),
     };

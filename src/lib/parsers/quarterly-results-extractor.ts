@@ -22,7 +22,7 @@ export interface ExtractedQuarterlyResults {
   rawUnit: "crores" | "lakhs" | "millions" | "unknown";
   unitConversionMultiplier: number; // Multiplier applied to get Crores (e.g. 0.01 for lakhs)
   revenueCr: number | null;
-  otherIncomeCr: number | null;
+  otherIncomeCr?: number | null;
   ebitdaCr: number | null;
   operatingProfitCr: number | null; // For BFSI / Banks
   netInterestIncomeCr: number | null; // For BFSI

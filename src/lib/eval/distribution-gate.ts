@@ -18,6 +18,12 @@
 
 import type { CertificationVerdict } from "./financial-eval-engine";
 
+const num = (v: unknown): number | null => {
+  if (v == null) return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
 export type AuditState = CertificationVerdict | "UNKNOWN";
 
 export interface AuditSummary {
@@ -185,6 +191,21 @@ export function readIntegritySummary(reportData: unknown): IntegritySummary {
     }
   }
 
+  // ── Valuation Sanity Gate (>50% model vs price divergence) ───────────────
+  const recData = rec.recommendation as Record<string, unknown> | undefined;
+  const cmp = num(recData?.currentPrice);
+  const tp = num(recData?.targetPrice);
+  if (cmp && tp && cmp > 0) {
+    const divergence = Math.abs((tp - cmp) / cmp);
+    if (divergence > 0.50) {
+      blockers.push({
+        source: "consistency",
+        reason: `Valuation sanity gate: Model fair value (₹${tp}) differs from current price (₹${cmp}) by ${(divergence * 100).toFixed(1)}% (threshold: 50%). Publication is blocked until the analyst confirms the assumptions.`,
+        details: [`Model target: ₹${tp}`, `Current price: ₹${cmp}`, `Divergence: ${(divergence * 100).toFixed(1)}%`],
+      });
+    }
+  }
+
   return { consistencyContradictions, complianceViolations, blockers };
 }
 
@@ -206,6 +227,8 @@ export interface DistributionGateOptions {
   overrideWithJustification?: boolean;
   /** Identity of the reviewer granting the override, for the AuditLog. */
   overriddenBy?: string;
+  /** Explicit analyst confirmation of model drivers when valuation diverges >50% from CMP. */
+  confirmAssumptions?: boolean;
 }
 
 /**
@@ -225,15 +248,20 @@ export function evaluateDistributionGate(
   const { blockers } = readIntegritySummary(reportData);
   const overridden = options.overrideWithJustification === true;
 
+  // Filter out valuation sanity gate if analyst explicitly confirmed the assumptions
+  const activeBlockers = options.confirmAssumptions === true
+    ? blockers.filter((b) => !b.reason.includes("Valuation sanity gate"))
+    : blockers;
+
   if (!BLOCKING_VERDICTS.has(verdict)) {
     // The authenticity audit passed, but consistency/compliance may still block.
-    if (blockers.length > 0) {
+    if (activeBlockers.length > 0) {
       if (overridden) {
         return {
           allowed: true,
           state: verdict,
           reason:
-            `Authenticity audit passed, but ${blockers.length} integrity check(s) were ` +
+            `Authenticity audit passed, but ${activeBlockers.length} integrity check(s) were ` +
             `OVERRIDDEN by ${options.overriddenBy ?? "an authorised reviewer"}.`,
           overridden: true,
         };
@@ -241,7 +269,7 @@ export function evaluateDistributionGate(
       return {
         allowed: false,
         state: verdict,
-        reason: blockers
+        reason: activeBlockers
           .map((b) => {
             const detail =
               b.details.length > 0
@@ -249,7 +277,7 @@ export function evaluateDistributionGate(
                 : "";
             return `${b.reason}${detail}`;
           })
-          .join(" "),
+          .join(" | "),
         overridden: false,
       };
     }
