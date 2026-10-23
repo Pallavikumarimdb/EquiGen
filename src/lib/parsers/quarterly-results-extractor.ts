@@ -22,6 +22,7 @@ export interface ExtractedQuarterlyResults {
   rawUnit: "crores" | "lakhs" | "millions" | "unknown";
   unitConversionMultiplier: number; // Multiplier applied to get Crores (e.g. 0.01 for lakhs)
   revenueCr: number | null;
+  otherIncomeCr: number | null;
   ebitdaCr: number | null;
   operatingProfitCr: number | null; // For BFSI / Banks
   netInterestIncomeCr: number | null; // For BFSI
@@ -118,12 +119,16 @@ export function extractQuarterlyResults(input: QuarterlyExtractionInput): Extrac
     return null;
   }
 
-  // 3a. Revenue / Income
+  // 3a. Revenue / Sales from Operations (strictly excluding other income)
   const revenueCr = extractMetric([
-    /(?:revenue\s+from\s+operations|total\s+revenue|total\s+income|turnover)[^\d\n\r]*?([\d,]+\.?\d*)/i,
-    /(?:income\s+from\s+operations)[^\d\n\r]*?([\d,]+\.?\d*)/i,
-    /(?:net\s+sales)[^\d\n\r]*?([\d,]+\.?\d*)/i,
+    /(?:revenue\s+from\s+operations|income\s+from\s+operations|net\s+sales|turnover)[^\d\n\r]*?([\d,]+\.?\d*)/i,
+    /(?:net\s+revenue)[^\d\n\r]*?([\d,]+\.?\d*)/i,
   ], "revenueCr");
+
+  // 3a-ii. Other Income (tracked separately, never added to core revenue or operating EBITDA)
+  const otherIncomeCr = extractMetric([
+    /(?:other\s+income|non[- ]operating\s+income)[^\d\n\r]*?([\d,]+\.?\d*)/i,
+  ], "otherIncomeCr");
 
   // 3b. Operating Profit / EBITDA / PPOP
   const ebitdaCr = extractMetric([
@@ -213,6 +218,7 @@ export function extractQuarterlyResults(input: QuarterlyExtractionInput): Extrac
     rawUnit,
     unitConversionMultiplier,
     revenueCr,
+    otherIncomeCr,
     ebitdaCr,
     operatingProfitCr,
     netInterestIncomeCr,
