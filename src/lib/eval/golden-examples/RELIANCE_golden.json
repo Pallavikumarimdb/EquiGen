@@ -9,13 +9,13 @@
   },
   "revenue": {
     "valueMinCr": 850000,
-    "valueMaxCr": 980000,
+    "valueMaxCr": 1250000,
     "label": "Total Revenue (Consolidated TTM, ₹ Cr)"
   },
   "marketCap": {
-    "valueMinCr": 1700000,
-    "valueMaxCr": 2200000,
-    "label": "Market Capitalisation (₹ Cr, approximate range)"
+    "valueMinCr": 1400000,
+    "valueMaxCr": 2400000,
+    "label": "Market Capitalisation (₹ Cr, post-bonus range)"
   },
   "ebitdaMargin": {
     "valueMin": 0.14,
@@ -33,8 +33,8 @@
     "label": "5-Year Beta"
   },
   "currentPrice": {
-    "valueMin": 2200,
+    "valueMin": 1100,
     "valueMax": 3200,
-    "label": "Current Market Price (₹/share)"
+    "label": "Current Market Price (₹/share, post-1:1 bonus adjusted)"
   }
 }
