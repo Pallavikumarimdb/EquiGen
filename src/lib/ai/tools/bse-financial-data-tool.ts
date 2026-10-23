@@ -48,6 +48,7 @@ export interface BseCompanyFinancials {
   marketCapCr: number | null;
   peRatio: number | null;
   pbRatio: number | null;
+  roe?: number | null;
   rocePercent: number | null;
   dividendYieldPercent: number | null;
   high52W: number | null;
@@ -140,6 +141,7 @@ async function fetchBseScripHeader(scripCode: string): Promise<Partial<BseCompan
       marketCapCr:  parseCrores(d?.mktcap ?? d?.MktCap),
       peRatio:      safe(String(d?.PE ?? d?.PriceEarning ?? "").replace(/,/g, "")),
       pbRatio:      safe(String(d?.PricBook ?? "").replace(/,/g, "")),
+      roe:          safe(String(d?.ROE ?? d?.ReturnOnEquity ?? d?.Roe ?? "").replace(/,/g, "")),
       dividendYieldPercent: safe(String(d?.DivYield ?? "").replace(/,/g, "")),
       high52W:      parseCrores(d?.High52 ?? d?.WkHigh52),
       low52W:       parseCrores(d?.Low52 ?? d?.WkLow52),

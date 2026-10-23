@@ -602,9 +602,22 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
           };
         });
 
-        // ROE: prefer fin.returnOnEquity, fallback to netIncome / (bookValue * shares)
+        // ROE: compute from consistent statement basis or verify pre-calculated ratio
         let roeVal: number | null = null;
-        if (fin.returnOnEquity?.raw != null) {
+
+        // Universal Basis Guard: detect mismatch between TTM (consolidated) and Annual (standalone) filings.
+        // When revenueTTM and revenueAnnual diverge significantly (>35%), hist and fin are on different bases.
+        const hasBasisMismatch =
+          revenueTTM != null &&
+          revenueAnnual != null &&
+          revenueAnnual > 0 &&
+          Math.abs(revenueTTM - revenueAnnual) / Math.max(revenueTTM, revenueAnnual) > 0.35;
+
+        if (hasBasisMismatch) {
+          // Fail closed: Yahoo's pre-calculated returnOnEquity divides standalone netIncome by consolidated equity.
+          // Refuse to emit a contaminated mixed-basis ratio.
+          roeVal = null;
+        } else if (fin.returnOnEquity?.raw != null) {
           roeVal = Math.round(Number(fin.returnOnEquity.raw) * 10000) / 100;
         } else if (netIncomeRaw != null && stats.bookValue?.raw != null && sharesRaw != null && stats.bookValue.raw * sharesRaw > 0) {
           roeVal = Math.round((netIncomeRaw / (stats.bookValue.raw * sharesRaw)) * 10000) / 100;

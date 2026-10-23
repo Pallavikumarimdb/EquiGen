@@ -240,7 +240,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     ? raw.companyData.evEbitda
     : null;
 
-  const roe =
+  let roe =
     typeof assumptions.roe === "number"
       ? assumptions.roe
       : typeof raw.companyData?.roe === "number"
@@ -248,6 +248,28 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
       : typeof assumptions.roePercent === "number"
       ? assumptions.roePercent
       : null;
+
+  // Universal Statement-Derived ROE: If not provided, compute directly from statement lines on identical basis
+  if (roe == null) {
+    const bsLines = raw.companyData?.balanceSheetLines || assumptions.balanceSheetLines || {};
+    const totalEquity =
+      typeof bsLines.totalShareholdersEquityCr === "number" && bsLines.totalShareholdersEquityCr > 0
+        ? bsLines.totalShareholdersEquityCr
+        : typeof assumptions.equityValueCr === "number" && assumptions.equityValueCr > 0
+        ? assumptions.equityValueCr
+        : null;
+
+    const pat =
+      typeof assumptions.pat === "number" && assumptions.pat > 0
+        ? assumptions.pat
+        : typeof raw.companyData?.pat === "number" && raw.companyData.pat > 0
+        ? raw.companyData.pat
+        : null;
+
+    if (pat && totalEquity && totalEquity > 0) {
+      roe = Math.round((pat / totalEquity) * 1000) / 10;
+    }
+  }
 
   const deRatio = isBank
     ? null

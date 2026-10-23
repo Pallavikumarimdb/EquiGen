@@ -352,7 +352,7 @@ export class MasterOrchestrator {
             netDebtCr: yfFinancials?.netDebtCr ?? null,
             bookValuePerShare: yfFinancials?.bookValuePerShare ?? (bseFinancials?.pbRatio && yfFinancials?.currentPrice ? yfFinancials.currentPrice / bseFinancials.pbRatio : null),
             debtToEquity: yfFinancials?.debtToEquity ?? null,
-            roe: yfFinancials?.roe ?? null,
+            roe: bseFinancials?.roe ?? yfFinancials?.roe ?? null,
             // Cash Flow & Statements
             operatingCashflowCr: yfFinancials?.operatingCashflowCr ?? null,
             capexCr: yfFinancials?.capexCr ?? null,
