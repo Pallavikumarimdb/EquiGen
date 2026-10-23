@@ -38,14 +38,23 @@ export function SotpBreakdownCard({ reportData, ticker, companyName }: SotpBreak
           ? assumptions.sharesOutstandingCr
           : typeof assumptions.sharesCr === "number" && assumptions.sharesCr > 0
           ? assumptions.sharesCr
-          : 1353.3;
+          : typeof rawAny?.companyData?.outstandingShares === "number" && rawAny.companyData.outstandingShares > 0
+          ? rawAny.companyData.outstandingShares
+          : null;
 
       const netDebtCr =
         typeof assumptions.netDebtCr === "number"
           ? assumptions.netDebtCr
           : typeof assumptions.netDebt === "number"
           ? assumptions.netDebt
-          : 243634;
+          : typeof rawAny?.companyData?.netDebtCr === "number"
+          ? rawAny.companyData.netDebtCr
+          : 0;
+
+      // Fail closed if share count cannot be verified from filings or models
+      if (!sharesCr) {
+        return null;
+      }
 
       return computeSotpValuation({
         ticker: companyTicker,

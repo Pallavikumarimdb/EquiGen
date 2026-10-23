@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import {
   Search,
   TrendingUp,
@@ -59,8 +59,8 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Energy & Petrochemicals",
     industry: "Oil Refining & Marketing",
-    marketCapCr: 1980000,
-    cmp: 2924.5,
+    marketCapCr: 1910000,
+    cmp: 1412.5,
     change1D: 0.87,
     peRatio: 26.4,
     pbRatio: 2.18,
@@ -876,11 +876,60 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
   const [selectedCompany, setSelectedCompany] = useState<ScreenerCompany | null>(null);
   const [watchlist, setWatchlist] = useState<Set<string>>(new Set());
   const [showWatchlistOnly, setShowWatchlistOnly] = useState(false);
+  const [liveQuotes, setLiveQuotes] = useState<
+    Record<
+      string,
+      {
+        currentPrice: number;
+        change1D: number;
+        marketCapCr: number;
+        trailingPE?: number | null;
+        priceToBook?: number | null;
+      }
+    >
+  >({});
+  const [isLiveHydrated, setIsLiveHydrated] = useState(false);
+
+  // Live Exchange Hydration: fetch real-time quotes on mount for displayed companies
+  useEffect(() => {
+    let isMounted = true;
+    const fetchLiveQuotes = async () => {
+      try {
+        const tickers = SAMPLE_COMPANIES.map((c) => c.ticker).join(",");
+        const res = await fetch(`/api/market/quote?tickers=${encodeURIComponent(tickers)}`);
+        if (res.ok && isMounted) {
+          const data = await res.json();
+          if (data?.quotes && typeof data.quotes === "object") {
+            setLiveQuotes(data.quotes);
+            setIsLiveHydrated(true);
+          }
+        }
+      } catch {
+        // graceful offline fallback: keep cached baseline numbers
+      }
+    };
+    fetchLiveQuotes();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const mcapFilter = MARKET_CAP_FILTERS[selectedMcapIndex];
 
   const filtered = useMemo(() => {
-    let list = [...SAMPLE_COMPANIES];
+    let list = SAMPLE_COMPANIES.map((c) => {
+      const live = liveQuotes[c.ticker];
+      if (!live) return c;
+      return {
+        ...c,
+        cmp: typeof live.currentPrice === "number" && live.currentPrice > 0 ? live.currentPrice : c.cmp,
+        change1D: typeof live.change1D === "number" ? live.change1D : c.change1D,
+        marketCapCr: typeof live.marketCapCr === "number" && live.marketCapCr > 0 ? live.marketCapCr : c.marketCapCr,
+        peRatio: live.trailingPE !== undefined ? live.trailingPE : c.peRatio,
+        pbRatio: live.priceToBook !== undefined ? live.priceToBook : c.pbRatio,
+      };
+    });
+
     if (showWatchlistOnly) list = list.filter((c) => watchlist.has(c.ticker));
     if (query.trim()) {
       const q = query.toLowerCase();
@@ -905,7 +954,7 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
       return sortDir === "desc" ? vb - va : va - vb;
     });
     return list;
-  }, [query, selectedSector, selectedExchange, mcapFilter, sortBy, sortDir, watchlist, showWatchlistOnly]);
+  }, [liveQuotes, query, selectedSector, selectedExchange, mcapFilter, sortBy, sortDir, watchlist, showWatchlistOnly]);
 
   const handleSort = useCallback((col: typeof sortBy) => {
     if (sortBy === col) setSortDir((d) => (d === "desc" ? "asc" : "desc"));
@@ -948,8 +997,16 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
               <BarChart2 className="w-4 h-4 text-amber-400" />
             </div>
             <div>
-              <h1 className="text-sm font-black text-[#1A1917]">Institutional Equity Screener</h1>
-              <p className="text-[10px] text-[#9A9590]">BSE · NSE — Coverage across all 5,000+ Indian listed equities</p>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-black text-[#1A1917]">Institutional Equity Screener</h1>
+                {isLiveHydrated && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Live Market Feed
+                  </span>
+                )}
+              </div>
+              <p className="text-[10px] text-[#9A9590]">BSE · NSE — Real-time price quotes & coverage across 5,000+ Indian listed equities</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
