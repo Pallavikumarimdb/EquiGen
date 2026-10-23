@@ -2,23 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { fetchNseLiveQuote } from "@/lib/ai/tools/nse-quote-tool";
 import { fetchBseCompanyFinancials } from "@/lib/ai/tools/bse-financial-data-tool";
 import { fetchYahooFinancials } from "@/lib/ai/tools/yahoo-financials-tool";
+import {
+  getCachedOrFetchQuote,
+  getMarketTtls,
+  invalidateQuoteCache,
+  CachedQuote,
+} from "@/lib/market-data/quote-cache";
 
 export const dynamic = "force-dynamic";
 
-interface QuoteItem {
-  ticker: string;
-  exchange: "NSE" | "BSE" | string;
-  currentPrice: number | null;
-  change1D: number | null;
-  marketCapCr: number | null;
-  trailingPE: number | null;
-  priceToBook: number | null;
-  fiftyTwoWeekHigh: number | null;
-  fiftyTwoWeekLow: number | null;
-  fetchedAt: string;
-  isLiveData: boolean;
-  dataSource: "nse_direct" | "bse_direct" | string;
-}
+export type QuoteItem = CachedQuote;
 
 /**
  * Resolves a live quote preferring direct official Indian exchange endpoints (NSE & BSE).
@@ -96,7 +89,7 @@ async function resolveLiveQuote(cleanTicker: string, preferredExchange?: "NSE" |
 /**
  * GET /api/market/quote
  * Fetches real-time price, 1D change, market cap, and valuation multiples
- * directly from NSE India or BSE India.
+ * directly from NSE India or BSE India with in-memory caching and coalescing.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -124,23 +117,37 @@ export async function GET(req: NextRequest) {
 
     const rawExchange = searchParams.get("exchange") || searchParams.get("preferredExchange");
     const exchange = rawExchange === "BSE" || rawExchange === "NSE" ? rawExchange : undefined;
+    const forceRefresh = searchParams.get("refresh") === "true";
+
+    const { cacheControlHeader } = getMarketTtls();
+
+    // If explicit refresh requested, invalidate cache entries first
+    if (forceRefresh) {
+      for (const t of tickerList) {
+        invalidateQuoteCache(t, exchange);
+      }
+    }
 
     // Single ticker path for 100% backward compatibility
     if (tickerList.length === 1 && !searchParams.get("tickers")) {
       const cleanTicker = tickerList[0];
-      const quote = await resolveLiveQuote(cleanTicker, exchange);
+      const quote = await getCachedOrFetchQuote(cleanTicker, exchange, () =>
+        resolveLiveQuote(cleanTicker, exchange)
+      );
 
       return NextResponse.json(quote, {
         status: 200,
         headers: {
-          "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
+          "Cache-Control": cacheControlHeader,
         },
       });
     }
 
-    // Batch tickers path
+    // Batch tickers path: uses request coalescing and cache for each ticker
     const quoteResults = await Promise.allSettled(
-      tickerList.map((t: string) => resolveLiveQuote(t, exchange))
+      tickerList.map((t: string) =>
+        getCachedOrFetchQuote(t, exchange, () => resolveLiveQuote(t, exchange))
+      )
     );
 
     const quotes: Record<string, QuoteItem> = {};
@@ -158,7 +165,7 @@ export async function GET(req: NextRequest) {
       {
         status: 200,
         headers: {
-          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+          "Cache-Control": cacheControlHeader,
         },
       }
     );

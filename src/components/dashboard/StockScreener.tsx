@@ -744,6 +744,19 @@ function CompanyCard({
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
+// Module-level cache for persistent instant tab-switching without re-fetching
+let cachedScreenerQuotes: Record<
+  string,
+  {
+    currentPrice: number;
+    change1D: number;
+    marketCapCr: number;
+    trailingPE?: number | null;
+    priceToBook?: number | null;
+  }
+> = {};
+let cachedScreenerQuotesAt = 0;
+
 export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
   const [query, setQuery] = useState("");
   const [selectedSector, setSelectedSector] = useState("All Sectors");
@@ -766,12 +779,18 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
         priceToBook?: number | null;
       }
     >
-  >({});
-  const [isLiveHydrated, setIsLiveHydrated] = useState(false);
+  >(() => cachedScreenerQuotes);
+  const [isLiveHydrated, setIsLiveHydrated] = useState(() => Object.keys(cachedScreenerQuotes).length > 0);
 
-  // Live Exchange Hydration: fetch real-time quotes in small chunks of 5
+  // Live Exchange Hydration: fetch real-time quotes in small chunks of 5 with SWR caching
   useEffect(() => {
     let isMounted = true;
+    const now = Date.now();
+    // If quotes were hydrated within the last 30 seconds, reuse them immediately
+    if (Object.keys(cachedScreenerQuotes).length >= SAMPLE_COMPANIES.length && now - cachedScreenerQuotesAt < 30_000) {
+      return;
+    }
+
     const fetchLiveQuotes = async () => {
       try {
         const allTickers = SAMPLE_COMPANIES.map((c) => c.ticker);
@@ -782,7 +801,12 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
           if (res.ok && isMounted) {
             const data = await res.json();
             if (data?.quotes && typeof data.quotes === "object") {
-              setLiveQuotes((prev) => ({ ...prev, ...data.quotes }));
+              setLiveQuotes((prev) => {
+                const updated = { ...prev, ...data.quotes };
+                cachedScreenerQuotes = updated;
+                cachedScreenerQuotesAt = Date.now();
+                return updated;
+              });
               setIsLiveHydrated(true);
             }
           }

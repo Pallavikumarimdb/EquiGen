@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   AlertCircle,
   ShieldCheck,
+  RefreshCw,
 } from "lucide-react";
 import { EquityResearchData } from "@/types";
 
@@ -30,6 +31,23 @@ interface FinancialHeroProps {
   onViewAudit?: () => void;
 }
 
+// Module-level client-side quote cache for instant zero-latency report hydration
+interface ClientQuoteData {
+  currentPrice?: number | null;
+  change1D?: number | null;
+  marketCapCr?: number | null;
+  trailingPE?: number | null;
+  fetchedAt?: string | null;
+  exchange?: string;
+}
+
+interface ClientQuoteCacheEntry {
+  data: ClientQuoteData;
+  cachedAt: number;
+}
+
+const clientQuoteCache = new Map<string, ClientQuoteCacheEntry>();
+
 export function FinancialHero({
   reportData,
   companyName,
@@ -45,16 +63,10 @@ export function FinancialHero({
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const downloadRef = useRef<HTMLDivElement>(null);
 
-  // Live Market Quote Hydration (refreshes live on report load)
-  const [liveQuote, setLiveQuote] = useState<{
-    currentPrice?: number | null;
-    change1D?: number | null;
-    marketCapCr?: number | null;
-    trailingPE?: number | null;
-    fetchedAt?: string | null;
-    exchange?: string;
-  } | null>(null);
+  // Live Market Quote Hydration (refreshes live on report load with SWR)
+  const [liveQuote, setLiveQuote] = useState<ClientQuoteData | null>(null);
   const [isLiveHydrated, setIsLiveHydrated] = useState(false);
+  const [isRefreshingQuote, setIsRefreshingQuote] = useState(false);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -76,31 +88,78 @@ export function FinancialHero({
   const cmp = rec?.currentPrice ?? null;
   const targetPrice = rec?.targetPrice;
 
-  // Hydrate live quote from exchange on load
-  useEffect(() => {
-    let isMounted = true;
+  // Hydrate live quote from exchange on load with client SWR caching
+  const fetchLiveQuote = React.useCallback(async (forceRefresh = false) => {
     const activeTicker = ticker || meta?.ticker;
     if (!activeTicker || activeTicker === "TICKER") return;
 
-    const fetchLiveQuote = async () => {
+    const rawAny = reportData as unknown as Record<string, unknown> | null;
+    const exchange =
+      (meta as unknown as Record<string, unknown> | undefined)?.exchange ||
+      (rawAny?.companyData && (rawAny.companyData as Record<string, unknown>).exchange) ||
+      "NSE";
+    const cacheKey = `${activeTicker}:${exchange}`;
+    const now = Date.now();
+
+    // 1. Instant in-memory cache check
+    const memCached = clientQuoteCache.get(cacheKey);
+    const isFresh = memCached && now - memCached.cachedAt < 30_000;
+
+    if (memCached && !forceRefresh) {
+      setLiveQuote(memCached.data);
+      setIsLiveHydrated(true);
+      if (isFresh) return; // completely fresh, skip network hop
+    }
+
+    // 2. Persistent sessionStorage check for zero-flicker reloads
+    if (!memCached && !forceRefresh && typeof window !== "undefined") {
       try {
-        const rawAny = reportData as unknown as Record<string, unknown> | null;
-        const exchange = (meta as unknown as Record<string, unknown> | undefined)?.exchange || rawAny?.companyData && (rawAny.companyData as Record<string, unknown>).exchange || "NSE";
-        const res = await fetch(`/api/market/quote?ticker=${encodeURIComponent(activeTicker)}&exchange=${encodeURIComponent(String(exchange))}`);
-        if (res.ok && isMounted) {
-          const data = await res.json();
-          if (data && typeof data.currentPrice === "number" && data.currentPrice > 0) {
-            setLiveQuote(data);
+        const stored = sessionStorage.getItem(`equigen_quote_${cacheKey}`);
+        if (stored) {
+          const parsed: ClientQuoteCacheEntry = JSON.parse(stored);
+          if (parsed && parsed.data && now - parsed.cachedAt < 60_000) {
+            setLiveQuote(parsed.data);
             setIsLiveHydrated(true);
+            clientQuoteCache.set(cacheKey, parsed);
+            if (now - parsed.cachedAt < 30_000) return;
           }
         }
       } catch {
-        // graceful offline fallback: keep static report numbers
+        // ignore storage errors
       }
-    };
-    fetchLiveQuote();
-    return () => { isMounted = false; };
+    }
+
+    if (forceRefresh) setIsRefreshingQuote(true);
+
+    try {
+      const url = `/api/market/quote?ticker=${encodeURIComponent(activeTicker)}&exchange=${encodeURIComponent(String(exchange))}${forceRefresh ? "&refresh=true" : ""}`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data: ClientQuoteData = await res.json();
+        if (data && typeof data.currentPrice === "number" && data.currentPrice > 0) {
+          setLiveQuote(data);
+          setIsLiveHydrated(true);
+          const entry = { data, cachedAt: Date.now() };
+          clientQuoteCache.set(cacheKey, entry);
+          if (typeof window !== "undefined") {
+            try {
+              sessionStorage.setItem(`equigen_quote_${cacheKey}`, JSON.stringify(entry));
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }
+    } catch {
+      // graceful offline fallback: keep static report numbers
+    } finally {
+      setIsRefreshingQuote(false);
+    }
   }, [ticker, meta?.ticker, reportData]);
+
+  useEffect(() => {
+    fetchLiveQuote(false);
+  }, [fetchLiveQuote]);
 
   // Compute live-hydrated price and recalculate implied upside
   const effectiveCmp = liveQuote?.currentPrice ?? cmp;
@@ -339,10 +398,23 @@ const auditFreshness = useMemo(
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] uppercase tracking-wider text-[#7A7569] font-bold">CMP</span>
                   {isLiveHydrated && (
-                    <span className="flex items-center gap-1 text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1 py-0.2 rounded">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      LIVE {liveQuote?.exchange || "NSE"}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="flex items-center gap-1 text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1 py-0.2 rounded">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        LIVE {liveQuote?.exchange || "NSE"}
+                      </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          fetchLiveQuote(true);
+                        }}
+                        disabled={isRefreshingQuote}
+                        title="Force refresh live quote from exchange"
+                        className="text-[#9A9590] hover:text-[#1A1917] p-0.5 rounded transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-2.5 h-2.5 ${isRefreshingQuote ? "animate-spin text-amber-600" : ""}`} />
+                      </button>
+                    </div>
                   )}
                 </div>
                 {change1D !== null && (
