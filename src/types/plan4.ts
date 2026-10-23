@@ -25,6 +25,8 @@ export interface ResearchGoal {
   isin?: string;
   /** Research depth setting */
   depth: ResearchDepth;
+  /** Analyst preferred exchange override ("NSE" | "BSE"). Defaults to NSE for dual-listed. */
+  preferredExchange?: "NSE" | "BSE";
   /** Source governance: defaults to "filings_only" for institutional trust */
   sourcePolicy?: SourcePolicy;
   /** sessionId (ResearchSession FK) */
@@ -73,6 +75,7 @@ export interface FetchDocumentsMilestone extends BaseMilestone {
       url?: string;
       documentId?: string;
     };
+    preferredExchange?: "NSE" | "BSE";
   };
 }
 
@@ -138,6 +141,8 @@ export interface ResearchPlanRecord {
   ticker?: string;
   /** Company display name e.g. "Tata Motors Limited" */
   companyName?: string;
+  /** Designated/Preferred exchange ("NSE" | "BSE") */
+  preferredExchange?: "NSE" | "BSE";
   milestones: MilestonePlan[];
   depth: ResearchDepth;
   /** Source governance: defaults to "filings_only" */

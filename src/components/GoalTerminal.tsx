@@ -61,6 +61,7 @@ export function GoalTerminal({ sessionId, activePlanId, activePlan, onPlanApprov
   const [goalText, setGoalText] = useState("");
   const [ticker, setTicker] = useState("");
   const [companyName, setCompanyName] = useState("");
+  const [preferredExchange, setPreferredExchange] = useState<"NSE" | "BSE" | undefined>(undefined);
   const [depth, setDepth] = useState<ResearchDepth>("standard");
   const [phase, setPhase] = useState<"input" | "planning" | "review" | "approved">("input");
   const [plan, setPlan] = useState<ResearchPlanRecord | null>(null);
@@ -85,6 +86,7 @@ export function GoalTerminal({ sessionId, activePlanId, activePlan, onPlanApprov
       setGoalText("");
       setTicker("");
       setCompanyName("");
+      setPreferredExchange(undefined);
       setDepth("standard");
       setPhase("input");
       setPlan(null);
@@ -151,7 +153,14 @@ export function GoalTerminal({ sessionId, activePlanId, activePlan, onPlanApprov
       const res = await fetch("/api/agent/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goalText, ticker: ticker.toUpperCase(), companyName, depth, sessionId }),
+        body: JSON.stringify({
+          goalText,
+          ticker: ticker.toUpperCase(),
+          companyName,
+          preferredExchange,
+          depth,
+          sessionId,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message ?? "Failed to create plan.");
@@ -223,8 +232,8 @@ export function GoalTerminal({ sessionId, activePlanId, activePlan, onPlanApprov
       {/* ── Input & Planning Phase ── */}
       {(phase === "input" || phase === "planning") && (
         <div className="flex flex-col space-y-4">
-          {/* Ticker + Company Name */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Ticker + Company Name + Preferred Exchange */}
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="sm:col-span-1">
               <label className="block text-[10px] font-bold text-[#383530] uppercase tracking-wider mb-1.5">
                 NSE/BSE Ticker
@@ -232,7 +241,7 @@ export function GoalTerminal({ sessionId, activePlanId, activePlan, onPlanApprov
               <input
                 value={ticker}
                 onChange={(e) => setTicker(e.target.value.toUpperCase())}
-                placeholder="TATAMOTORS"
+                placeholder="RELIANCE"
                 disabled={phase === "planning"}
                 className="w-full px-3 py-2.5 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl text-xs font-mono font-bold text-[#1A1917] placeholder-[#7A7568] focus:outline-none focus:border-[#1A1917] transition-all"
               />
@@ -244,10 +253,51 @@ export function GoalTerminal({ sessionId, activePlanId, activePlan, onPlanApprov
               <input
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="Tata Motors Limited"
+                placeholder="Reliance Industries Limited"
                 disabled={phase === "planning"}
                 className="w-full px-3 py-2.5 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl text-xs font-medium text-[#1A1917] placeholder-[#7A7568] focus:outline-none focus:border-[#1A1917] transition-all"
               />
+            </div>
+            <div className="sm:col-span-1">
+              <label className="block text-[10px] font-bold text-[#383530] uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                <span>Exchange</span>
+                <span className="text-[9px] text-[#7A7568] font-normal lowercase">override</span>
+              </label>
+              <div className="flex bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl p-1 text-[11px] font-bold h-[38px] items-center">
+                <button
+                  type="button"
+                  onClick={() => setPreferredExchange(undefined)}
+                  disabled={phase === "planning"}
+                  className={`flex-1 py-1 rounded-lg text-center transition-all cursor-pointer ${
+                    !preferredExchange ? "bg-[#1A1917] text-white shadow-xs" : "text-[#59554A] hover:text-[#1A1917]"
+                  }`}
+                  title="Default to NSE for dual-listed; BSE for BSE-only"
+                >
+                  Auto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreferredExchange("NSE")}
+                  disabled={phase === "planning"}
+                  className={`flex-1 py-1 rounded-lg text-center transition-all cursor-pointer ${
+                    preferredExchange === "NSE" ? "bg-[#1A1917] text-white shadow-xs" : "text-[#59554A] hover:text-[#1A1917]"
+                  }`}
+                  title="Force NSE for CMP, market cap and valuation multiples"
+                >
+                  NSE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreferredExchange("BSE")}
+                  disabled={phase === "planning"}
+                  className={`flex-1 py-1 rounded-lg text-center transition-all cursor-pointer ${
+                    preferredExchange === "BSE" ? "bg-[#1A1917] text-white shadow-xs" : "text-[#59554A] hover:text-[#1A1917]"
+                  }`}
+                  title="Force BSE for CMP, market cap and valuation multiples"
+                >
+                  BSE
+                </button>
+              </div>
             </div>
           </div>
 
@@ -317,8 +367,11 @@ export function GoalTerminal({ sessionId, activePlanId, activePlan, onPlanApprov
         <div className="flex flex-col space-y-4">
           {/* Plan Summary Box */}
           <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] text-xs">
-            <div className="font-bold text-[#1A1917] mb-1">
-              Research Plan: {companyName} ({ticker})
+            <div className="font-bold text-[#1A1917] mb-1 flex items-center justify-between">
+              <span>Research Plan: {companyName} ({ticker})</span>
+              <span className="text-[9px] px-2 py-0.5 rounded-full bg-[#EFECE6] border border-[#E2DFD6] text-[#383530] font-mono font-bold">
+                Exchange: {plan.preferredExchange || preferredExchange || "NSE (Default)"}
+              </span>
             </div>
             <div className="text-[#383530] leading-relaxed font-sans font-medium">{plan.goalText}</div>
           </div>

@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { goalText, ticker, companyName, depth, sourcePolicy, sessionId, isin, uploadedDocument } = body as Partial<ResearchGoal> & {
+    const { goalText, ticker, companyName, depth, sourcePolicy, sessionId, isin, uploadedDocument, preferredExchange } = body as Partial<ResearchGoal> & {
       uploadedDocument?: {
         fileName: string;
         textSummary?: string;
@@ -37,12 +37,14 @@ export async function POST(req: NextRequest) {
       resolvedCompanyName = resolvedTicker;
     }
 
-    // Dynamically resolve Indian equity ticker using exchange search
+    // Dynamically resolve Indian equity ticker using exchange search and analyst exchange preference
+    let resolvedExchange: "NSE" | "BSE" | undefined = preferredExchange;
     if (resolvedCompanyName || resolvedTicker) {
       try {
-        const info = await resolveCompanyTicker(resolvedCompanyName, resolvedTicker);
+        const info = await resolveCompanyTicker(resolvedCompanyName, resolvedTicker, preferredExchange);
         if (info.isResolved) {
           resolvedTicker = info.ticker;
+          resolvedExchange = preferredExchange || info.exchange;
           if (!resolvedCompanyName || resolvedCompanyName === ticker) {
             resolvedCompanyName = info.companyName;
           }
@@ -142,6 +144,7 @@ export async function POST(req: NextRequest) {
       ticker: resolvedTicker.toUpperCase(),
       companyName: resolvedCompanyName,
       depth: depth ?? "standard",
+      preferredExchange: resolvedExchange,
       sourcePolicy: sourcePolicy ?? "filings_only",
       sessionId: resolvedSessionId,
       isin,

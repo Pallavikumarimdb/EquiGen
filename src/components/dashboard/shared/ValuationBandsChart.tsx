@@ -44,6 +44,11 @@ export function ValuationBandsChart({
     reportData?.company?.sector || (reportData?.companyData as { sector?: string } | undefined)?.sector
   );
 
+  const initialExchange: "NSE" | "BSE" =
+    (reportData?.companyData as { exchange?: "NSE" | "BSE" } | undefined)?.exchange ||
+    (reportData?.company as { exchange?: "NSE" | "BSE" } | undefined)?.exchange ||
+    (ticker.toUpperCase().endsWith(".BO") ? "BSE" : "NSE");
+  const [selectedExchange, setSelectedExchange] = useState<"NSE" | "BSE">(initialExchange);
   const [metric, setMetric] = useState<ValuationMetric>("PE");
   const [lookback, setLookback] = useState<LookbackPeriod>("5Y");
   const [viewMode, setViewMode] = useState<"price" | "multiple">("price");
@@ -68,18 +73,14 @@ export function ValuationBandsChart({
         const evEbitdaRaw = reportData?.companyData?.evEbitda;
         const evEbitda = evEbitdaRaw ? parseFloat(String(evEbitdaRaw).replace(/[^0-9.]/g, "")) : undefined;
         const currentMultiple = metric === "PE" ? pe : evEbitda;
-        const exchange = (reportData?.companyData as { exchange?: "NSE" | "BSE" } | undefined)?.exchange ||
-          (reportData?.company as { exchange?: "NSE" | "BSE" } | undefined)?.exchange;
 
         // Call our internal API or client-side engine directly
         const res = await fetch(
           `/api/valuation-bands?ticker=${encodeURIComponent(
             ticker
-          )}&metric=${metric}&lookback=${lookback}${
+          )}&metric=${metric}&lookback=${lookback}&exchange=${selectedExchange}${
             cmp ? `&currentPrice=${cmp}` : ""
-          }${currentMultiple ? `&currentMultiple=${currentMultiple}` : ""}${
-            exchange ? `&exchange=${exchange}` : ""
-          }`
+          }${currentMultiple ? `&currentMultiple=${currentMultiple}` : ""}`
         );
 
         if (res.ok) {
@@ -123,7 +124,7 @@ export function ValuationBandsChart({
           companyName,
           metric,
           lookback,
-          exchange: exchangeFromData,
+          exchange: selectedExchange,
           currentPrice: reportData?.recommendation?.currentPrice ?? undefined,
           currentMultiple: metric === "PE" ? peFromData : evFromData,
         });
@@ -147,7 +148,7 @@ export function ValuationBandsChart({
     return () => {
       isCancelled = true;
     };
-  }, [ticker, companyName, metric, lookback, reportData]);
+  }, [ticker, companyName, metric, lookback, selectedExchange, reportData]);
 
   const plotMetrics = useMemo(() => {
     if (!bandsData || bandsData.series.length === 0) return null;
@@ -365,6 +366,32 @@ export function ValuationBandsChart({
               }`}
             >
               5Y
+            </button>
+          </div>
+
+          {/* Exchange Selector Toggle */}
+          <div className="flex items-center bg-[#FAF8F5] p-0.5 rounded-lg border border-[#E5E1D7] text-[11px] font-semibold">
+            <button
+              onClick={() => setSelectedExchange("NSE")}
+              className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                selectedExchange === "NSE"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
+                  : "text-[#7A7569] hover:text-[#1A1917]"
+              }`}
+              title="NSE Trading Feed (Default for dual-listed)"
+            >
+              NSE
+            </button>
+            <button
+              onClick={() => setSelectedExchange("BSE")}
+              className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                selectedExchange === "BSE"
+                  ? "bg-[#1A1917] text-white shadow-2xs font-bold"
+                  : "text-[#7A7569] hover:text-[#1A1917]"
+              }`}
+              title="BSE Trading Feed"
+            >
+              BSE
             </button>
           </div>
 

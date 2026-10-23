@@ -250,6 +250,14 @@ export class MasterPlannerAgent {
       .map((m) => MILESTONE_LATENCY_S[m.type][depth])
       .reduce((sum, s) => sum + s, 0);
 
+    // Attach preferredExchange to initial milestone config so orchestrator can read it from JSON
+    if (goal.preferredExchange && milestones[0]) {
+      milestones[0].config = {
+        ...milestones[0].config,
+        preferredExchange: goal.preferredExchange,
+      };
+    }
+
     // Step 4: Persist to DB (with graceful offline fallback)
     try {
       const planRecord = await (prisma.researchPlan.create as unknown as (args: Record<string, unknown>) => Promise<Record<string, unknown>>)({
@@ -272,6 +280,7 @@ export class MasterPlannerAgent {
         goalText: String(planRecord.goalText),
         ticker: String(planRecord.ticker ?? ticker),
         companyName: String(planRecord.companyName ?? goal.companyName),
+        preferredExchange: goal.preferredExchange,
         milestones,
         depth: planRecord.depth as ResearchDepth,
         sourcePolicy,
