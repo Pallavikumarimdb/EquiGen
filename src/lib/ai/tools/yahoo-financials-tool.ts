@@ -805,10 +805,18 @@ export async function fetchYahooFinancials(
         const low52    = safe(meta.fiftyTwoWeekLow);
         const highLow52W = high52 != null && low52 != null ? `₹${Math.round(low52)} - ₹${Math.round(high52)}` : null;
 
+        const curPrice = safe(meta.regularMarketPrice);
+        const prevClose = safe(meta.chartPreviousClose ?? meta.previousClose);
+        const change1D =
+          curPrice != null && prevClose != null && prevClose > 0
+            ? Math.round(((curPrice - prevClose) / prevClose) * 10000) / 100
+            : null;
+
         const v8Data: ExtractedFinancials = {
           ...empty,
           exchange: designatedExchange,
-          currentPrice: safe(meta.regularMarketPrice),
+          currentPrice: curPrice,
+          change1D,
           marketCapCr:  mktCap && currency === "INR" ? Math.round(mktCap / UNITS_TO_CR) : null,
           fiftyTwoWeekHigh: high52,
           fiftyTwoWeekLow:  low52,
