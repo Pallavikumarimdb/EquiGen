@@ -63,6 +63,8 @@ export interface ValuationBandsResult {
   latestPriceAsOf?: string;
   monthEndPrice: number;
   monthEndDate: string;
+  isMonthEnded: boolean;
+  monthEndLabel: string;
   currentMultiple: number;
   stats: ValuationBandStats;
   series: ValuationBandDataPoint[];
@@ -110,6 +112,8 @@ export interface EngineInputOptions {
   historicalCandles?: RawHistoricalCandle[];
   baseEps?: number;
   baseEbitdaPerShare?: number;
+  source?: string;
+  allowYahooInProduction?: boolean;
   /**
    * Permit `generateSyntheticHistory()` when real price data is unavailable.
    *
@@ -231,6 +235,28 @@ export function calculatePercentileRank(val: number, arr: number[]): number {
 }
 
 /**
+ * Checks whether the specified YYYY-MM month has fully concluded relative to asOfDate.
+ */
+export function isMonthComplete(yearMonth: string, asOfDate: Date = new Date()): boolean {
+  const parts = yearMonth.split("-");
+  if (parts.length < 2) return true;
+  const year = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10); // 1-12
+  // End of month: Date with day 0 of month+1 in UTC
+  const endOfMonth = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+  return asOfDate.getTime() >= endOfMonth.getTime();
+}
+
+/**
+ * Returns a truthful label for the latest period close.
+ */
+export function getMonthCloseLabel(yearMonth: string, asOfDate: Date = new Date()): string {
+  return isMonthComplete(yearMonth, asOfDate)
+    ? "Month-End Close"
+    : "Month-to-Date Close (Incomplete Month)";
+}
+
+/**
  * Generates synthetic or deterministic monthly candles when live API is unavailable
  */
 export function generateSyntheticHistory(
@@ -285,9 +311,20 @@ export async function buildValuationBands(
   const targetMonths = lookback === "3Y" ? 36 : 60;
   let candles = options.historicalCandles || [];
   let liveFetchFailed = false;
+  let fetchedFromYahoo = false;
 
   // If candles were not provided, attempt to fetch from Yahoo Finance 5Y chart
   if (candles.length === 0) {
+    if (
+      process.env.NODE_ENV === "production" &&
+      process.env.ALLOW_UNVERIFIED_PRICE_SOURCES !== "true" &&
+      !options.allowYahooInProduction
+    ) {
+      throw new Error(
+        "Unverified Yahoo Finance price feed is blocked in production. Verified exchange feed required."
+      );
+    }
+
     try {
       const cleanTicker = ticker.toUpperCase().trim();
       const yahooTicker =
@@ -319,6 +356,9 @@ export async function buildValuationBands(
           if (ts && close != null && !isNaN(close) && close > 0) {
             candles.push({ timestamp: ts, close: parseFloat(close.toFixed(2)) });
           }
+        }
+        if (candles.length > 0) {
+          fetchedFromYahoo = true;
         }
       } else {
         liveFetchFailed = true;
@@ -537,7 +577,19 @@ export async function buildValuationBands(
   const finalCandle = selectedCandles[selectedCandles.length - 1];
   const monthEndPrice = finalCandle ? finalCandle.close : currentPrice;
   const monthEndDate = dataPoints[dataPoints.length - 1]?.date || new Date().toISOString().slice(0, 7);
-  const nowIso = new Date().toISOString();
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const isMonthEnded = isMonthComplete(monthEndDate, now);
+  const monthEndLabel = getMonthCloseLabel(monthEndDate, now);
+
+  let finalSource = "BSE/NSE Historical Price Feed";
+  if (options.source) {
+    finalSource = options.source.toLowerCase().includes("yahoo")
+      ? "Yahoo Finance (Unverified)"
+      : options.source;
+  } else if (fetchedFromYahoo) {
+    finalSource = "Yahoo Finance (Unverified)";
+  }
 
   return {
     ticker: ticker.toUpperCase(),
@@ -550,6 +602,8 @@ export async function buildValuationBands(
     latestPriceAsOf: nowIso,
     monthEndPrice,
     monthEndDate,
+    isMonthEnded,
+    monthEndLabel,
     currentMultiple,
     stats: {
       mean,
@@ -577,7 +631,9 @@ export async function buildValuationBands(
     dataProvenance,
     dataQualityNote,
     asOf: nowIso,
-    source: "BSE/NSE Historical Price Feed",
+    source: finalSource,
     fetchedAt: nowIso,
   };
 }
+
+export const computeValuationBands = buildValuationBands;

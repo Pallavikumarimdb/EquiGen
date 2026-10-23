@@ -296,7 +296,7 @@ export function ValuationBandsChart({
               </span>
               <span>•</span>
               <span>
-                Month-End Close: <strong className="text-[#1A1917]">₹{bandsData.monthEndPrice.toLocaleString("en-IN")}</strong> ({bandsData.monthEndDate})
+                {bandsData.monthEndLabel || (bandsData.isMonthEnded ? "Month-End Close" : "Month-to-Date Close (Incomplete Month)")}: <strong className="text-[#1A1917]">₹{bandsData.monthEndPrice.toLocaleString("en-IN")}</strong> ({bandsData.monthEndDate})
               </span>
               <span>•</span>
               <span className="text-[#9E988A]">Source: {bandsData.source}</span>

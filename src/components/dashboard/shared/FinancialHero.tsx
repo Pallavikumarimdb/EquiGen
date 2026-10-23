@@ -291,6 +291,14 @@ const auditFreshness = useMemo(
               <div suppressHydrationWarning className="text-base font-bold text-[#3D3A32] font-mono leading-none mt-0.5">
                 ₹{typeof cmp === "number" ? cmp.toLocaleString("en-IN") : cmp}
               </div>
+              <div className="text-[9px] text-[#8C877D] mt-1 truncate max-w-[150px]">
+                {((reportData as any)?.marketData?.dataSource ?? (reportData as any)?.provenance?.primarySource ?? "Exchange Feed").includes("Yahoo") ||
+                ((reportData as any)?.marketData?.dataSource ?? (reportData as any)?.provenance?.primarySource ?? "").includes("quoteSummary")
+                  ? "Yahoo (Unverified)"
+                  : (reportData as any)?.marketData?.dataSource ?? (reportData as any)?.provenance?.primarySource ?? "Exchange Feed"}
+                {((reportData as any)?.marketData?.fetchedAt ?? (reportData as any)?.provenance?.dataFetchedAt) &&
+                  ` • ${new Date((reportData as any)?.marketData?.fetchedAt ?? (reportData as any)?.provenance?.dataFetchedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}
+              </div>
             </div>
           )}
 
