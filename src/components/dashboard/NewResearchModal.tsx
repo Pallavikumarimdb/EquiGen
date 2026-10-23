@@ -17,6 +17,7 @@ import {
 export interface LaunchResearchParams {
   companyName: string;
   ticker?: string;
+  preferredExchange?: "NSE" | "BSE";
   depth?: "quick" | "standard" | "deep";
   sourcePolicy?: "filings_only" | "allow_external_news";
   promptGoal?: string;
@@ -37,6 +38,7 @@ export function NewResearchModal({
   // Autonomous swarm (always runs — source of truth)
   const [targetCompany, setTargetCompany] = useState("");
   const [targetTicker, setTargetTicker] = useState("");
+  const [preferredExchange, setPreferredExchange] = useState<"NSE" | "BSE" | undefined>(undefined);
   const [researchDepth, setResearchDepth] = useState<"quick" | "standard" | "deep">("standard");
   const [sourcePolicy, setSourcePolicy] = useState<"filings_only" | "allow_external_news">("filings_only");
   const [customFocus, setCustomFocus] = useState("");
@@ -89,6 +91,7 @@ export function NewResearchModal({
     onLaunchResearch({
       companyName: targetCompany.trim(),
       ticker: targetTicker.trim() || undefined,
+      preferredExchange,
       depth: researchDepth,
       sourcePolicy,
       promptGoal: fullGoal,
@@ -152,20 +155,20 @@ export function NewResearchModal({
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2 space-y-1">
+              <div className="grid grid-cols-12 gap-3">
+                <div className="col-span-12 sm:col-span-6 space-y-1">
                   <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
                     Target Company Name <span className="text-amber-400">*</span>
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Tata Motors, Eternal Limited, ICICI Bank"
+                    placeholder="e.g. Tata Motors, Reliance Industries, ICICI Bank"
                     value={targetCompany}
                     onChange={(e) => setTargetCompany(e.target.value)}
                     className="w-full bg-[#1F1D19] border border-[#2E2B24] rounded-xl px-3.5 py-2 text-xs text-white placeholder-[#6C675E] focus:outline-none focus:border-amber-400"
                   />
                 </div>
-                <div className="space-y-1">
+                <div className="col-span-6 sm:col-span-3 space-y-1">
                   <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
                     Ticker (Optional)
                   </label>
@@ -176,6 +179,35 @@ export function NewResearchModal({
                     onChange={(e) => setTargetTicker(e.target.value.toUpperCase())}
                     className="w-full bg-[#1F1D19] border border-[#2E2B24] rounded-xl px-3.5 py-2 text-xs text-white placeholder-[#6C675E] focus:outline-none focus:border-amber-400 uppercase font-mono"
                   />
+                </div>
+                <div className="col-span-6 sm:col-span-3 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
+                      Exchange
+                    </label>
+                    <span className="text-[9px] text-[#8C877D] font-mono">
+                      {preferredExchange || "AUTO (NSE)"}
+                    </span>
+                  </div>
+                  <div className="flex bg-[#1F1D19] border border-[#2E2B24] rounded-xl p-0.5 h-[34px]">
+                    {(["AUTO", "NSE", "BSE"] as const).map((ex) => {
+                      const isActive = (ex === "AUTO" && !preferredExchange) || preferredExchange === ex;
+                      return (
+                        <button
+                          type="button"
+                          key={ex}
+                          onClick={() => setPreferredExchange(ex === "AUTO" ? undefined : ex)}
+                          className={`flex-1 text-[10px] font-bold rounded-lg transition-all ${
+                            isActive
+                              ? "bg-amber-400 text-black shadow-sm font-black"
+                              : "text-[#8C877D] hover:text-white"
+                          }`}
+                        >
+                          {ex}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

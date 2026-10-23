@@ -495,6 +495,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const handleLaunchResearch = async ({
     companyName: compName,
     ticker: tickerInput,
+    preferredExchange,
     depth = "standard",
     sourcePolicy = "filings_only",
     promptGoal: goalText,
@@ -524,7 +525,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
       fileName: reportFileName,
       createdAt: new Date().toISOString(),
       reportData: {
-        company: { name: compName, ticker: derivedTicker },
+        company: { name: compName, ticker: derivedTicker, exchange: preferredExchange || "NSE" },
         sourceType: "autonomous",
         planId: tempPlanId,
         fileName: reportFileName,
@@ -613,6 +614,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           goalText: fullGoal,
           companyName: compName,
           ticker: cleanInputTicker || undefined,
+          preferredExchange,
           depth,
           sourcePolicy,
           sessionId: newSessionId,
