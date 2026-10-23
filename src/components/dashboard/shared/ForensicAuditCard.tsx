@@ -143,7 +143,13 @@ export function ForensicAuditCard({ forensicData, companyName }: ForensicAuditCa
           <div className="text-right">
             <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A7569]">Quality Score</div>
             <div className="text-lg font-black font-mono text-[#1A1917] leading-none mt-0.5">
-              {overallHealthScore}<span className="text-xs font-normal text-[#9E988A]">/100</span>
+              {isNotAssessed || overallHealthScore == null ? (
+                "—"
+              ) : (
+                <>
+                  {overallHealthScore}<span className="text-xs font-normal text-[#9E988A]">/100</span>
+                </>
+              )}
             </div>
           </div>
           <div
@@ -371,7 +377,9 @@ export function ForensicAuditCard({ forensicData, companyName }: ForensicAuditCa
             </div>
 
             <p className="text-xs text-[#4A463D] mt-2.5 leading-relaxed">
-              {(governanceFlags.promoterPledgePct ?? 0) === 0
+              {governanceFlags.promoterPledgePct == null
+                ? "Promoter pledge data not disclosed in exchange filings — encumbrance status not assessed."
+                : governanceFlags.promoterPledgePct === 0
                 ? "Promoters have zero pledged shares. Low margin-call risk during severe market downturns."
                 : `Promoter has encumbered ${governanceFlags.promoterPledgePct}% of equity as loan collateral.`}
             </p>
@@ -382,17 +390,19 @@ export function ForensicAuditCard({ forensicData, companyName }: ForensicAuditCa
           Auditor Opinion:{" "}
           <strong
             className={
-              governanceFlags.auditorQuality === "Not Assessed" ? "text-[#8C877D] italic" : "text-[#1A1917]"
+              !governanceFlags.auditorQuality || governanceFlags.auditorQuality === "Not Assessed" ? "text-[#8C877D] italic" : "text-[#1A1917]"
             }
           >
-            {governanceFlags.auditorQuality}
+            {governanceFlags.auditorQuality && governanceFlags.auditorQuality !== "Not Assessed"
+              ? governanceFlags.auditorQuality
+              : "— (Not Assessed)"}
           </strong>
         </span>
         <span>
           Institutional Presence:{" "}
           <strong className="text-[#1A1917]">
             {governanceFlags.institutionalHoldingPct == null
-              ? "Not disclosed"
+              ? "— (Not disclosed)"
               : governanceFlags.institutionalHoldingPct > 15
               ? "Strong"
               : "Moderate"}

@@ -151,7 +151,7 @@ describe("partial coverage must not out-score full coverage", () => {
 
     expect(partial.coverage!.assessed.length).toBeLessThan(partial.coverage!.notAssessed.length);
     expect(partial.coverage!.coverageRatio).toBeLessThan(0.5);
-    expect(partial.overallHealthScore).toBeLessThan(full.overallHealthScore);
+    expect(partial.overallHealthScore!).toBeLessThan(full.overallHealthScore!);
     expect(partial.riskLevel).not.toBe("NOT ASSESSED");
   });
 

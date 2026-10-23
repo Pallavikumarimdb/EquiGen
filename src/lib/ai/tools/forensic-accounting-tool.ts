@@ -514,9 +514,11 @@ export function computeForensicQuality(input: ForensicInputFinancials): Forensic
     });
   }
 
-  const healthScore = Math.max(0, Math.min(100, 100 - scoreDeductions));
+  const healthScore = coverage.isEmpty
+    ? null
+    : Math.max(0, Math.min(100, 100 - scoreDeductions));
   const riskLevel: "LOW" | "MODERATE" | "HIGH" | "CRITICAL" | "NOT ASSESSED" =
-    coverage.isEmpty
+    coverage.isEmpty || healthScore === null
       ? "NOT ASSESSED"
       : healthScore >= 75
         ? "LOW"

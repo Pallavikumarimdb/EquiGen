@@ -210,7 +210,7 @@ export interface ForensicCoverage {
 }
 
 export interface ForensicQualityData {
-  overallHealthScore: number; // 0-100 score
+  overallHealthScore: number | null; // 0-100 score, or null when NOT ASSESSED
   riskLevel: "LOW" | "MODERATE" | "HIGH" | "CRITICAL" | "NOT ASSESSED";
   cfoToPatRatio: {
     ratio: number | null;

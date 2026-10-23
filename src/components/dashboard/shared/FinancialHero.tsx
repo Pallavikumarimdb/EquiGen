@@ -187,9 +187,9 @@ const auditFreshness = useMemo(
                   <AlertTriangle className="w-3 h-3 text-rose-600" />
                 )}
                 <span>
-                  {auditVerdict === "CERTIFIED_AUTHENTIC"
+                  {auditVerdict === "CERTIFIED_AUTHENTIC" && (liveSourceCount === null || liveSourceCount >= 6)
                     ? `AUTHENTICATED (${auditScore}/100)`
-                    : auditVerdict === "VALIDATED_WITH_WARNINGS"
+                    : auditVerdict === "VALIDATED_WITH_WARNINGS" || (liveSourceCount !== null && liveSourceCount < 6)
                     ? `VALIDATED (${auditScore}/100)`
                     : "AUDIT FAILED"}
                 </span>

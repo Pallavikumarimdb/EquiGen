@@ -338,19 +338,37 @@ export class FinancialEvaluationEngine {
       actual: ticker,
     });
 
-    // Check 1.4: Cross-Source Financial Verification
-    const hasMultipleSources = ds && Object.keys(ds).length >= 3;
+    // Check 1.4: Cross-Source Financial Verification & Live Source Coverage
+    const sourceKeys = ["bseNseFilings", "concallTranscript", "screenerMarketData", "creditRating", "news", "dcfModel"];
+    let liveSourcesCount = 0;
+    if (ds && typeof ds === "object") {
+      for (const k of sourceKeys) {
+        const item = ds[k] as Record<string, unknown> | undefined;
+        if (item?.isLive === true || item?.isDerivedFromRealData === true) {
+          liveSourcesCount++;
+        }
+      }
+    }
+    const hasDataSources = ds && Object.keys(ds).length > 0;
+    const authStatus: AuditCheckStatus = !hasDataSources
+      ? "WARN"
+      : liveSourcesCount >= 5
+      ? "PASS"
+      : liveSourcesCount >= 4
+      ? "WARN"
+      : "FAIL";
+
     checks.push({
       id: "AUTH_04",
       category: "AUTHENTICITY",
-      name: "Multi-Source Intelligence Coverage",
-      status: hasMultipleSources ? "PASS" : "WARN",
-      severity: "MEDIUM",
-      message: hasMultipleSources
-        ? `Research cross-referenced across ${Object.keys(ds).length} intelligence sources.`
+      name: "Live Fundamental Source Coverage",
+      status: authStatus,
+      severity: liveSourcesCount < 4 ? "CRITICAL" : "MEDIUM",
+      message: hasDataSources
+        ? `${liveSourcesCount}/6 live exchange and fundamental data sources connected.`
         : "Limited intelligence sources captured during research pipeline.",
-      expected: "≥ 3 intelligence sources",
-      actual: `${Object.keys(ds).length} sources`,
+      expected: "≥ 4/6 live intelligence sources",
+      actual: `${liveSourcesCount}/6 live sources`,
     });
 
     // ── 2. Anti-Hallucination & Fallback Detection ──────────────────────────
@@ -923,7 +941,9 @@ export class FinancialEvaluationEngine {
     };
 
     const categoryScores = {
-      sourceAuthenticity: calcCatScore("AUTHENTICITY"),
+      sourceAuthenticity: hasDataSources
+        ? Math.min(calcCatScore("AUTHENTICITY"), Math.round((liveSourcesCount / 6) * 100))
+        : calcCatScore("AUTHENTICITY"),
       arithmeticConsistency: calcCatScore("ARITHMETIC"),
       balanceSheetCircularity: calcCatScore("BALANCE_SHEET"),
       valuationSanity: calcCatScore("VALUATION"),
@@ -944,7 +964,7 @@ export class FinancialEvaluationEngine {
       agentEfficiency: 0.05,
     };
 
-    const overallScore = Math.round(
+    let overallScore = Math.round(
       categoryScores.sourceAuthenticity * weights.sourceAuthenticity +
       categoryScores.arithmeticConsistency * weights.arithmeticConsistency +
       categoryScores.balanceSheetCircularity * weights.balanceSheetCircularity +
@@ -954,6 +974,12 @@ export class FinancialEvaluationEngine {
       categoryScores.groundingAndFactuality * weights.groundingAndFactuality +
       categoryScores.agentEfficiency * weights.agentEfficiency
     );
+
+    // Live source coverage ceiling: partial live sources cannot produce a 100/100 score
+    if (hasDataSources) {
+      const coverageCeiling = Math.round(40 + 60 * (liveSourcesCount / 6));
+      overallScore = Math.min(overallScore, coverageCeiling);
+    }
 
     let verdict: CertificationVerdict;
     let recommendation: string;
