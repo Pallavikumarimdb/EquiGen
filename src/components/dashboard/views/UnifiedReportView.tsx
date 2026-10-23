@@ -543,7 +543,14 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
                     <tr className="bg-[#FAF8F5] text-[#7A7569] font-bold border-b border-[#E3DFD5]">
                       <th className="p-2.5">Financial Metric</th>
                       {reportData.fiveYearSummary.map((row) => (
-                        <th key={row.period} className="p-2.5 font-mono">{row.period}</th>
+                        <th key={row.period} className="p-2.5 font-mono">
+                          <span>{row.period}</span>
+                          {row.basis && (
+                            <span className="ml-1 text-[8px] uppercase px-1 py-0.5 rounded bg-[#EDE8DE] text-[#696359] font-sans font-semibold">
+                              {row.basis === "consolidated" ? "Consol" : "Std"}
+                            </span>
+                          )}
+                        </th>
                       ))}
                     </tr>
                   </thead>

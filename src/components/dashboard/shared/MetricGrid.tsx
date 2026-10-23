@@ -129,6 +129,8 @@ export function MetricGrid({ reportData }: MetricGridProps) {
     },
   ];
 
+  const reportingBasis = reportData?.companyData?.basis || "consolidated";
+
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
       {metrics.map((m, idx) => {
@@ -139,8 +141,13 @@ export function MetricGrid({ reportData }: MetricGridProps) {
             className="bg-white border border-[#E3DFD5] p-3 rounded-xl shadow-xs hover:border-[#D0CBBF] transition-all"
           >
             <div className="flex items-center justify-between text-[#7A7569] mb-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider">{m.label}</span>
-              <Icon className="w-3 h-3 text-[#9C978B]" />
+              <div className="flex items-center gap-1 truncate">
+                <span className="text-[10px] font-bold uppercase tracking-wider truncate">{m.label}</span>
+                <span className="text-[8px] font-bold uppercase px-1 rounded bg-[#F0EDE6] text-[#635E54] shrink-0" title={`Reporting basis: ${reportingBasis}`}>
+                  {reportingBasis === "consolidated" ? "Consol" : "Std"}
+                </span>
+              </div>
+              <Icon className="w-3 h-3 text-[#9C978B] shrink-0 ml-1" />
             </div>
             <div suppressHydrationWarning className="text-base font-black text-[#1A1917] font-mono leading-tight">
               {m.value}

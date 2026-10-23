@@ -1,4 +1,5 @@
-import { EquityResearchData, FiveYearSummaryData } from "@/types";
+import { EquityResearchData, FiveYearSummaryData, StatementBasis } from "@/types";
+import { validateFiveYearTableBasis } from "@/lib/financial-modeling/basis-guard";
 
 export type SectorCategory = "financial" | "industrial" | "unknown";
 
@@ -296,8 +297,11 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     const ttmMargin = !isBank && ttmSales && ttmEbitda ? Math.round((ttmEbitda / ttmSales) * 1000) / 10 : null;
     const ttmPat = typeof assumptions.pat === "number" ? assumptions.pat : (pe && marketCap ? Math.round(marketCap / pe) : null);
 
+    const reportingBasis: StatementBasis = (raw.companyData?.basis as StatementBasis) || "consolidated";
+
     const ttmRow: FiveYearSummaryData = {
       period: "TTM",
+      basis: reportingBasis,
       sales: ttmSales,
       ebitda: ttmEbitda,
       ebitdaMargin: ttmMargin != null ? `${ttmMargin}%` : null,
@@ -323,6 +327,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
 
       return {
         period: yearLabel,
+        basis: reportingBasis,
         sales: p.revenue ? Math.round(p.revenue) : null,
         salesGrowth: revGrowth != null ? `${revGrowth}%` : null,
         ebitda: isBank ? null : p.ebitda ? Math.round(p.ebitda) : null,
@@ -339,7 +344,16 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
 
     fiveYearSummary = [ttmRow, ...projRows];
   } else if (Array.isArray(raw.fiveYearSummary) && raw.fiveYearSummary.length > 0) {
-    fiveYearSummary = raw.fiveYearSummary;
+    const tableValidation = validateFiveYearTableBasis(raw.fiveYearSummary);
+    if (!tableValidation.isValid) {
+      console.warn(`[ReportNormalizer] ⚠️ ${tableValidation.error} — Rejecting mixed basis five-year table.`);
+      fiveYearSummary = [];
+    } else {
+      fiveYearSummary = raw.fiveYearSummary.map((r: FiveYearSummaryData) => ({
+        ...r,
+        basis: r.basis || tableValidation.basis || "consolidated",
+      }));
+    }
   }
 
   // Bullet contamination detector — rejects sentences that copy initiation meta-text or disclaimers

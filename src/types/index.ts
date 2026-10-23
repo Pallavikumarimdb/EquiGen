@@ -6,11 +6,14 @@ export interface CompanyMetadata {
   reportDate: string;
 }
 
+export type StatementBasis = "consolidated" | "standalone";
+
 export interface FinancialMetric {
   label: string;
   value: string | number;
   period: string; // e.g., "FY24", "Q3 FY25"
   unit?: string; // e.g., "Cr", "%", "USD"
+  basis?: StatementBasis;
 }
 
 export interface FinancialStatements {
@@ -43,6 +46,7 @@ export interface CompetitorInfo {
 }
 
 export interface CompanyData {
+  basis?: StatementBasis | null;
   marketCap?: string | number | null;
   highLow52W?: string | null;
   enterpriseValue?: string | number | null;
@@ -86,6 +90,7 @@ export interface EstimatesData {
 
 export interface FiveYearSummaryData {
   period: string;
+  basis?: StatementBasis | null;
   sales?: string | number | null;
   salesGrowth?: string | number | null;
   ebitda?: string | number | null;
@@ -103,6 +108,7 @@ export interface FiveYearSummaryData {
 
 export interface QuarterlyFinancialData {
   metric: string;
+  basis?: StatementBasis | null;
   // Semantic fields (preferred, used for new reports)
   currentQ?: string | number | null;
   priorYearSameQ?: string | number | null;
