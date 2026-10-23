@@ -29,9 +29,9 @@ export interface ScreenerCompany {
   exchange: "BSE" | "NSE" | "BSE/NSE";
   sector: string;
   industry: string;
-  marketCapCr: number;
-  cmp: number;
-  change1D: number;
+  marketCapCr: number | null;
+  cmp: number | null;
+  change1D: number | null;
   peRatio: number | null;
   pbRatio: number | null;
   roe: number | null;
@@ -50,24 +50,26 @@ interface StockScreenerProps {
   onLaunchResearch: (company: { name: string; ticker: string }) => void;
 }
 
-// ─── Sample Data ─────────────────────────────────────────────────────────────
+// ─── Company Metadata (No hardcoded/stale prices or multiples) ───────────────
 
-const SAMPLE_COMPANIES: ScreenerCompany[] = [
+const BASE_COMPANIES_METADATA: Omit<
+  ScreenerCompany,
+  | "marketCapCr"
+  | "cmp"
+  | "change1D"
+  | "peRatio"
+  | "pbRatio"
+  | "roe"
+  | "debtToEquity"
+  | "revenueGrowthYoy"
+  | "dividendYield"
+>[] = [
   {
     ticker: "RELIANCE",
     name: "Reliance Industries Ltd.",
     exchange: "BSE/NSE",
     sector: "Energy & Petrochemicals",
     industry: "Oil Refining & Marketing",
-    marketCapCr: 1910000,
-    cmp: 1412.5,
-    change1D: 0.87,
-    peRatio: 26.4,
-    pbRatio: 2.18,
-    roe: 9.4,
-    debtToEquity: 0.38,
-    revenueGrowthYoy: 7.2,
-    dividendYield: 0.34,
     isin: "INE002A01018",
     description:
       "India's largest conglomerate spanning oil-to-chemicals, retail (Reliance Retail), and telecom (Jio). Strong free cash flow generation and aggressive 5G & retail expansion.",
@@ -82,15 +84,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Information Technology",
     industry: "IT Services & Consulting",
-    marketCapCr: 1380000,
-    cmp: 3791.2,
-    change1D: -0.43,
-    peRatio: 27.8,
-    pbRatio: 14.1,
-    roe: 52.8,
-    debtToEquity: 0.05,
-    revenueGrowthYoy: 4.5,
-    dividendYield: 1.62,
     isin: "INE467B01029",
     description:
       "India's largest IT services exporter. Global delivery model across BFSI, retail, manufacturing. Consistent dividend payer with fortress balance sheet.",
@@ -105,15 +98,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Banking & Financial Services",
     industry: "Private Sector Banks",
-    marketCapCr: 1240000,
-    cmp: 1629.7,
-    change1D: 1.21,
-    peRatio: 18.3,
-    pbRatio: 2.62,
-    roe: 16.2,
-    debtToEquity: null,
-    revenueGrowthYoy: 21.4,
-    dividendYield: 1.2,
     isin: "INE040A01034",
     description:
       "India's largest private sector bank post merger with HDFC Ltd. Expanding retail and SME book; NIM compression under scrutiny as merger integration continues.",
@@ -128,15 +112,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Information Technology",
     industry: "IT Services & Consulting",
-    marketCapCr: 640000,
-    cmp: 1541.3,
-    change1D: 0.28,
-    peRatio: 24.1,
-    pbRatio: 7.9,
-    roe: 34.7,
-    debtToEquity: 0.09,
-    revenueGrowthYoy: 1.8,
-    dividendYield: 2.35,
     isin: "INE009A01021",
     description:
       "Second-largest IT exporter. AI-driven transformation programs with Topaz GenAI platform. Selective deal wins amid global discretionary spending slowdown.",
@@ -151,15 +126,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Banking & Financial Services",
     industry: "Private Sector Banks",
-    marketCapCr: 880000,
-    cmp: 1263.8,
-    change1D: 2.14,
-    peRatio: 16.9,
-    pbRatio: 3.04,
-    roe: 18.4,
-    debtToEquity: null,
-    revenueGrowthYoy: 24.3,
-    dividendYield: 0.79,
     isin: "INE090A01021",
     description:
       "India's most profitable private bank by ROE. Strong retail credit franchise, improving GNPA trends, and expanding high-yield SME book.",
@@ -174,15 +140,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Telecommunications",
     industry: "Telecom Services",
-    marketCapCr: 980000,
-    cmp: 1628.4,
-    change1D: -0.17,
-    peRatio: 82.6,
-    pbRatio: 8.93,
-    roe: 11.4,
-    debtToEquity: 1.82,
-    revenueGrowthYoy: 13.8,
-    dividendYield: 0.37,
     isin: "INE397D01024",
     description:
       "India's 5G market leader with 500M+ subscriber base and expanding Africa operations. ARPU expansion thesis intact; leverage on a declining trajectory post-spectrum payments.",
@@ -197,15 +154,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Information Technology",
     industry: "IT Services & Consulting",
-    marketCapCr: 460000,
-    cmp: 1699.3,
-    change1D: 0.61,
-    peRatio: 26.3,
-    pbRatio: 6.18,
-    roe: 24.7,
-    debtToEquity: 0.07,
-    revenueGrowthYoy: 6.9,
-    dividendYield: 2.94,
     isin: "INE860A01027",
     description:
       "IT services major with a differentiated Products & Platforms (P&P) portfolio including DRYiCE. Strong outsourcing deal pipeline and highest dividend yield in Tier-1 IT.",
@@ -220,15 +168,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Information Technology",
     industry: "IT Services & Consulting",
-    marketCapCr: 295000,
-    cmp: 564.8,
-    change1D: -1.08,
-    peRatio: 21.2,
-    pbRatio: 3.48,
-    roe: 17.1,
-    debtToEquity: 0.13,
-    revenueGrowthYoy: -1.4,
-    dividendYield: 0.18,
     isin: "INE075A01022",
     description:
       "Turnaround play under CEO Srinivas Pallia. Restructuring into a leaner services model with $1B+ deal TCV in recent quarters. Revenue growth recovery key monitorable.",
@@ -243,15 +182,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Healthcare & Pharma",
     industry: "Pharmaceuticals",
-    marketCapCr: 360000,
-    cmp: 1499.5,
-    change1D: 0.44,
-    peRatio: 35.7,
-    pbRatio: 5.72,
-    roe: 16.8,
-    debtToEquity: 0.04,
-    revenueGrowthYoy: 10.2,
-    dividendYield: 0.88,
     isin: "INE044A01036",
     description:
       "India's largest pharma company by market cap. Strong US specialty portfolio (Ilumya, Winlevi) driving premium margins. Global generics + domestic branded formulations.",
@@ -266,15 +196,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Information Technology",
     industry: "IT Services & Consulting",
-    marketCapCr: 150000,
-    cmp: 5062.4,
-    change1D: 1.55,
-    peRatio: 31.4,
-    pbRatio: 8.77,
-    roe: 29.1,
-    debtToEquity: 0.02,
-    revenueGrowthYoy: 3.8,
-    dividendYield: 0.99,
     isin: "INE214T01019",
     description:
       "Post-merger IT entity (L&T Infotech + Mindtree). Integration synergies playing out; BFSI and manufacturing verticals strong. Premium valuation vs peers on account of high ROE.",
@@ -289,15 +210,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Consumer Electronics",
     industry: "Electronics Manufacturing Services",
-    marketCapCr: 87000,
-    cmp: 14988.6,
-    change1D: 3.21,
-    peRatio: 94.8,
-    pbRatio: 22.4,
-    roe: 26.7,
-    debtToEquity: 0.21,
-    revenueGrowthYoy: 62.4,
-    dividendYield: 0.07,
     isin: "INE935N01020",
     description:
       "India's largest EMS company. PLI scheme beneficiary across mobiles, wearables, IT hardware. Samsung, Motorola, Nokia manufacturing mandates. Revenue compounding at 50%+.",
@@ -312,15 +224,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Consumer Internet",
     industry: "Food Delivery & Quick Commerce",
-    marketCapCr: 200000,
-    cmp: 224.3,
-    change1D: -2.34,
-    peRatio: 214.5,
-    pbRatio: 11.8,
-    roe: 5.6,
-    debtToEquity: 0.0,
-    revenueGrowthYoy: 71.3,
-    dividendYield: null,
     isin: "INE758T01015",
     description:
       "India's dominant food delivery + Blinkit quick commerce platform. Profitability inflection complete. Blinkit dark store expansion driving next leg of growth.",
@@ -335,15 +238,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Infrastructure",
     industry: "Ports & Logistics",
-    marketCapCr: 310000,
-    cmp: 1363.9,
-    change1D: 0.91,
-    peRatio: 28.7,
-    pbRatio: 4.63,
-    roe: 17.2,
-    debtToEquity: 0.67,
-    revenueGrowthYoy: 22.1,
-    dividendYield: 0.51,
     isin: "INE742F01042",
     description:
       "India's largest private port operator with 13 ports. Logistics corridor and inland container depot network. Foreign cargo mix improving EBITDA margins.",
@@ -358,15 +252,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Banking & Financial Services",
     industry: "Non-Banking Finance",
-    marketCapCr: 430000,
-    cmp: 6983.2,
-    change1D: -0.72,
-    peRatio: 27.4,
-    pbRatio: 5.68,
-    roe: 22.4,
-    debtToEquity: null,
-    revenueGrowthYoy: 28.7,
-    dividendYield: 0.42,
     isin: "INE296A01024",
     description:
       "India's most profitable NBFC. Consumer finance, SME, and rural franchise driving AUM growth. Transition to deposits book is credit positive long-term.",
@@ -381,15 +266,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Utilities",
     industry: "Power Generation & Transmission",
-    marketCapCr: 130000,
-    cmp: 406.7,
-    change1D: 1.89,
-    peRatio: 38.2,
-    pbRatio: 5.14,
-    roe: 14.3,
-    debtToEquity: 1.14,
-    revenueGrowthYoy: 16.4,
-    dividendYield: 0.45,
     isin: "INE245A01021",
     description:
       "India's integrated power utility with 14 GW capacity. Renewable energy transition via solar EPC and rooftop solar (Tata Power Solar). EV charging roll-out.",
@@ -404,15 +280,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Consumer Staples",
     industry: "Retail",
-    marketCapCr: 265000,
-    cmp: 4085.1,
-    change1D: 0.13,
-    peRatio: 82.3,
-    pbRatio: 13.9,
-    roe: 18.2,
-    debtToEquity: 0.11,
-    revenueGrowthYoy: 17.6,
-    dividendYield: null,
     isin: "INE192R01011",
     description:
       "India's highest-quality retail compounder. Owned-store model with industry-leading SSSG. Quick commerce (DMart Ready) scale-up weighing on near-term ROE.",
@@ -427,15 +294,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Consumer Staples",
     industry: "Food & Beverages",
-    marketCapCr: 220000,
-    cmp: 2281.6,
-    change1D: -0.34,
-    peRatio: 63.8,
-    pbRatio: 71.2,
-    roe: 120.8,
-    debtToEquity: 0.0,
-    revenueGrowthYoy: 9.4,
-    dividendYield: 1.54,
     isin: "INE239A01016",
     description:
       "India's highest-ROE consumer company. Maggi (noodles), KitKat, Munch, Milkmaid -- all No. 1 market leaders. Rural distribution expansion underway.",
@@ -450,15 +308,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Industrials",
     industry: "Cables & Wires",
-    marketCapCr: 82000,
-    cmp: 5407.9,
-    change1D: 2.77,
-    peRatio: 42.6,
-    pbRatio: 8.94,
-    roe: 23.1,
-    debtToEquity: 0.03,
-    revenueGrowthYoy: 19.3,
-    dividendYield: 0.56,
     isin: "INE455K01017",
     description:
       "India's largest cables & wires manufacturer. Expanding into FMEG (fans, lights, switches). PLI and infrastructure capex tailwind through FY27.",
@@ -473,15 +322,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Consumer Staples",
     industry: "FMCG -- Personal Care",
-    marketCapCr: 78000,
-    cmp: 604.4,
-    change1D: -0.51,
-    peRatio: 47.9,
-    pbRatio: 13.8,
-    roe: 30.5,
-    debtToEquity: 0.0,
-    revenueGrowthYoy: 5.8,
-    dividendYield: 1.52,
     isin: "INE196A01026",
     description:
       "Parachute coconut oil market leader with Foods (Saffola) pivot. International business scaling in MENA and SEA. Premium D2C brands (True Roots, Beardo).",
@@ -496,15 +336,6 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     exchange: "BSE/NSE",
     sector: "Travel & Tourism",
     industry: "Rail Catering & Ticketing",
-    marketCapCr: 70000,
-    cmp: 879.6,
-    change1D: 0.63,
-    peRatio: 52.4,
-    pbRatio: 17.8,
-    roe: 36.9,
-    debtToEquity: 0.0,
-    revenueGrowthYoy: 14.7,
-    dividendYield: 1.02,
     isin: "INE335Y01020",
     description:
       "PSU monopoly on Indian Railways online ticketing, catering and tourism. 80%+ digital ticket market share. High-margin internet ticketing convenience fee is a moat.",
@@ -514,6 +345,20 @@ const SAMPLE_COMPANIES: ScreenerCompany[] = [
     tags: ["Mid Cap", "PSU", "Monopoly", "Tourism", "High ROE"],
   },
 ];
+
+// All market valuation metrics initialize to null until live exchange hydration completes
+const SAMPLE_COMPANIES: ScreenerCompany[] = BASE_COMPANIES_METADATA.map((c) => ({
+  ...c,
+  marketCapCr: null,
+  cmp: null,
+  change1D: null,
+  peRatio: null,
+  pbRatio: null,
+  roe: null,
+  debtToEquity: null,
+  revenueGrowthYoy: null,
+  dividendYield: null,
+}));
 
 const SECTORS = [
   "All Sectors",
@@ -540,7 +385,8 @@ const MARKET_CAP_FILTERS = [
   { label: "Small Cap (<5,000 Cr)", min: 0, max: 5000 },
 ];
 
-const formatCr = (v: number): string => {
+const formatCr = (v: number | null): string => {
+  if (v == null) return "--";
   if (v >= 100000) return `Rs.${(v / 100000).toFixed(1)}L Cr`;
   if (v >= 1000) return `Rs.${(v / 1000).toFixed(1)}k Cr`;
   return `Rs.${v.toFixed(0)} Cr`;
@@ -586,17 +432,25 @@ function CompanyDetailSidebar({
   onLaunch: () => void;
 }) {
   const capBucket =
-    company.marketCapCr >= 50000 ? "Large Cap" : company.marketCapCr >= 15000 ? "Mid Cap" : "Small Cap";
+    company.marketCapCr != null
+      ? company.marketCapCr >= 50000
+        ? "Large Cap"
+        : company.marketCapCr >= 15000
+        ? "Mid Cap"
+        : "Small Cap"
+      : "Under Review";
 
   const metrics = [
     {
       label: "CMP (1D Change)",
       value:
-        company.change1D != null
-          ? `Rs.${company.cmp.toLocaleString("en-IN")} (${company.change1D >= 0 ? "+" : ""}${company.change1D.toFixed(2)}%)`
-          : `Rs.${company.cmp.toLocaleString("en-IN")}`,
+        company.cmp != null
+          ? company.change1D != null
+            ? `Rs.${company.cmp.toLocaleString("en-IN")} (${company.change1D >= 0 ? "+" : ""}${company.change1D.toFixed(2)}%)`
+            : `Rs.${company.cmp.toLocaleString("en-IN")}`
+          : "Syncing live exchange...",
     },
-    { label: "Market Cap", value: `${formatCr(company.marketCapCr)} (${capBucket})` },
+    { label: "Market Cap", value: company.marketCapCr != null ? `${formatCr(company.marketCapCr)} (${capBucket})` : "Syncing live exchange..." },
     { label: "P/E Ratio", value: num(company.peRatio) },
     { label: "P/B Ratio", value: num(company.pbRatio) },
     { label: "ROE", value: company.roe != null ? `${company.roe.toFixed(1)}%` : "--" },
@@ -674,10 +528,18 @@ function CompanyDetailSidebar({
             </button>
           </div>
           <div className="flex items-baseline gap-3 mt-3">
-            <span className="text-2xl font-black text-white">
-              Rs.{company.cmp.toLocaleString("en-IN")}
-            </span>
-            <ChangeBadge value={company.change1D} />
+            {company.cmp != null ? (
+              <>
+                <span className="text-2xl font-black text-white">
+                  Rs.{company.cmp.toLocaleString("en-IN")}
+                </span>
+                {company.change1D != null && <ChangeBadge value={company.change1D} />}
+              </>
+            ) : (
+              <span className="text-sm font-semibold text-white/60">
+                Syncing live exchange quote...
+              </span>
+            )}
             <span className="ml-auto text-xs text-white/40 font-medium">{formatCr(company.marketCapCr)}</span>
           </div>
         </div>
@@ -837,16 +699,33 @@ function CompanyCard({
       </div>
 
       <div className="shrink-0 text-right">
-        <p className={`text-sm font-black ${isSelected ? "text-white" : "text-[#1A1917]"}`}>
-          Rs.{company.cmp.toLocaleString("en-IN")}
-        </p>
-        <ChangeBadge value={company.change1D} />
+        {company.cmp != null ? (
+          <>
+            <p className={`text-sm font-black ${isSelected ? "text-white" : "text-[#1A1917]"}`}>
+              Rs.{company.cmp.toLocaleString("en-IN")}
+            </p>
+            {company.change1D != null ? (
+              <ChangeBadge value={company.change1D} />
+            ) : (
+              <span className={`text-[10px] ${isSelected ? "text-white/40" : "text-[#AEAAA4]"}`}>—</span>
+            )}
+          </>
+        ) : (
+          <div className="flex flex-col items-end gap-1">
+            <span className={`inline-block w-14 h-4 rounded animate-pulse ${isSelected ? "bg-white/20" : "bg-[#EAE7DF]"}`} />
+            <span className={`inline-block w-9 h-3 rounded animate-pulse ${isSelected ? "bg-white/10" : "bg-[#F0EDE5]"}`} />
+          </div>
+        )}
       </div>
 
       <div className="shrink-0 w-20 text-right hidden sm:block">
-        <p className={`text-[10px] font-semibold ${isSelected ? "text-white/60" : "text-[#7A7569]"}`}>
-          {formatCr(company.marketCapCr)}
-        </p>
+        {company.marketCapCr != null ? (
+          <p className={`text-[10px] font-semibold ${isSelected ? "text-white/60" : "text-[#7A7569]"}`}>
+            {formatCr(company.marketCapCr)}
+          </p>
+        ) : (
+          <span className={`inline-block w-12 h-3.5 rounded animate-pulse ${isSelected ? "bg-white/20" : "bg-[#EAE7DF]"}`} />
+        )}
         <p className={`text-[9px] ${isSelected ? "text-white/30" : "text-[#AEAAA4]"}`}>Mkt Cap</p>
       </div>
 
@@ -890,22 +769,27 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
   >({});
   const [isLiveHydrated, setIsLiveHydrated] = useState(false);
 
-  // Live Exchange Hydration: fetch real-time quotes on mount for displayed companies
+  // Live Exchange Hydration: fetch real-time quotes in small chunks of 5
   useEffect(() => {
     let isMounted = true;
     const fetchLiveQuotes = async () => {
       try {
-        const tickers = SAMPLE_COMPANIES.map((c) => c.ticker).join(",");
-        const res = await fetch(`/api/market/quote?tickers=${encodeURIComponent(tickers)}`);
-        if (res.ok && isMounted) {
-          const data = await res.json();
-          if (data?.quotes && typeof data.quotes === "object") {
-            setLiveQuotes(data.quotes);
-            setIsLiveHydrated(true);
+        const allTickers = SAMPLE_COMPANIES.map((c) => c.ticker);
+        for (let i = 0; i < allTickers.length; i += 5) {
+          if (!isMounted) break;
+          const chunk = allTickers.slice(i, i + 5).join(",");
+          const res = await fetch(`/api/market/quote?tickers=${encodeURIComponent(chunk)}`);
+          if (res.ok && isMounted) {
+            const data = await res.json();
+            if (data?.quotes && typeof data.quotes === "object") {
+              setLiveQuotes((prev) => ({ ...prev, ...data.quotes }));
+              setIsLiveHydrated(true);
+            }
           }
+          await new Promise((r) => setTimeout(r, 60));
         }
       } catch {
-        // graceful offline fallback: keep cached baseline numbers
+        // graceful offline fallback
       }
     };
     fetchLiveQuotes();
@@ -944,17 +828,19 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
     }
     if (selectedSector !== "All Sectors") list = list.filter((c) => c.sector === selectedSector);
     if (selectedExchange !== "All Exchanges") list = list.filter((c) => c.exchange === selectedExchange || c.exchange === "BSE/NSE");
-    list = list.filter((c) => c.marketCapCr >= mcapFilter.min && c.marketCapCr < mcapFilter.max);
+    if (selectedMcapIndex !== 0) {
+      list = list.filter((c) => c.marketCapCr != null && c.marketCapCr >= mcapFilter.min && c.marketCapCr < mcapFilter.max);
+    }
     list.sort((a, b) => {
       let va = 0, vb = 0;
-      if (sortBy === "marketCap") { va = a.marketCapCr; vb = b.marketCapCr; }
-      else if (sortBy === "change1D") { va = a.change1D; vb = b.change1D; }
+      if (sortBy === "marketCap") { va = a.marketCapCr ?? -Infinity; vb = b.marketCapCr ?? -Infinity; }
+      else if (sortBy === "change1D") { va = a.change1D ?? -Infinity; vb = b.change1D ?? -Infinity; }
       else if (sortBy === "roe") { va = a.roe ?? -Infinity; vb = b.roe ?? -Infinity; }
       else if (sortBy === "revenueGrowth") { va = a.revenueGrowthYoy ?? -Infinity; vb = b.revenueGrowthYoy ?? -Infinity; }
       return sortDir === "desc" ? vb - va : va - vb;
     });
     return list;
-  }, [liveQuotes, query, selectedSector, selectedExchange, mcapFilter, sortBy, sortDir, watchlist, showWatchlistOnly]);
+  }, [liveQuotes, query, selectedSector, selectedExchange, selectedMcapIndex, mcapFilter, sortBy, sortDir, watchlist, showWatchlistOnly]);
 
   const handleSort = useCallback((col: typeof sortBy) => {
     if (sortBy === col) setSortDir((d) => (d === "desc" ? "asc" : "desc"));
