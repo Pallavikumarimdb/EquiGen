@@ -45,6 +45,17 @@ export function FinancialHero({
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const downloadRef = useRef<HTMLDivElement>(null);
 
+  // Live Market Quote Hydration (refreshes live on report load)
+  const [liveQuote, setLiveQuote] = useState<{
+    currentPrice?: number | null;
+    change1D?: number | null;
+    marketCapCr?: number | null;
+    trailingPE?: number | null;
+    fetchedAt?: string | null;
+    exchange?: string;
+  } | null>(null);
+  const [isLiveHydrated, setIsLiveHydrated] = useState(false);
+
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (downloadRef.current && !downloadRef.current.contains(event.target as Node)) {
@@ -64,16 +75,50 @@ export function FinancialHero({
   const displayRating = rec?.rating || null;
   const cmp = rec?.currentPrice ?? null;
   const targetPrice = rec?.targetPrice;
-  const upside = rec?.upsidePotential;
 
-  const isPositiveUpside = (upside ?? 0) >= 0;
+  // Hydrate live quote from exchange on load
+  useEffect(() => {
+    let isMounted = true;
+    const activeTicker = ticker || meta?.ticker;
+    if (!activeTicker || activeTicker === "TICKER") return;
+
+    const fetchLiveQuote = async () => {
+      try {
+        const rawAny = reportData as unknown as Record<string, unknown> | null;
+        const exchange = (meta as unknown as Record<string, unknown> | undefined)?.exchange || rawAny?.companyData && (rawAny.companyData as Record<string, unknown>).exchange || "NSE";
+        const res = await fetch(`/api/market/quote?ticker=${encodeURIComponent(activeTicker)}&exchange=${encodeURIComponent(String(exchange))}`);
+        if (res.ok && isMounted) {
+          const data = await res.json();
+          if (data && typeof data.currentPrice === "number" && data.currentPrice > 0) {
+            setLiveQuote(data);
+            setIsLiveHydrated(true);
+          }
+        }
+      } catch {
+        // graceful offline fallback: keep static report numbers
+      }
+    };
+    fetchLiveQuote();
+    return () => { isMounted = false; };
+  }, [ticker, meta?.ticker, reportData]);
+
+  // Compute live-hydrated price and recalculate implied upside
+  const effectiveCmp = liveQuote?.currentPrice ?? cmp;
+  const effectiveChange1D = liveQuote?.change1D !== undefined ? liveQuote?.change1D : null;
+  const effectiveUpside = targetPrice && effectiveCmp && effectiveCmp > 0
+    ? Math.round(((targetPrice - effectiveCmp) / effectiveCmp) * 100)
+    : rec?.upsidePotential;
+
+  const isPositiveUpside = (effectiveUpside ?? 0) >= 0;
 
   // 1-Day Price Change (if available from market feeds or performance history)
   const rawRecord = reportData as unknown as Record<string, unknown> | null;
   const recRecord = rec as unknown as Record<string, unknown> | null;
   const companyRecord = (reportData?.companyData as Record<string, unknown> | null) ?? null;
   const change1D =
-    typeof rawRecord?.change1D === "number"
+    effectiveChange1D !== null
+      ? effectiveChange1D
+      : typeof rawRecord?.change1D === "number"
       ? (rawRecord.change1D as number)
       : typeof recRecord?.change1D === "number"
       ? (recRecord.change1D as number)
@@ -274,24 +319,32 @@ const auditFreshness = useMemo(
                 </div>
               </div>
 
-              {upside !== undefined && upside !== null && (
+              {effectiveUpside !== undefined && effectiveUpside !== null && (
                 <div
                   className={`flex items-center gap-0.5 px-2 py-1 rounded-lg text-xs font-black ${
                     isPositiveUpside ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
                   }`}
                 >
                   {isPositiveUpside ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                  <span>{upside > 0 ? `+${upside}%` : `${upside}%`}</span>
+                  <span>{effectiveUpside > 0 ? `+${effectiveUpside}%` : `${effectiveUpside}%`}</span>
                 </div>
               )}
             </div>
           )}
 
           {/* CMP Block */}
-          {cmp !== null && cmp !== undefined && (
+          {effectiveCmp !== null && effectiveCmp !== undefined && (
             <div className="px-3 py-2 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl hidden sm:block">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] uppercase tracking-wider text-[#7A7569] font-bold">CMP</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] uppercase tracking-wider text-[#7A7569] font-bold">CMP</span>
+                  {isLiveHydrated && (
+                    <span className="flex items-center gap-1 text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1 py-0.2 rounded">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      LIVE {liveQuote?.exchange || "NSE"}
+                    </span>
+                  )}
+                </div>
                 {change1D !== null && (
                   <span
                     className={`text-[10px] font-bold font-mono px-1.5 py-0.5 rounded leading-none ${
@@ -303,12 +356,17 @@ const auditFreshness = useMemo(
                 )}
               </div>
               <div suppressHydrationWarning className="text-base font-bold text-[#3D3A32] font-mono leading-none mt-0.5">
-                ₹{typeof cmp === "number" ? cmp.toLocaleString("en-IN") : cmp}
+                ₹{typeof effectiveCmp === "number" ? effectiveCmp.toLocaleString("en-IN") : effectiveCmp}
               </div>
-              <div className="text-[9px] text-[#8C877D] mt-1 truncate max-w-[150px]">
-                {displayPriceSource}
-                {rawFetchedAt &&
-                  ` • ${new Date(rawFetchedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}
+              <div className="text-[9px] text-[#8C877D] mt-1 truncate max-w-[170px]">
+                {isLiveHydrated
+                  ? `Live Quote • ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`
+                  : displayPriceSource}
+                {cmp && effectiveCmp !== cmp && (
+                  <span className="ml-1 text-[8px] text-[#A8A29E]">
+                    (Report: ₹{cmp.toLocaleString("en-IN")})
+                  </span>
+                )}
               </div>
             </div>
           )}

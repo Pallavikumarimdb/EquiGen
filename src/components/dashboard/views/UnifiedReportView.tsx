@@ -24,6 +24,7 @@ import { ScenarioModeler } from "../shared/ScenarioModeler";
 import { SwotMatrix } from "../shared/SwotMatrix";
 import { ForensicAuditCard } from "../shared/ForensicAuditCard";
 import { ValuationBandsChart } from "../shared/ValuationBandsChart";
+import { WorkingCapitalCard } from "../shared/WorkingCapitalCard";
 import { FileText } from "lucide-react";
 
 export interface UnifiedReportViewProps {
@@ -586,6 +587,9 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
               </div>
             )}
           </div>
+
+          {/* Cash Conversion Cycle (CCC) & Working Capital Drivers */}
+          <WorkingCapitalCard reportData={reportData} ticker={ticker} />
 
           {/* Concall Reality Check & Transcript Reader */}
           {(() => {

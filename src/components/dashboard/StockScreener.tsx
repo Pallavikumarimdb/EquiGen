@@ -948,8 +948,8 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
               <BarChart2 className="w-4 h-4 text-amber-400" />
             </div>
             <div>
-              <h1 className="text-sm font-black text-[#1A1917]">Stock Screener</h1>
-              <p className="text-[10px] text-[#9A9590]">BSE · NSE — {SAMPLE_COMPANIES.length} companies indexed</p>
+              <h1 className="text-sm font-black text-[#1A1917]">Institutional Equity Screener</h1>
+              <p className="text-[10px] text-[#9A9590]">BSE · NSE — Coverage across all 5,000+ Indian listed equities</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -1024,17 +1024,39 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
       {/* List */}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5">
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-40 text-center">
-            <Globe className="w-8 h-8 text-[#C8C4BC] mb-2" />
-            <p className="text-sm font-bold text-[#4A4844]">No companies found</p>
-            <p className="text-xs text-[#9A9590] mt-1">Try adjusting your filters or search query.</p>
-            <button
-              onClick={() => { setQuery(""); setSelectedSector("All Sectors"); setSelectedExchange("All Exchanges"); setSelectedMcapIndex(0); setShowWatchlistOnly(false); }}
-              className="mt-3 flex items-center gap-1.5 text-xs text-[#7A7569] hover:text-[#1A1917] font-semibold transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Reset all filters
-            </button>
+          <div className="flex flex-col items-center justify-center p-8 text-center bg-white border border-[#E3DFD5] rounded-2xl my-4 space-y-3 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+              <Bot className="w-5 h-5 text-amber-600" />
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-[#1A1917]">
+                {query.trim()
+                  ? `Initiate Coverage on "${query.trim().toUpperCase()}"`
+                  : "No Preset Companies Match Filter"}
+              </p>
+              <p className="text-xs text-[#7A7569] max-w-md mx-auto mt-1">
+                {query.trim()
+                  ? `Deploy the autonomous AI swarm to fetch live BSE/NSE filings, build 5-year DCF models, and compute valuation corridors for ${query.trim().toUpperCase()}.`
+                  : "Try resetting your sector, market cap, or exchange filters to view preset universe companies."}
+              </p>
+            </div>
+            {query.trim() ? (
+              <button
+                onClick={() => onLaunchResearch({ name: query.trim(), ticker: query.trim().toUpperCase() })}
+                className="flex items-center gap-2 px-5 py-2.5 bg-[#1A1917] hover:bg-[#2E2B24] text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
+              >
+                <Bot className="w-4 h-4 text-amber-400" />
+                <span>Launch Live Coverage for {query.trim().toUpperCase()}</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => { setQuery(""); setSelectedSector("All Sectors"); setSelectedExchange("All Exchanges"); setSelectedMcapIndex(0); setShowWatchlistOnly(false); }}
+                className="mt-2 flex items-center gap-1.5 text-xs text-[#7A7569] hover:text-[#1A1917] font-semibold transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Reset all filters
+              </button>
+            )}
           </div>
         ) : (
           filtered.map((company) => (

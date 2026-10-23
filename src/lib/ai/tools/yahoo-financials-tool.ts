@@ -92,6 +92,7 @@ export interface ExtractedFinancials {
   // Market Data
   exchange?: "NSE" | "BSE" | null;
   currentPrice: number | null;
+  change1D?: number | null;
   marketCapCr: number | null;
   enterpriseValueCr: number | null;
   sharesOutstandingCr: number | null; // Shares in Crores
@@ -505,6 +506,7 @@ export async function fetchYahooFinancials(
     const crumbData = await fetchYahooCrumb();
 
     const modules = [
+      "price",
       "summaryDetail",
       "defaultKeyStatistics",
       "financialData",
@@ -539,6 +541,7 @@ export async function fetchYahooFinancials(
       const result = json?.quoteSummary?.result?.[0];
 
       if (result) {
+        const priceObj = result.price ?? {};
         const summary = result.summaryDetail ?? {};
         const stats   = result.defaultKeyStatistics ?? {};
         const fin     = result.financialData ?? {};
@@ -680,6 +683,7 @@ export async function fetchYahooFinancials(
           balanceSheetLines,
           historicalSeries:    historicalSeries.length > 0 ? historicalSeries : null,
           currentPrice:        priceRaw,
+          change1D:            priceObj.regularMarketChangePercent?.raw != null ? Math.round(Number(priceObj.regularMarketChangePercent.raw) * 10000) / 100 : null,
           marketCapCr:         toCrores(mktCapRaw, currency),
           enterpriseValueCr:   toCrores(evRaw, currency),
           sharesOutstandingCr: sharesInCr !== null ? Math.round(sharesInCr * 100) / 100 : null,
@@ -747,6 +751,7 @@ export async function fetchYahooFinancials(
           ...empty,
           exchange:            designatedExchange,
           currentPrice:        priceRaw,
+          change1D:            safe(q.regularMarketChangePercent) != null ? Math.round(Number(q.regularMarketChangePercent) * 100) / 100 : null,
           marketCapCr:         toCrores(mktCapRaw, q.currency || "INR"),
           trailingPE:          safe(q.trailingPE),
           forwardPE:           safe(q.forwardPE),
