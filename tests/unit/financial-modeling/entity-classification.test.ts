@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   classifyEntity,
   gateValuationForEntity,
-  type EntityClassification,
 } from "@/lib/financial-modeling/entity-classification";
 import { normalizeEquityResearchData } from "@/lib/utils/report-normalizer";
 

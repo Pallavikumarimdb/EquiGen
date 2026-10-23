@@ -77,13 +77,6 @@ export function MetricGrid({ reportData }: MetricGridProps) {
     }
   }
 
-  // Fallback institutional metric: Operating EBITDA margin
-  const latestMargin =
-    latestSummary?.ebitdaMargin ??
-    assumptions?.ebitdaMargin ??
-    (compRecord?.ebitdaMargin as unknown);
-  const marginVal = parseNum(latestMargin);
-
   const metrics = [
     {
       label: "P/E Ratio",

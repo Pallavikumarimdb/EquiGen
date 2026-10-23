@@ -50,6 +50,11 @@ export function isFinancialOrBank(ticker?: string, name?: string, sector?: strin
     return true;
   }
 
+  // Exclude non-financial explicitly
+  if (s.includes("non_financial") || s.includes("non-financial") || s.includes("non financial")) {
+    return false;
+  }
+
   // Sector keywords
   if (
     s.includes("banking") ||
@@ -539,7 +544,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
       reportDate: raw.company?.reportDate || new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
     },
     recommendation: {
-      rating: (rating as any) ?? null,
+      rating: rating ?? null,
       currentPrice: cmp,
       targetPrice,
       upsidePotential: upside,

@@ -120,10 +120,17 @@ export function extractQuarterlyResults(input: QuarterlyExtractionInput): Extrac
   }
 
   // 3a. Revenue / Sales from Operations (strictly excluding other income)
-  const revenueCr = extractMetric([
+  let revenueCr = extractMetric([
     /(?:revenue\s+from\s+operations|income\s+from\s+operations|net\s+sales|turnover)[^\d\n\r]*?([\d,]+\.?\d*)/i,
     /(?:net\s+revenue)[^\d\n\r]*?([\d,]+\.?\d*)/i,
   ], "revenueCr");
+
+  // Fallback for banks / financials where top-line is reported as Total Income
+  if (revenueCr === null) {
+    revenueCr = extractMetric([
+      /(?:total\s+income|total\s+revenue)[^\d\n\r]*?([\d,]+\.?\d*)/i,
+    ], "revenueCr");
+  }
 
   // 3a-ii. Other Income (tracked separately, never added to core revenue or operating EBITDA)
   const otherIncomeCr = extractMetric([

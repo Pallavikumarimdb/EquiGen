@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   calculateRatioWithBasisGuard,
   validateFiveYearTableBasis,
-  type StatementBasis,
   type BasisTaggedMetric,
 } from "@/lib/financial-modeling/basis-guard";
 import { FiveYearSummaryData } from "@/types";

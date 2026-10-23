@@ -1,0 +1,53 @@
+{
+  "ticker": "RELIANCE",
+  "companyName": "Reliance Industries Limited",
+  "basis": "consolidated",
+  "currency": "INR",
+  "unit": "Crore",
+  "classification": "conglomerate",
+  "crossCheckSource": "Screener",
+  "needsVerification": true,
+  "verificationNote": "Fixture values come from Screener licensed data; must be verified against official BSE/NSE annual and quarterly filings before treated as ground truth.",
+  "data": {
+    "annualSales": {
+      "FY23": { "value": 876396, "source": "Screener Reliance page", "needsVerification": true },
+      "FY24": { "value": 899041, "source": "Screener Reliance page", "needsVerification": true },
+      "FY25": { "value": 962820, "source": "Screener Reliance page", "needsVerification": true },
+      "FY26": { "value": 1055780, "source": "Screener Reliance page", "needsVerification": true }
+    },
+    "annualNetProfit": {
+      "FY23": { "value": 74088, "source": "Screener Reliance page", "needsVerification": true },
+      "FY24": { "value": 79020, "source": "Screener Reliance page", "needsVerification": true },
+      "FY25": { "value": 81309, "source": "Screener Reliance page", "needsVerification": true },
+      "FY26": { "value": 95754, "source": "Screener Reliance page", "needsVerification": true }
+    },
+    "quarterlySales": [
+      { "quarter": "Q2 FY26 (Sep 2025)", "value": 254623, "source": "Screener Reliance page", "needsVerification": true },
+      { "quarter": "Q3 FY26 (Dec 2025)", "value": 264905, "source": "Screener Reliance page", "needsVerification": true },
+      { "quarter": "Q4 FY26 (Mar 2026)", "value": 294059, "source": "Screener Reliance page", "needsVerification": true },
+      { "quarter": "Q1 FY27 (Jun 2026)", "value": 309468, "source": "Screener Reliance page", "needsVerification": true }
+    ],
+    "quarterlyOperatingProfit": [
+      { "quarter": "Q2 FY26 (Sep 2025)", "value": 45885, "source": "Screener Reliance page", "needsVerification": true },
+      { "quarter": "Q3 FY26 (Dec 2025)", "value": 46018, "source": "Screener Reliance page", "needsVerification": true },
+      { "quarter": "Q4 FY26 (Mar 2026)", "value": 44141, "source": "Screener Reliance page", "needsVerification": true },
+      { "quarter": "Q1 FY27 (Jun 2026)", "value": 47517, "source": "Screener Reliance page", "needsVerification": true }
+    ],
+    "otherIncomeJun2026": { "value": 6550, "source": "Screener Reliance page", "needsVerification": true },
+    "ttmNetProfit": { "value": 88167, "source": "Screener Reliance page", "needsVerification": true },
+    "ttmEps": { "value": 55.22, "source": "Screener Reliance page", "needsVerification": true },
+    "fy26OperatingCashFlow": { "value": 192113, "source": "Screener Reliance page", "needsVerification": true },
+    "fy26Borrowings": { "value": 402962, "source": "Screener Reliance page", "needsVerification": true },
+    "fy26EquityCapital": { "value": 13532, "source": "Screener Reliance page", "needsVerification": true },
+    "fy26Reserves": { "value": 890498, "source": "Screener Reliance page", "needsVerification": true },
+    "faceValue": { "value": 10, "source": "Screener Reliance page", "needsVerification": true },
+    "debtorDaysFY26": { "value": 20, "source": "Screener Reliance page", "needsVerification": true },
+    "cashConversionCycleFY26": { "value": 25, "source": "Screener Reliance page", "needsVerification": true },
+    "priceSample": {
+      "value": 1167,
+      "asOf": "2026-10-23T12:13:00+05:30",
+      "source": "Screener intraday price sample",
+      "needsVerification": true
+    }
+  }
+}

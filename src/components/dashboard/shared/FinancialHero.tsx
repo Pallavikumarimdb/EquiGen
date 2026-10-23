@@ -81,6 +81,20 @@ export function FinancialHero({
       ? (companyRecord.change1D as number)
       : null;
 
+  const marketRecord = (rawRecord?.marketData as Record<string, unknown> | null) ?? null;
+  const provenanceRecord = (rawRecord?.provenance as Record<string, unknown> | null) ?? null;
+  const rawDataSource =
+    (typeof marketRecord?.dataSource === "string" ? marketRecord.dataSource : null) ??
+    (typeof provenanceRecord?.primarySource === "string" ? provenanceRecord.primarySource : null) ??
+    "Exchange Feed";
+  const rawFetchedAt =
+    (typeof marketRecord?.fetchedAt === "string" ? marketRecord.fetchedAt : null) ??
+    (typeof provenanceRecord?.dataFetchedAt === "string" ? provenanceRecord.dataFetchedAt : null);
+  const displayPriceSource =
+    rawDataSource.includes("Yahoo") || rawDataSource.includes("quoteSummary")
+      ? "Yahoo (Unverified)"
+      : rawDataSource;
+
   // RC-8: Data quality indicators
   // targetPrice === 0 or null means sector fallback was used (baseTargetPrice sentinel)
   const isFallbackData = !targetPrice || targetPrice === 0;
@@ -292,12 +306,9 @@ const auditFreshness = useMemo(
                 ₹{typeof cmp === "number" ? cmp.toLocaleString("en-IN") : cmp}
               </div>
               <div className="text-[9px] text-[#8C877D] mt-1 truncate max-w-[150px]">
-                {((reportData as any)?.marketData?.dataSource ?? (reportData as any)?.provenance?.primarySource ?? "Exchange Feed").includes("Yahoo") ||
-                ((reportData as any)?.marketData?.dataSource ?? (reportData as any)?.provenance?.primarySource ?? "").includes("quoteSummary")
-                  ? "Yahoo (Unverified)"
-                  : (reportData as any)?.marketData?.dataSource ?? (reportData as any)?.provenance?.primarySource ?? "Exchange Feed"}
-                {((reportData as any)?.marketData?.fetchedAt ?? (reportData as any)?.provenance?.dataFetchedAt) &&
-                  ` • ${new Date((reportData as any)?.marketData?.fetchedAt ?? (reportData as any)?.provenance?.dataFetchedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}
+                {displayPriceSource}
+                {rawFetchedAt &&
+                  ` • ${new Date(rawFetchedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}
               </div>
             </div>
           )}

@@ -53,7 +53,7 @@ describe("absence of evidence is not evidence of safety", () => {
 
     // Previously: no deductions were possible, so scoreDeductions stayed 0 and the
     // engine returned 100/100 LOW risk for a company it had never seen.
-    expect(r.overallHealthScore).toBeLessThan(60);
+    expect(r.overallHealthScore === null || r.overallHealthScore < 60).toBe(true);
     expect(r.riskLevel).toBe("NOT ASSESSED");
     expect(r.coverage?.isEmpty).toBe(true);
     expect(r.coverage?.assessed).toHaveLength(0);

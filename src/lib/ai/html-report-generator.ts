@@ -873,7 +873,7 @@ function buildHtml(
   const status = options.status ?? "draft";
   const isDraft = status === "draft";
   const rec = data.recommendation;
-  const ratingColor = RATING_COLOR[rec.rating] ?? "#334155";
+  const ratingColor = (rec.rating ? RATING_COLOR[rec.rating] : null) ?? "#334155";
 
   const firm: ResolvedFirmIdentity = resolveFirmIdentity({
     orgName: options.orgName,

@@ -149,7 +149,7 @@ ${reportData.headlineTakeaway ? `**Headline Takeaway**: ${reportData.headlineTak
 - **Terminal Growth Rate (g)**: ${tgVal}
 - **Operating EBITDA Margin**: ${marginVal}
 - **Projected Revenue Growth Rate**: ${growthVal}
-- **Working Capital Days**: ${dsoVal != null ? `DSO: ${dsoVal}d, DIO: ${dioVal ?? "—"}d, DPO: ${dpoVal ?? "—"}d (Cash Conversion Cycle / CCC: ${cccVal ?? "—"}d)` : "Not Assessed — working capital schedules not disclosed"}
+- **Working Capital Days**: ${dsoVal != null ? `DSO: ${dsoVal} days, DIO: ${dioVal ?? "—"} days, DPO: ${dpoVal ?? "—"} days (Cash Conversion Cycle / CCC: ${cccVal ?? "—"} days)` : "Not Assessed — working capital schedules not disclosed"}
 - **Capex Intensity**: ${assumptions.capexAsPercentRevenue != null ? (assumptions.capexAsPercentRevenue <= 1 ? `${(assumptions.capexAsPercentRevenue * 100).toFixed(1)}%` : `${assumptions.capexAsPercentRevenue}%`) : "5.0% of revenue"}
 - **Base Year Revenue**: ₹${assumptions.baseRevenue || assumptions.revenue || "10,000"} Cr | Shares Diluted: ${assumptions.sharesCr || reportData.companyData?.outstandingShares || "50"} Cr`);
   }

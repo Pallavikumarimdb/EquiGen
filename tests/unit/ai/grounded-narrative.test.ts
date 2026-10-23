@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   verifyGroundedNarrative,
-  extractNumbersFromText,
   extractNumbersFromStructuredData,
 } from "@/lib/ai/tools/narrative-verifier";
 

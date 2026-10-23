@@ -55,7 +55,7 @@ export interface ReportRisk {
 }
 
 export interface ReportRecommendation {
-  rating: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL";
+  rating?: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | string | null;
   currentPrice: string; // pre-formatted e.g. "₹1,420.00"
   targetPrice: string; // pre-formatted e.g. "₹1,780.00"
   upsidePotential: string; // pre-formatted e.g. "+25.35%"

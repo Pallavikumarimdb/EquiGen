@@ -221,7 +221,7 @@ export function classifyValuationRegime(
     regime: "CYCLICAL_TROUGH",
     regimeLabel: "Deep Value / Cyclical Trough (-2σ)",
     regimeDescription: `Trading at ${zScore.toFixed(2)}σ below historical mean, probing the lower -2σ boundary. Extreme historical ${metricName} undervaluation or peak market pessimism.`,
-    cyclicalRecommendation: `Statistical valuation corridor discount. Multiple trades near the lower -2σ historical boundary with elevated margin of safety, contingent on underlying operating earnings stability.`,
+    cyclicalRecommendation: `Statistical valuation corridor discount and contrarian entry opportunity. Multiple trades near the lower -2σ historical boundary with elevated margin of safety, contingent on underlying operating earnings stability.`,
   };
 }
 
@@ -320,8 +320,11 @@ export async function buildValuationBands(
       process.env.ALLOW_UNVERIFIED_PRICE_SOURCES !== "true" &&
       !options.allowYahooInProduction
     ) {
-      throw new Error(
-        "Unverified Yahoo Finance price feed is blocked in production. Verified exchange feed required."
+      throw new InsufficientPriceHistoryError(
+        ticker,
+        0,
+        targetMonths,
+        false
       );
     }
 

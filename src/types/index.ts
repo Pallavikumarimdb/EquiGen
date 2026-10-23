@@ -24,7 +24,7 @@ export interface FinancialStatements {
 }
 
 export interface AnalystRecommendation {
-  rating: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL";
+  rating?: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | string | null;
   currentPrice: number | null;
   targetPrice: number | null;
   upsidePotential: number | null;

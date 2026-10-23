@@ -1,0 +1,33 @@
+{
+  "ticker": "HDFCBANK",
+  "companyName": "HDFC Bank Limited",
+  "basis": "consolidated",
+  "currency": "INR",
+  "unit": "Crore",
+  "classification": "financial",
+  "crossCheckSource": "Screener",
+  "needsVerification": true,
+  "verificationNote": "Fixture values come from Screener licensed data; must be verified against official BSE/NSE banking results before treated as ground truth.",
+  "data": {
+    "annualNetInterestIncome": {
+      "FY24": { "value": 110776, "source": "Screener HDFC Bank page", "needsVerification": true },
+      "FY25": { "value": 130200, "source": "Screener HDFC Bank page", "needsVerification": true }
+    },
+    "annualNetProfit": {
+      "FY24": { "value": 64060, "source": "Screener HDFC Bank page", "needsVerification": true },
+      "FY25": { "value": 72400, "source": "Screener HDFC Bank page", "needsVerification": true }
+    },
+    "totalDepositsCr": { "value": 2380000, "source": "Screener HDFC Bank page", "needsVerification": true },
+    "totalAdvancesCr": { "value": 2510000, "source": "Screener HDFC Bank page", "needsVerification": true },
+    "shareholdersEquityCr": { "value": 445000, "source": "Screener HDFC Bank page", "needsVerification": true },
+    "gnpaPercent": { "value": 1.36, "source": "Screener HDFC Bank page", "needsVerification": true },
+    "nnpaPercent": { "value": 0.38, "source": "Screener HDFC Bank page", "needsVerification": true },
+    "roePercent": { "value": 16.27, "source": "Screener HDFC Bank page", "needsVerification": true },
+    "priceSample": {
+      "value": 1680,
+      "asOf": "2026-10-23T12:13:00+05:30",
+      "source": "Screener intraday price sample",
+      "needsVerification": true
+    }
+  }
+}

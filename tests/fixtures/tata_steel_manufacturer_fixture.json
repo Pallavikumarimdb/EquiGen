@@ -1,0 +1,36 @@
+{
+  "ticker": "TATASTEEL",
+  "companyName": "Tata Steel Limited",
+  "basis": "consolidated",
+  "currency": "INR",
+  "unit": "Crore",
+  "classification": "non_financial_operating",
+  "crossCheckSource": "Screener",
+  "needsVerification": true,
+  "verificationNote": "Fixture values come from Screener licensed data; must be verified against official BSE/NSE manufacturing filings before treated as ground truth.",
+  "data": {
+    "annualSales": {
+      "FY24": { "value": 229171, "source": "Screener Tata Steel page", "needsVerification": true },
+      "FY25": { "value": 242000, "source": "Screener Tata Steel page", "needsVerification": true }
+    },
+    "annualEbitda": {
+      "FY24": { "value": 23402, "source": "Screener Tata Steel page", "needsVerification": true },
+      "FY25": { "value": 28500, "source": "Screener Tata Steel page", "needsVerification": true }
+    },
+    "annualNetProfit": {
+      "FY24": { "value": -4910, "source": "Screener Tata Steel page", "needsVerification": true },
+      "FY25": { "value": 7800, "source": "Screener Tata Steel page", "needsVerification": true }
+    },
+    "borrowingsCr": { "value": 87082, "source": "Screener Tata Steel page", "needsVerification": true },
+    "cashAndEquivalentsCr": { "value": 9530, "source": "Screener Tata Steel page", "needsVerification": true },
+    "netDebtCr": { "value": 77552, "source": "Screener Tata Steel page", "needsVerification": true },
+    "shareholdersEquityCr": { "value": 90100, "source": "Screener Tata Steel page", "needsVerification": true },
+    "debtorDays": { "value": 15, "source": "Screener Tata Steel page", "needsVerification": true },
+    "priceSample": {
+      "value": 145,
+      "asOf": "2026-10-23T12:13:00+05:30",
+      "source": "Screener intraday price sample",
+      "needsVerification": true
+    }
+  }
+}

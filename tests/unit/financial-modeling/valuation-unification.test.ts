@@ -70,7 +70,7 @@ describe("Task 5: One valuation result, no engine-issued ratings", () => {
     // With explicit confirmation
     const confirmedGate = evaluateDistributionGate(reportData, {
       confirmAssumptions: true,
-    } as any);
+    });
     expect(confirmedGate.allowed).toBe(true);
   });
 });
