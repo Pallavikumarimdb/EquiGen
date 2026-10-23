@@ -330,17 +330,13 @@ export function generateResultsUpdateNote(input: ResultsUpdateGeneratorInput): R
     },
   ];
 
-  // 5. Default risks and catalysts if not provided
+  // 5. Default risks and catalysts if not provided (fail closed)
   const keyRisks = customRisks.length > 0 ? customRisks : [
-    "Input cost volatility and margin pressure from raw material inflation.",
-    "Macroeconomic slowdown delaying capital expenditure and capacity utilization.",
-    "Regulatory or tariff policy changes impacting trade margins and exports.",
+    "Not Assessed — no company-specific, sourced risk disclosures provided in quarterly filings.",
   ];
 
   const catalysts = customCatalysts.length > 0 ? customCatalysts : [
-    "Margin expansion driven by operating leverage and premium product mix.",
-    "Accelerated order book execution and incremental volume additions.",
-    "De-leveraging balance sheet through disciplined free cash flow deployment.",
+    "Not Assessed — no company-specific, sourced catalyst disclosures provided in quarterly filings.",
   ];
 
   return {

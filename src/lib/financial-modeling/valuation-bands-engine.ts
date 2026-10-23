@@ -182,7 +182,7 @@ export function classifyValuationRegime(
       regime: "CYCLICAL_PEAK",
       regimeLabel: "Extreme Peak (+2σ)",
       regimeDescription: `Trading at +${zScore.toFixed(2)}σ above historical mean. ${metricName} multiple is at historical upper extremes, indicating severe multiple compression vulnerability or cyclical peak earnings euphoria.`,
-      cyclicalRecommendation: `High multiple compression risk. For cyclical commodities/metals, historical data shows a negative expected 12-month return from +2σ peaks. Trim position or implement tactical downside hedges.`,
+      cyclicalRecommendation: `High multiple compression risk. Multiple is extended relative to the company's historical trading corridor. Downside risk elevated if forward earnings growth disappoints.`,
     };
   }
 
@@ -217,7 +217,7 @@ export function classifyValuationRegime(
     regime: "CYCLICAL_TROUGH",
     regimeLabel: "Deep Value / Cyclical Trough (-2σ)",
     regimeDescription: `Trading at ${zScore.toFixed(2)}σ below historical mean, probing the lower -2σ boundary. Extreme historical ${metricName} undervaluation or peak market pessimism.`,
-    cyclicalRecommendation: `Exceptional contrarian entry point. In cyclical sectors (steel, metals, infrastructure), buying at -2σ standard deviation corridors historically yields superior multi-year compound returns upon cycle recovery.`,
+    cyclicalRecommendation: `Statistical valuation corridor discount. Multiple trades near the lower -2σ historical boundary with elevated margin of safety, contingent on underlying operating earnings stability.`,
   };
 }
 

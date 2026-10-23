@@ -395,21 +395,17 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
 
   let investmentRisks = rawRisks.filter((r: string) => !isContaminatedBullet(r));
   if (investmentRisks.length === 0) {
-    investmentRisks = isBank
-      ? [
-          "Asset quality slippage in unsecured personal loans or credit cards leading to elevated credit costs.",
-          "Net Interest Margin (NIM) pressure due to intensifying competition for low-cost CASA deposits.",
-          "Regulatory interventions by the RBI including increased risk weights on consumer credit segments.",
-        ]
-      : [
-          "Raw material input cost inflation with pass-through timing lags dampening operating margins.",
-          "Prolonged macroeconomic slowdown impacting consumer and industrial capital expenditure cycles.",
-          "Intensifying competitive dynamics from domestic and global market participants.",
-        ];
+    investmentRisks = [
+      "Not Assessed — company-specific, sourced risk disclosures unavailable in exchange filings.",
+    ];
   }
 
   // SWOT Analysis / Strategic Architecture — sanitize & prevent pollution
   let swotAnalysis = raw.swotAnalysis || null;
+
+  const notAssessedBullet = [
+    "Not Assessed — company-specific, sourced strategic disclosures unavailable in exchange filings.",
+  ];
 
   const sanitizeBulletList = (list: unknown[], fallbackList: string[]): string[] => {
     if (Array.isArray(list)) {
@@ -419,53 +415,11 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     return fallbackList;
   };
 
-  const defaultBankMoats = [
-    "Extensive nationwide branch distribution supporting low-cost CASA deposit mobilization.",
-    "Prudent underwriting discipline maintaining gross non-performing assets (GNPAs) well below sector benchmarks.",
-    "Compounding balance sheet strength with Return on Equity (RoE) consistently tracking around ~16%.",
-  ];
-
-  const defaultBankCatalysts = [
-    "Credit growth acceleration across retail mortgages, commercial banking, and SME portfolios.",
-    "Operating leverage expansion driven by branch network maturation and digital banking scale.",
-    "Liability cost optimization and Net Interest Margin (NIM) stabilization post-merger.",
-  ];
-
-  const defaultBankHeadwinds = [
-    "Competitive deposit repricing putting transitory compression on Net Interest Margins.",
-    "Elevated operating expenditure during aggressive branch expansion and core technology upgrades.",
-  ];
-
-  const defaultBankDownsides = [
-    "Potential credit slippages in unsecured retail loan books under macroeconomic stress.",
-    "Macroprudential tightening or higher regulatory risk weights mandated by the RBI.",
-  ];
-
-  const defaultCorpMoats = [
-    `Market leadership and scale advantages in ${raw.company?.sector || "core addressable business segments"}.`,
-    "Healthy operating cash conversion and disciplined capital allocation track record.",
-  ];
-
-  const defaultCorpCatalysts = [
-    "Brownfield capacity commercialization and market share expansion in high-demand geographies.",
-    "Operating margin expansion enabled by product mix premiumization and operating leverage.",
-  ];
-
-  const defaultCorpHeadwinds = [
-    "Volatile raw material input costs with contractual pass-through timing lags.",
-    "Working capital cycle elongation during seasonal inventory build-up.",
-  ];
-
-  const defaultCorpDownsides = [
-    "Macroeconomic demand slowdown dampening customer capital expenditure commitments.",
-    "Aggressive competitor capacity additions creating localized price competition.",
-  ];
-
   swotAnalysis = {
-    strengths: sanitizeBulletList(swotAnalysis?.strengths, isBank ? defaultBankMoats : defaultCorpMoats),
-    opportunities: sanitizeBulletList(swotAnalysis?.opportunities, isBank ? defaultBankCatalysts : defaultCorpCatalysts),
-    weaknesses: sanitizeBulletList(swotAnalysis?.weaknesses, isBank ? defaultBankHeadwinds : defaultCorpHeadwinds),
-    threats: sanitizeBulletList(swotAnalysis?.threats, isBank ? defaultBankDownsides : defaultCorpDownsides),
+    strengths: sanitizeBulletList(swotAnalysis?.strengths, notAssessedBullet),
+    opportunities: sanitizeBulletList(swotAnalysis?.opportunities, notAssessedBullet),
+    weaknesses: sanitizeBulletList(swotAnalysis?.weaknesses, notAssessedBullet),
+    threats: sanitizeBulletList(swotAnalysis?.threats, notAssessedBullet),
   };
 
   // Detailed Financials
