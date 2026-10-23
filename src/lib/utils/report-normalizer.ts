@@ -159,9 +159,18 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
   // 2. Financials: Generic industrial DCF is NOT assessed.
   // 3. Unknown: Valuation is NOT assessed.
   if (isConglomerate) {
-    baseTargetPrice = null;
-    valAnalysisText =
-      "Sum-of-the-Parts (SOTP) Required: Single corporate DCF is not assessed for conglomerates. Reliance operates across discrete business segments (Retail, Digital Platforms, Oil-to-Chemicals, and New Energy) with independent capital structures and cost-of-capital requirements. Valuation requires sum-of-the-parts analysis.";
+    if (modelingData?.modelType === "sotp" && typeof modelingData?.baseTargetPrice === "number" && modelingData.baseTargetPrice > 0) {
+      baseTargetPrice = Math.round(modelingData.baseTargetPrice * 10) / 10;
+      if (!valAnalysisText || valAnalysisText.includes("Single corporate DCF is not assessed") || valAnalysisText.includes("Sum-of-the-Parts (SOTP) Required")) {
+        valAnalysisText =
+          modelingData.assumptions?.methodology?.toString() ||
+          "Sum-of-the-Parts (SOTP) Valuation: Discrete valuation multiples applied to divisional EBITDA/earnings based on peer benchmarks, reconciled against consolidated net debt and holding company structure.";
+      }
+    } else {
+      baseTargetPrice = null;
+      valAnalysisText =
+        `Sum-of-the-Parts (SOTP) Required: Single corporate DCF is not assessed for conglomerates. ${companyName} operates across discrete business segments with independent capital structures and cost-of-capital requirements. Valuation requires sum-of-the-parts analysis.`;
+    }
   } else if (isBank && (!modelingData?.modelType || modelingData.modelType === "dcf")) {
     baseTargetPrice = null;
   } else if (isUnknown) {
@@ -613,6 +622,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     sourceType: raw.sourceType || (sections.length > 0 ? "autonomous" : undefined),
     forensicAnalysis: raw.forensicAnalysis || null,
     financialAudit: raw.financialAudit || null,
+    sotpValuation: raw.sotpValuation || modelingData?.sotpValuation || null,
     consistencyCheck: raw.consistencyCheck ?? null,
     complianceAudit: raw.complianceAudit ?? null,
     dataFetchedAt: raw.dataFetchedAt ?? null,

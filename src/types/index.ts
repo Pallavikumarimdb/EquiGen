@@ -181,6 +181,7 @@ export interface EquityResearchData {
   modelUsedForFinancials?: string | null;
   forensicAnalysis?: ForensicQualityData | null;
   modelingData?: Record<string, unknown> | null;
+  sotpValuation?: import("@/lib/financial-modeling/sotp-valuation-engine").SotpValuationResult | null;
   financialAudit?: Record<string, unknown> | null;
   consistencyCheck?: Record<string, unknown> | null;
   complianceAudit?: Record<string, unknown> | null;

@@ -27,6 +27,8 @@ import { fetchBseCompanyFinancials } from "@/lib/ai/tools/bse-financial-data-too
 import { BuildFinancialModelMilestone, ModelingOutput, DriverRationale, MacroDriverConfig } from "@/types/plan4";
 import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 import { runBankingValuation } from "@/lib/financial-modeling/banking-valuation-engine";
+import { classifyEntity } from "@/lib/financial-modeling/entity-classification";
+import { computeSotpValuation } from "@/lib/financial-modeling/sotp-valuation-engine";
 
 /**
  * India 10Y government security yield assumption.
@@ -301,6 +303,45 @@ export class ModelingAgent {
             sustainableRoe: `${bankingVal.sustainableRoe}%`,
             workingCapitalSuppressed: "true",
             workingCapitalNotice: bankingVal.workingCapitalNotice,
+          },
+        };
+      }
+    }
+
+    // Conglomerate Valuation Engine (Sum-of-the-Parts / SOTP):
+    // Conglomerates (Reliance, Tata Motors, ITC, L&T, etc.) cannot be modeled accurately
+    // using a single corporate DCF because divergent business segments carry wildly
+    // different margins, growth vectors, capital requirements, and risk profiles.
+    const entityClass = classifyEntity(ticker, companyName);
+    if (entityClass.isConglomerate) {
+      console.log(`[ModelingAgent] 🏢 Conglomerate entity detected (${ticker}) — executing Sum-of-the-Parts (SOTP) engine.`);
+      const shares = params.sharesCr > 0 ? params.sharesCr : 1353.3;
+      const netDebt = params.netDebt;
+      const sotpVal = computeSotpValuation({
+        ticker,
+        companyName,
+        sharesOutstandingCr: shares,
+        consolidatedNetDebtCr: netDebt,
+      });
+
+      if (sotpVal && sotpVal.baseTargetPrice > 0) {
+        console.log(`[ModelingAgent] 🎯 SOTP Computed Base Target Price: ₹${sotpVal.baseTargetPrice} (Bull: ₹${sotpVal.bullTargetPrice}, Bear: ₹${sotpVal.bearTargetPrice})`);
+        modelOutput = {
+          ...modelOutput,
+          modelType: "sotp",
+          baseTargetPrice: sotpVal.baseTargetPrice,
+          bullCasePrice: sotpVal.bullTargetPrice,
+          bearCasePrice: sotpVal.bearTargetPrice,
+          sotpValuation: sotpVal,
+          assumptions: {
+            ...modelOutput.assumptions,
+            methodology: sotpVal.methodologyNotes,
+            baseRevenue: params.baseRevenue,
+            netDebtCr: params.netDebt,
+            valuationStatus: "COMPUTED_SOTP",
+            totalSegmentEvCr: sotpVal.totalSegmentEvCr,
+            netEquityValueCr: sotpVal.netEquityValueCr,
+            holdingCompanyDiscountPct: `${(sotpVal.holdingCompanyDiscountPct * 100).toFixed(0)}%`,
           },
         };
       }

@@ -25,6 +25,7 @@ import { SwotMatrix } from "../shared/SwotMatrix";
 import { ForensicAuditCard } from "../shared/ForensicAuditCard";
 import { ValuationBandsChart } from "../shared/ValuationBandsChart";
 import { WorkingCapitalCard } from "../shared/WorkingCapitalCard";
+import { SotpBreakdownCard } from "../shared/SotpBreakdownCard";
 import { FileText } from "lucide-react";
 
 export interface UnifiedReportViewProps {
@@ -415,6 +416,13 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
       {/* ── Tab 2: Valuation & Scenario Modeler ───────────────────────────── */}
       {activeTab === "valuation" && (
         <div className="space-y-5">
+          {/* Sum-of-the-Parts (SOTP) Valuation Breakdown for Conglomerates */}
+          <SotpBreakdownCard
+            reportData={reportData}
+            ticker={ticker}
+            companyName={companyName}
+          />
+
           {/* Interactive DCF Scenario Engine */}
           <ScenarioModeler
             initialTargetPrice={targetPrice}

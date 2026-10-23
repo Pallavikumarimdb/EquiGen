@@ -332,12 +332,15 @@ export interface MacroDriverConfig {
   sectorBenchmark?: string;    // e.g. "Auto & Mobility (1.3x GDP elasticity)"
 }
 
+import type { SotpValuationResult } from "@/lib/financial-modeling/sotp-valuation-engine";
+
 export interface ModelingOutput {
   modelType: "dcf" | "three_statement" | "sotp" | "ev_ebitda" | "p_bv_banking";
   baseTargetPrice: number;
   bullCasePrice: number;
   bearCasePrice: number;
   assumptions: Record<string, number | string>;
+  sotpValuation?: SotpValuationResult;
   driverRationales?: DriverRationale[];
   macroDriver?: MacroDriverConfig;
   macroLinkage?: {
