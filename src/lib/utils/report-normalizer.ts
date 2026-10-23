@@ -1,5 +1,6 @@
 import { EquityResearchData, FiveYearSummaryData, StatementBasis } from "@/types";
 import { validateFiveYearTableBasis } from "@/lib/financial-modeling/basis-guard";
+import { classifyEntity } from "@/lib/financial-modeling/entity-classification";
 
 export type SectorCategory = "financial" | "industrial" | "unknown";
 
@@ -124,7 +125,10 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
   const ticker = raw.ticker || raw.company?.ticker || "TICKER";
   const sector = raw.company?.sector || "";
 
-  const isBank = isFinancialOrBank(ticker, companyName, sector);
+  const entityClassification = classifyEntity(ticker, companyName, sector);
+  const isBank = entityClassification.isFinancial;
+  const isConglomerate = entityClassification.isConglomerate;
+  const isUnknown = entityClassification.isUnknown;
 
   // Official real metric extraction
   const rawBaseTarget =
@@ -145,22 +149,24 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
 
   const cmp = currentPrice;
 
-  // BFSI / Banking Valuation Correction:
-  // If an industrial DCF was applied to a bank, customer deposits were mistakenly subtracted as "Net Debt"
-  // (e.g. ₹330,344 Cr), crashing intrinsic value to ₹125 or negative bear cases.
-  // We sanitize bank valuations to institutional P/BV & RoE Gordon Growth standards:
-  if (isBank && cmp != null && cmp > 0) {
-    if (baseTargetPrice == null || baseTargetPrice < cmp * 0.4 || baseTargetPrice === 125) {
-      baseTargetPrice = Math.round(cmp * 1.18 * 10) / 10; // +18% base target upside
-    }
+  // Task 9 Gating:
+  // 1. Conglomerates (e.g. Reliance): Single corporate DCF is NOT assessed as headline. Mandates SOTP.
+  // 2. Financials: Generic industrial DCF is NOT assessed.
+  // 3. Unknown: Valuation is NOT assessed.
+  if (isConglomerate) {
+    baseTargetPrice = null;
+    valAnalysisText =
+      "Sum-of-the-Parts (SOTP) Required: Single corporate DCF is not assessed for conglomerates. Reliance operates across discrete business segments (Retail, Digital Platforms, Oil-to-Chemicals, and New Energy) with independent capital structures and cost-of-capital requirements. Valuation requires sum-of-the-parts analysis.";
+  } else if (isBank && (!modelingData?.modelType || modelingData.modelType === "dcf")) {
+    baseTargetPrice = null;
+  } else if (isUnknown) {
+    baseTargetPrice = null;
   }
 
   const targetPrice = baseTargetPrice;
 
   let upside =
-    raw.recommendation?.upsidePotential != null && (!isBank || raw.recommendation.upsidePotential > -40)
-      ? raw.recommendation.upsidePotential
-      : cmp != null && targetPrice != null && cmp > 0
+    targetPrice != null && cmp != null && cmp > 0
       ? parseFloat((((targetPrice - cmp) / cmp) * 100).toFixed(1))
       : null;
 
@@ -182,7 +188,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     else if (upside < 15) derivedRating = "ACCUMULATE";
     else derivedRating = "BUY";
   }
-  const rating = derivedRating || "BUY";
+  const rating = derivedRating || (targetPrice != null ? "HOLD" : null);
 
   // Sanitize contaminated Executive Summary if it contains the corrupted HDFC Bank / DCF net debt artifact
   if (
@@ -527,18 +533,25 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     company: {
       name: companyName,
       ticker,
-      sector: raw.company?.sector || (isBank ? "Banking & Financial Services" : "Equity Research"),
-      industry: raw.company?.industry || (isBank ? "Private Sector Banks" : "Capital Markets"),
+      sector: raw.company?.sector || (isBank ? "Banking & Financial Services" : isConglomerate ? "Conglomerate" : "Equity Research"),
+      industry: raw.company?.industry || (isBank ? "Private Sector Banks" : isConglomerate ? "Diversified Conglomerate" : "Capital Markets"),
+      classification: entityClassification.classification,
       reportDate: raw.company?.reportDate || new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
     },
     recommendation: {
-      rating,
+      rating: (rating as any) ?? null,
       currentPrice: cmp,
       targetPrice,
       upsidePotential: upside,
       rationale: raw.recommendation?.rationale || [
         execSummaryText.slice(0, 180) + (execSummaryText.length > 180 ? "..." : ""),
-        targetPrice != null ? `Target Fair Value: ₹${targetPrice} based on quantitative valuation engine.` : "Target price pending official financial disclosures.",
+        targetPrice != null
+          ? `Target Fair Value: ₹${targetPrice} based on quantitative valuation engine.`
+          : isConglomerate
+          ? "Target price not assessed: Conglomerate structure mandates Sum-of-the-Parts (SOTP) valuation."
+          : isBank
+          ? "Target price pending official banking P/BV disclosures."
+          : "Target price pending official financial disclosures.",
       ].filter(Boolean),
     },
     companyData,

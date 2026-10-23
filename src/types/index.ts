@@ -3,6 +3,7 @@ export interface CompanyMetadata {
   ticker?: string;
   sector?: string;
   industry?: string;
+  classification?: "non_financial_operating" | "financial" | "conglomerate" | "unknown" | string | null;
   reportDate: string;
 }
 
