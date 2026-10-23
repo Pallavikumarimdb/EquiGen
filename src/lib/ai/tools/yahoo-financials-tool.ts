@@ -90,6 +90,7 @@ export interface ExtractedFinancials {
   balanceSheetLines?: BalanceSheetLines | null;
 
   // Market Data
+  exchange?: "NSE" | "BSE" | null;
   currentPrice: number | null;
   marketCapCr: number | null;
   enterpriseValueCr: number | null;
@@ -435,36 +436,58 @@ async function fetchBseMarketData(ticker: string): Promise<Partial<ExtractedFina
 
 // ─── Main Export ───────────────────────────────────────────────────────────────
 
+export interface FetchYahooFinancialsOptions {
+  preferredExchange?: "NSE" | "BSE";
+  exchange?: "NSE" | "BSE";
+}
+
 /**
- * Fetches comprehensive financial data for an Indian NSE-listed company.
+ * Fetches comprehensive financial data for an Indian NSE/BSE-listed company.
  * Implements a 4-tier fallback chain for maximum reliability in server-side contexts.
  *
  * Fallback chain:
  *   Tier 1: Yahoo quoteSummary v10 + crumb cookie  → full fundamentals
  *   Tier 2: Yahoo v7 quote API                     → market data only
  *   Tier 3: Yahoo v8 chart API                     → price + 52W range
- *   Tier 4: BSE market data API                    → price + market cap (no session)
+ *   Tier 4: BSE market data API                    → price + market cap (only when designated exchange is BSE)
  */
-export async function fetchYahooFinancials(nseTicker: string): Promise<ExtractedFinancials> {
+export async function fetchYahooFinancials(
+  nseTicker: string,
+  options?: FetchYahooFinancialsOptions
+): Promise<ExtractedFinancials> {
   let upper = String(nseTicker || "").trim().toUpperCase();
 
   // If ticker looks like an unresolved slice, company name or has spaces, auto-resolve it
   if (upper.length > 8 || upper.includes(" ") || upper === "PONDYOXIDE") {
     try {
-      const resolved = await resolveCompanyTicker(upper, upper);
+      const resolved = await resolveCompanyTicker(upper, upper, options?.exchange || options?.preferredExchange);
       if (resolved.isResolved) {
-        console.log(`[YahooFinancials] Auto-resolved ticker "${nseTicker}" -> "${resolved.ticker}"`);
+        console.log(`[YahooFinancials] Auto-resolved ticker "${nseTicker}" -> "${resolved.ticker}" (${resolved.exchange})`);
         upper = resolved.ticker;
+        if (!options?.exchange && !options?.preferredExchange) {
+          options = { ...options, exchange: resolved.exchange };
+        }
       }
     } catch {
       // ignore
     }
   }
 
-  const yahooTicker = upper.endsWith(".NS") || upper.endsWith(".BO") ? upper : `${upper}.NS`;
+  // Determine designated exchange:
+  // 1. Analyst override (preferredExchange or exchange) takes precedence.
+  // 2. Ticker prefix/suffix (e.g. .BO, BSE:)
+  // 3. Default to NSE for dual-listed and standard Indian stocks
+  const designatedExchange: "NSE" | "BSE" =
+    options?.exchange ||
+    options?.preferredExchange ||
+    (upper.endsWith(".BO") || upper.startsWith("BSE:") || upper.startsWith("BOM:") ? "BSE" : "NSE");
+
+  const cleanTicker = upper.replace(/\.(NS|BO)$/, "").replace(/^(BSE|BOM|NSE):/, "");
+  const yahooTicker = `${cleanTicker}.${designatedExchange === "BSE" ? "BO" : "NS"}`;
   const fetchedAt = new Date().toISOString();
 
   const empty: ExtractedFinancials = {
+    exchange: designatedExchange,
     revenueCr: null, revenueGrowthYoY: null,
     ebitdaCr: null, ebitdaMargin: null, grossMargin: null, operatingMargin: null,
     netIncomeCr: null, epsCurrent: null, epsGrowth: null,
@@ -474,7 +497,7 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
     currentPrice: null, marketCapCr: null, enterpriseValueCr: null, sharesOutstandingCr: null,
     fiftyTwoWeekHigh: null, fiftyTwoWeekLow: null, highLow52W: null,
     trailingPE: null, forwardPE: null, evEbitda: null, priceToBook: null, dividendYield: null,
-    beta: null, ticker: upper, currency: "INR", fetchedAt, isLiveData: false,
+    beta: null, ticker: cleanTicker, currency: "INR", fetchedAt, isLiveData: false,
   };
 
   // ── Tier 1: quoteSummary v10 + crumb cookie ─────────────────────────────────
@@ -633,6 +656,7 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
         }
 
         const data: ExtractedFinancials = {
+          exchange:            designatedExchange,
           revenueCr:           toCrores(revenueRaw, currency),
           revenueGrowthYoY:    revenueGrowthYoY !== null ? Math.round(revenueGrowthYoY * 10000) / 10000 : null,
           ebitdaCr:            toCrores(ebitdaCalc, currency),
@@ -670,7 +694,7 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
           beta:                safe(summary.beta?.raw),
           shareholding:        yfShareholding,
           promoterPledge:      yfShareholding?.promoterPledge ?? null,
-          ticker:   upper,
+          ticker:   cleanTicker,
           currency,
           fetchedAt,
           isLiveData: true,
@@ -721,6 +745,7 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
 
         const v7Data: ExtractedFinancials = {
           ...empty,
+          exchange:            designatedExchange,
           currentPrice:        priceRaw,
           marketCapCr:         toCrores(mktCapRaw, q.currency || "INR"),
           trailingPE:          safe(q.trailingPE),
@@ -777,6 +802,7 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
 
         const v8Data: ExtractedFinancials = {
           ...empty,
+          exchange: designatedExchange,
           currentPrice: safe(meta.regularMarketPrice),
           marketCapCr:  mktCap && currency === "INR" ? Math.round(mktCap / UNITS_TO_CR) : null,
           fiftyTwoWeekHigh: high52,
@@ -803,16 +829,10 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
 
   // ── Tier 4: BSE market data & audited filings API (no session required) ─
   try {
-    const bseFull = await fetchBseCompanyFinancials(upper);
+    const bseFull = await fetchBseCompanyFinancials(cleanTicker);
     if (bseFull && (bseFull.isLiveData || bseFull.currentPrice || bseFull.marketCapCr)) {
       const latestPnl = bseFull.historicalSeries?.[0] || null;
       const priorPnl = bseFull.historicalSeries?.[1] || null;
-      const sharesInCr = bseFull.currentPrice && bseFull.marketCapCr
-        ? Math.round((bseFull.marketCapCr / bseFull.currentPrice) * 100) / 100
-        : null;
-      const highLow52W = bseFull.low52W != null && bseFull.high52W != null
-        ? `₹${Math.round(bseFull.low52W)} - ₹${Math.round(bseFull.high52W)}`
-        : null;
       const revCr = latestPnl?.revenueCr ?? null;
       const priorRevCr = priorPnl?.revenueCr ?? null;
       const revGrowth = revCr && priorRevCr && priorRevCr > 0
@@ -823,43 +843,65 @@ export async function fetchYahooFinancials(nseTicker: string): Promise<Extracted
         ? Math.round((ebitdaCr / revCr) * 1000) / 1000
         : null;
 
+      // Single-Exchange Consistency Rule:
+      // Never mix exchanges within one company's market cap, P/E, valuation bands or return history.
+      // If designatedExchange === "NSE", we do NOT emit BSE market prices/multiples into an NSE report.
+      const isBseExchange = designatedExchange === "BSE";
+      const bsePrice = isBseExchange ? bseFull.currentPrice : null;
+      const bseMktCap = isBseExchange ? bseFull.marketCapCr : null;
+      const bsePE = isBseExchange ? bseFull.peRatio : null;
+      const bsePB = isBseExchange ? bseFull.pbRatio : null;
+      const bseHigh52 = isBseExchange ? bseFull.high52W : null;
+      const bseLow52 = isBseExchange ? bseFull.low52W : null;
+      const sharesInCr = bsePrice && bseMktCap
+        ? Math.round((bseMktCap / bsePrice) * 100) / 100
+        : null;
+      const highLow52W = bseLow52 != null && bseHigh52 != null
+        ? `₹${Math.round(bseLow52)} - ₹${Math.round(bseHigh52)}`
+        : null;
+
       const result: ExtractedFinancials = {
         ...empty,
-        currentPrice: bseFull.currentPrice,
-        marketCapCr: bseFull.marketCapCr,
-        trailingPE: bseFull.peRatio,
-        priceToBook: bseFull.pbRatio,
+        exchange: designatedExchange,
+        currentPrice: bsePrice,
+        marketCapCr: bseMktCap,
+        trailingPE: bsePE,
+        priceToBook: bsePB,
         sharesOutstandingCr: sharesInCr,
-        fiftyTwoWeekHigh: bseFull.high52W,
-        fiftyTwoWeekLow: bseFull.low52W,
+        fiftyTwoWeekHigh: bseHigh52,
+        fiftyTwoWeekLow: bseLow52,
         highLow52W,
-        dividendYield: bseFull.dividendYieldPercent ? bseFull.dividendYieldPercent / 100 : null,
+        dividendYield: isBseExchange && bseFull.dividendYieldPercent ? bseFull.dividendYieldPercent / 100 : null,
         revenueCr: revCr,
         revenueGrowthYoY: revGrowth,
         ebitdaCr,
         ebitdaMargin,
         netIncomeCr: latestPnl?.patCr ?? null,
         epsCurrent: latestPnl?.epsCr ?? null,
+        historicalSeries: bseFull.historicalSeries ?? null,
         isLiveData: true,
-        dataSource: "bse_api",
+        dataSource: isBseExchange ? "bse_api" : "bse_filings_only",
       };
       return result;
     }
 
-    // Fallback to basic header check if full company financials was empty
-    const bseData = await fetchBseMarketData(upper);
-    if (bseData && (bseData.currentPrice || bseData.marketCapCr)) {
-      const sharesInCr = bseData.currentPrice && bseData.marketCapCr
-        ? Math.round((bseData.marketCapCr / bseData.currentPrice) * 100) / 100
-        : null;
-      const result: ExtractedFinancials = {
-        ...empty,
-        ...bseData,
-        sharesOutstandingCr: sharesInCr,
-        isLiveData: true,
-        dataSource: "bse_api",
-      };
-      return result;
+    // Fallback to basic header check only if designated exchange is BSE
+    if (designatedExchange === "BSE") {
+      const bseData = await fetchBseMarketData(cleanTicker);
+      if (bseData && (bseData.currentPrice || bseData.marketCapCr)) {
+        const sharesInCr = bseData.currentPrice && bseData.marketCapCr
+          ? Math.round((bseData.marketCapCr / bseData.currentPrice) * 100) / 100
+          : null;
+        const result: ExtractedFinancials = {
+          ...empty,
+          ...bseData,
+          exchange: "BSE",
+          sharesOutstandingCr: sharesInCr,
+          isLiveData: true,
+          dataSource: "bse_api",
+        };
+        return result;
+      }
     }
   } catch (err) {
     console.warn(`[YahooFinancials] Tier-4 BSE API error for ${upper}:`, err instanceof Error ? err.message : String(err));

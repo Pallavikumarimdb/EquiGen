@@ -10,61 +10,153 @@
 
 export interface ResolvedTickerInfo {
   ticker: string;           // Clean ticker without exchange suffix, e.g. "POCL"
-  symbol: string;           // Exchange symbol, e.g. "POCL.NS"
+  symbol: string;           // Exchange symbol, e.g. "POCL.NS" or "POCL.BO"
   companyName: string;      // Official company name, e.g. "Pondy Oxides And Chemicals Limited"
   exchange: "NSE" | "BSE";
+  isDualListed: boolean;
   isResolved: boolean;
 }
 
+export interface ResolveTickerOptions {
+  preferredExchange?: "NSE" | "BSE";
+}
+
 // Well-known Indian equities map for instant zero-latency resolution
-const COMMON_EQUITY_MAP: Record<string, { ticker: string; symbol: string; name: string }> = {
-  RELIANCE: { ticker: "RELIANCE", symbol: "RELIANCE.NS", name: "Reliance Industries Limited" },
-  TCS: { ticker: "TCS", symbol: "TCS.NS", name: "Tata Consultancy Services Limited" },
-  INFY: { ticker: "INFY", symbol: "INFY.NS", name: "Infosys Limited" },
-  HDFCBANK: { ticker: "HDFCBANK", symbol: "HDFCBANK.NS", name: "HDFC Bank Limited" },
-  ICICIBANK: { ticker: "ICICIBANK", symbol: "ICICIBANK.NS", name: "ICICI Bank Limited" },
-  SBIN: { ticker: "SBIN", symbol: "SBIN.NS", name: "State Bank of India" },
-  BHARTIARTL: { ticker: "BHARTIARTL", symbol: "BHARTIARTL.NS", name: "Bharti Airtel Limited" },
-  ITC: { ticker: "ITC", symbol: "ITC.NS", name: "ITC Limited" },
-  KOTAKBANK: { ticker: "KOTAKBANK", symbol: "KOTAKBANK.NS", name: "Kotak Mahindra Bank Limited" },
-  LT: { ticker: "LT", symbol: "LT.NS", name: "Larsen & Toubro Limited" },
-  POCL: { ticker: "POCL", symbol: "POCL.NS", name: "Pondy Oxides And Chemicals Limited" },
-  PONDYOXIDE: { ticker: "POCL", symbol: "POCL.NS", name: "Pondy Oxides And Chemicals Limited" },
-  SUZLON: { ticker: "SUZLON", symbol: "SUZLON.NS", name: "Suzlon Energy Limited" },
-  ZOMATO: { ticker: "ZOMATO", symbol: "ZOMATO.NS", name: "Zomato Limited" },
-  PAYTM: { ticker: "PAYTM", symbol: "PAYTM.NS", name: "One97 Communications Limited" },
+const COMMON_EQUITY_MAP: Record<string, { ticker: string; bseCode?: string; name: string; isDualListed: boolean }> = {
+  RELIANCE: { ticker: "RELIANCE", bseCode: "500325", name: "Reliance Industries Limited", isDualListed: true },
+  TCS: { ticker: "TCS", bseCode: "532540", name: "Tata Consultancy Services Limited", isDualListed: true },
+  INFY: { ticker: "INFY", bseCode: "500209", name: "Infosys Limited", isDualListed: true },
+  HDFCBANK: { ticker: "HDFCBANK", bseCode: "500180", name: "HDFC Bank Limited", isDualListed: true },
+  ICICIBANK: { ticker: "ICICIBANK", bseCode: "532174", name: "ICICI Bank Limited", isDualListed: true },
+  SBIN: { ticker: "SBIN", bseCode: "500112", name: "State Bank of India", isDualListed: true },
+  BHARTIARTL: { ticker: "BHARTIARTL", bseCode: "532454", name: "Bharti Airtel Limited", isDualListed: true },
+  ITC: { ticker: "ITC", bseCode: "500875", name: "ITC Limited", isDualListed: true },
+  KOTAKBANK: { ticker: "KOTAKBANK", bseCode: "500247", name: "Kotak Mahindra Bank Limited", isDualListed: true },
+  LT: { ticker: "LT", bseCode: "500510", name: "Larsen & Toubro Limited", isDualListed: true },
+  POCL: { ticker: "POCL", bseCode: "532626", name: "Pondy Oxides And Chemicals Limited", isDualListed: true },
+  PONDYOXIDE: { ticker: "POCL", bseCode: "532626", name: "Pondy Oxides And Chemicals Limited", isDualListed: true },
+  SUZLON: { ticker: "SUZLON", bseCode: "532667", name: "Suzlon Energy Limited", isDualListed: true },
+  ZOMATO: { ticker: "ZOMATO", bseCode: "543320", name: "Zomato Limited", isDualListed: true },
+  PAYTM: { ticker: "PAYTM", bseCode: "543396", name: "One97 Communications Limited", isDualListed: true },
 };
+
+// Known BSE-only scrip prefixes/patterns or symbols
+const BSE_ONLY_SYMBOLS = new Set([
+  "BSE", "INDAG", "ELIXIR", "SCANPOINT", "VISHAL", "SRESTHA", "INTEGRA"
+]);
+
+/**
+ * Checks whether a given ticker is BSE-only.
+ */
+export function isBseOnlyTicker(ticker: string): boolean {
+  const clean = ticker.trim().toUpperCase().replace(/\.(NS|BO)$/, "").replace(/^(BSE|BOM|NSE):/, "");
+  if (BSE_ONLY_SYMBOLS.has(clean)) return true;
+  // If explicitly designated with .BO or BSE: prefix without an NSE equivalent
+  if (ticker.toUpperCase().endsWith(".BO") || ticker.toUpperCase().startsWith("BSE:") || ticker.toUpperCase().startsWith("BOM:")) {
+    // If it's a known dual-listed equity, it's not strictly BSE-only (can trade on NSE unless analyst wants BSE)
+    if (COMMON_EQUITY_MAP[clean]) return false;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolves the designated exchange for a ticker.
+ * Rule:
+ * 1. Honors explicit preferredExchange override ("NSE" | "BSE") if provided.
+ * 2. Uses BSE when a stock is BSE-only.
+ * 3. Defaults to NSE for dual-listed stocks (NSE carries most trading volume in Indian equities).
+ */
+export function resolveDesignatedExchange(
+  ticker: string,
+  preferredExchange?: "NSE" | "BSE" | null
+): "NSE" | "BSE" {
+  if (preferredExchange === "NSE" || preferredExchange === "BSE") {
+    return preferredExchange;
+  }
+  if (isBseOnlyTicker(ticker)) {
+    return "BSE";
+  }
+  const clean = ticker.trim().toUpperCase();
+  if (clean.endsWith(".BO") || clean.startsWith("BSE:") || clean.startsWith("BOM:")) {
+    const rawSymbol = clean.replace(/\.BO$/, "").replace(/^(BSE|BOM):/, "");
+    if (!COMMON_EQUITY_MAP[rawSymbol]) {
+      return "BSE";
+    }
+  }
+  // Default to NSE for dual-listed and standard Indian stocks
+  return "NSE";
+}
 
 /**
  * Resolves a company name or ticker query to an Indian NSE/BSE symbol.
+ *
+ * Rules:
+ * - Default to NSE for stocks listed on both.
+ * - Use BSE when a stock is BSE-only.
+ * - Allow a per-company override if an analyst prefers the other exchange.
  */
 export async function resolveCompanyTicker(
   companyName: string,
-  rawTicker?: string
+  rawTicker?: string,
+  optionsOrExchange?: "NSE" | "BSE" | ResolveTickerOptions
 ): Promise<ResolvedTickerInfo> {
-  const cleanTicker = (rawTicker || "").trim().toUpperCase();
+  const preferredExchange: "NSE" | "BSE" | undefined =
+    typeof optionsOrExchange === "string"
+      ? optionsOrExchange
+      : optionsOrExchange?.preferredExchange;
+
+  let cleanTicker = (rawTicker || "").trim().toUpperCase();
   const cleanName = (companyName || "").trim();
 
-  // 1. Direct match in common map
-  if (cleanTicker && COMMON_EQUITY_MAP[cleanTicker]) {
-    const item = COMMON_EQUITY_MAP[cleanTicker];
+  // Strip exchange prefix if present (e.g., "NSE:RELIANCE" -> "RELIANCE")
+  let explicitExchange: "NSE" | "BSE" | undefined;
+  if (cleanTicker.startsWith("NSE:")) {
+    cleanTicker = cleanTicker.replace(/^NSE:/, "");
+    explicitExchange = "NSE";
+  } else if (cleanTicker.startsWith("BSE:") || cleanTicker.startsWith("BOM:")) {
+    cleanTicker = cleanTicker.replace(/^(BSE|BOM):/, "");
+    explicitExchange = "BSE";
+  } else if (cleanTicker.endsWith(".NS")) {
+    cleanTicker = cleanTicker.replace(/\.NS$/, "");
+    explicitExchange = "NSE";
+  } else if (cleanTicker.endsWith(".BO")) {
+    cleanTicker = cleanTicker.replace(/\.BO$/, "");
+    explicitExchange = "BSE";
+  }
+
+  // 1. Direct match in common map (by ticker or BSE scrip code)
+  let item = cleanTicker ? COMMON_EQUITY_MAP[cleanTicker] : undefined;
+  if (!item && cleanTicker) {
+    // Check if cleanTicker is a BSE scrip code matching a common equity (e.g. "500325")
+    const foundByBse = Object.values(COMMON_EQUITY_MAP).find((m) => m.bseCode === cleanTicker);
+    if (foundByBse) item = foundByBse;
+  }
+
+  if (item) {
+    const exchange = preferredExchange || explicitExchange || "NSE";
+    const symbol = `${item.ticker}.${exchange === "BSE" ? "BO" : "NS"}`;
     return {
       ticker: item.ticker,
-      symbol: item.symbol,
+      symbol,
       companyName: item.name,
-      exchange: "NSE",
+      exchange,
+      isDualListed: item.isDualListed,
       isResolved: true,
     };
   }
 
   const normalizedNameKey = cleanName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
   if (normalizedNameKey && COMMON_EQUITY_MAP[normalizedNameKey]) {
-    const item = COMMON_EQUITY_MAP[normalizedNameKey];
+    const mapItem = COMMON_EQUITY_MAP[normalizedNameKey];
+    const exchange = preferredExchange || explicitExchange || "NSE";
+    const symbol = `${mapItem.ticker}.${exchange === "BSE" ? "BO" : "NS"}`;
     return {
-      ticker: item.ticker,
-      symbol: item.symbol,
-      companyName: item.name,
-      exchange: "NSE",
+      ticker: mapItem.ticker,
+      symbol,
+      companyName: mapItem.name,
+      exchange,
+      isDualListed: mapItem.isDualListed,
       isResolved: true,
     };
   }
@@ -97,40 +189,58 @@ export async function resolveCompanyTicker(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const quotes: any[] = data?.quotes || [];
 
-      // Find quote ending with .NS (preferential) or .BO
+      // Find quotes ending with .NS and .BO
       const nseQuote = quotes.find((q) => q.symbol && typeof q.symbol === "string" && q.symbol.endsWith(".NS"));
       const bseQuote = quotes.find((q) => q.symbol && typeof q.symbol === "string" && q.symbol.endsWith(".BO"));
-      const match = nseQuote || bseQuote;
+      const isDualListed = Boolean(nseQuote && bseQuote);
 
-      if (match) {
-        const symbol: string = match.symbol;
-        const exchange: "NSE" | "BSE" = symbol.endsWith(".NS") ? "NSE" : "BSE";
+      let selectedQuote = null;
+      if (preferredExchange === "BSE") {
+        selectedQuote = bseQuote || nseQuote;
+      } else if (preferredExchange === "NSE") {
+        selectedQuote = nseQuote || bseQuote;
+      } else if (explicitExchange === "BSE") {
+        selectedQuote = bseQuote || nseQuote;
+      } else {
+        // Default: NSE for dual-listed; BSE only when BSE-only
+        selectedQuote = nseQuote || bseQuote;
+      }
+
+      if (selectedQuote) {
+        const symbol: string = selectedQuote.symbol;
+        const exchange: "NSE" | "BSE" = symbol.endsWith(".BO") ? "BSE" : "NSE";
         const ticker = symbol.replace(/\.(NS|BO)$/, "");
-        const resolvedName = match.longname || match.shortname || cleanName || ticker;
+        const resolvedName = selectedQuote.longname || selectedQuote.shortname || cleanName || ticker;
 
-        console.log(`[TickerResolver] ✓ Resolved "${query}" -> ${ticker} (${symbol}) [${resolvedName}]`);
+        console.log(`[TickerResolver] ✓ Resolved "${query}" -> ${ticker} (${symbol}) [${resolvedName}] (Exchange: ${exchange}, DualListed: ${isDualListed})`);
         return {
           ticker,
           symbol,
           companyName: resolvedName,
           exchange,
+          isDualListed,
           isResolved: true,
         };
       }
     } catch (err) {
       console.warn(`[TickerResolver] Search error for "${query}":`, err instanceof Error ? err.message : String(err));
-      // If network timed out or connection dropped, cloud IP is likely blocked; break immediately to fast-fallback
       break;
     }
   }
 
   // 3. Fallback when search returns nothing
+  const fallbackExchange: "NSE" | "BSE" =
+    preferredExchange ||
+    explicitExchange ||
+    (isBseOnlyTicker(cleanTicker) ? "BSE" : "NSE");
+
   const fallbackTicker = cleanTicker || cleanName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10) || "TICKER";
   return {
     ticker: fallbackTicker,
-    symbol: `${fallbackTicker}.NS`,
+    symbol: `${fallbackTicker}.${fallbackExchange === "BSE" ? "BO" : "NS"}`,
     companyName: cleanName || fallbackTicker,
-    exchange: "NSE",
+    exchange: fallbackExchange,
+    isDualListed: false,
     isResolved: false,
   };
 }

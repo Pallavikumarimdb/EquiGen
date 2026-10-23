@@ -19,6 +19,7 @@ export const AIRatiosSchema = z.record(
 );
 
 export const AICompanyDataSchema = z.object({
+  exchange: z.enum(["NSE", "BSE"]).nullable().optional(),
   marketCap: z.union([z.string(), z.number()]).nullable().optional(),
   highLow52W: z.string().nullable().optional(),
   enterpriseValue: z.union([z.string(), z.number()]).nullable().optional(),

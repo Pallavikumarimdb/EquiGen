@@ -228,6 +228,8 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
       ? assumptions.pe
       : typeof raw.companyData?.pe === "number"
       ? raw.companyData.pe
+      : typeof raw.companyData?.pe === "string" && !isNaN(parseFloat(raw.companyData.pe.replace(/[^0-9.]/g, "")))
+      ? parseFloat(raw.companyData.pe.replace(/[^0-9.]/g, ""))
       : typeof assumptions.peRatio === "number"
       ? assumptions.peRatio
       : null;
@@ -238,6 +240,8 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     ? assumptions.evEbitda
     : typeof raw.companyData?.evEbitda === "number"
     ? raw.companyData.evEbitda
+    : typeof raw.companyData?.evEbitda === "string" && !isNaN(parseFloat(raw.companyData.evEbitda.replace(/[^0-9.]/g, "")))
+    ? parseFloat(raw.companyData.evEbitda.replace(/[^0-9.]/g, ""))
     : null;
 
   let roe =
@@ -245,6 +249,8 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
       ? assumptions.roe
       : typeof raw.companyData?.roe === "number"
       ? raw.companyData.roe
+      : typeof raw.companyData?.roe === "string" && !isNaN(parseFloat(raw.companyData.roe.replace(/[^0-9.]/g, "")))
+      ? parseFloat(raw.companyData.roe.replace(/[^0-9.]/g, ""))
       : typeof assumptions.roePercent === "number"
       ? assumptions.roePercent
       : null;
@@ -302,8 +308,14 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
       ? assumptions.highLow52W
       : null;
 
+  const exchange: "NSE" | "BSE" =
+    (raw.companyData as { exchange?: "NSE" | "BSE" } | undefined)?.exchange ||
+    (raw.company as { exchange?: "NSE" | "BSE" } | undefined)?.exchange ||
+    (ticker.toUpperCase().endsWith(".BO") || ticker.toUpperCase().startsWith("BSE:") || ticker.toUpperCase().startsWith("BOM:") ? "BSE" : "NSE");
+
   // Company Data block
   const companyData = {
+    exchange,
     marketCap,
     highLow52W,
     enterpriseValue: isBank ? null : raw.companyData?.enterpriseValue ?? (typeof assumptions.enterpriseValue === "number" ? assumptions.enterpriseValue : null),
@@ -560,6 +572,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     company: {
       name: companyName,
       ticker,
+      exchange,
       sector: raw.company?.sector || (isBank ? "Banking & Financial Services" : isConglomerate ? "Conglomerate" : "Equity Research"),
       industry: raw.company?.industry || (isBank ? "Private Sector Banks" : isConglomerate ? "Diversified Conglomerate" : "Capital Markets"),
       classification: entityClassification.classification,

@@ -27,7 +27,7 @@ import { computePeriodRatios } from "@/lib/financial-modeling/period-ratio-calcu
 import { pipelineEval, AgentRunSnapshot } from "@/lib/eval/pipeline-eval";
 import { financialEvalEngine, type FinancialEvaluationReport } from "@/lib/eval/financial-eval-engine";
 import { forcedStatusForAudit, readAuditSummary } from "@/lib/eval/distribution-gate";
-import { resolveCompanyTicker } from "../tools/ticker-resolver";
+import { resolveCompanyTicker, resolveDesignatedExchange } from "../tools/ticker-resolver";
 import type { Prisma } from "@prisma/client";
 
 export interface OrchestrationResult {
@@ -102,21 +102,28 @@ export class MasterOrchestrator {
       ((milestones.find((m) => (m.config as Record<string, unknown> | undefined)?.sourcePolicy)?.config as Record<string, unknown> | undefined)?.sourcePolicy as SourcePolicy) ||
       "filings_only";
 
+    const planRec = (plan as Record<string, unknown>) ?? {};
+    const preferredExchange: "NSE" | "BSE" | undefined =
+      (planRec.preferredExchange as "NSE" | "BSE" | undefined) ||
+      (planRec.exchange as "NSE" | "BSE" | undefined);
+
     // Auto-resolve ticker if unknown, missing or a naive slice like PONDYOXIDE
     if (!ticker || ticker === "UNKNOWN" || ticker.length > 8 || ticker === "PONDYOXIDE" || ticker.includes(" ")) {
       try {
-        const resolved = await resolveCompanyTicker(companyName, ticker);
+        const resolved = await resolveCompanyTicker(companyName, ticker, preferredExchange);
         if (resolved.isResolved) {
           ticker = resolved.ticker;
           if (!companyName || companyName === ticker) {
             companyName = resolved.companyName;
           }
-          console.log(`[MasterOrchestrator] Auto-resolved ticker to ${ticker} (${companyName})`);
+          console.log(`[MasterOrchestrator] Auto-resolved ticker to ${ticker} (${companyName}) [${resolved.exchange}]`);
         }
       } catch {
         // ignore
       }
     }
+
+    let designatedExchange = resolveDesignatedExchange(ticker, preferredExchange);
 
     if (!ticker || ticker === "UNKNOWN") {
       console.warn(
@@ -311,13 +318,16 @@ export class MasterOrchestrator {
             console.warn(`[MasterOrchestrator] BSE financials fetch warning:`, bseErr);
           }
 
-          // 3. Fetch full fundamentals from Yahoo Finance quoteSummary
+          // 3. Fetch full fundamentals from Yahoo Finance quoteSummary for designated exchange
           let yfFinancials: ExtractedFinancials | null = null;
           try {
             trajectoryBus.emitEvent(planId, "planner_thought", {
-              reasoning: `Extracting 3-statement fundamentals, cash flow statement, and balance sheet lines from Yahoo Finance for ${ticker}...`,
+              reasoning: `Extracting 3-statement fundamentals, cash flow statement, and balance sheet lines from ${designatedExchange} for ${ticker}...`,
             }, milestone.id);
-            yfFinancials = await fetchYahooFinancials(ticker);
+            yfFinancials = await fetchYahooFinancials(ticker, { exchange: designatedExchange });
+            if (yfFinancials?.exchange) {
+              designatedExchange = yfFinancials.exchange;
+            }
           } catch (yfErr) {
             console.warn(`[MasterOrchestrator] Yahoo Finance fundamentals fetch warning:`, yfErr);
           }
@@ -327,19 +337,39 @@ export class MasterOrchestrator {
             reasoning: `Cross-verifying historical figures across exchange filings and financial disclosures to eliminate discrepancies...`,
           }, milestone.id);
 
+          // Single-Exchange Consistency Rule:
+          // Never mix exchanges within one company's market cap, P/E, valuation bands or return history.
+          // Pick one exchange and stay consistent across all price-dependent calculations.
+          const isBseExchange = designatedExchange === "BSE";
+          const currentPrice = isBseExchange
+            ? (bseFinancials?.currentPrice ?? yfFinancials?.currentPrice ?? null)
+            : (yfFinancials?.currentPrice ?? null);
+          const marketCapCr = isBseExchange
+            ? (bseFinancials?.marketCapCr ?? yfFinancials?.marketCapCr ?? null)
+            : (yfFinancials?.marketCapCr ?? null);
+          const trailingPE = isBseExchange
+            ? (bseFinancials?.peRatio ?? yfFinancials?.trailingPE ?? null)
+            : (yfFinancials?.trailingPE ?? null);
+          const priceToBook = isBseExchange
+            ? (bseFinancials?.pbRatio ?? yfFinancials?.priceToBook ?? null)
+            : (yfFinancials?.priceToBook ?? null);
+          const highLow52W = isBseExchange
+            ? (bseFinancials?.high52W && bseFinancials?.low52W ? `₹${bseFinancials.low52W} - ₹${bseFinancials.high52W}` : yfFinancials?.highLow52W ?? null)
+            : (yfFinancials?.highLow52W ?? null);
+          const dividendYield = isBseExchange
+            ? (bseFinancials?.dividendYieldPercent ? bseFinancials.dividendYieldPercent / 100 : yfFinancials?.dividendYield ?? null)
+            : (yfFinancials?.dividendYield ?? null);
+
           const unifiedFin: Record<string, unknown> = {
             ticker,
             companyName,
+            exchange: designatedExchange,
             isLiveData: Boolean(yfFinancials?.isLiveData || bseFinancials?.isLiveData || docExtractedFinancials),
-            dataSource: yfFinancials?.isLiveData
-              ? `yahoo_finance_${yfFinancials.dataSource ?? "quoteSummary"}`
-              : bseFinancials?.isLiveData
-              ? "bse_official_api"
-              : docExtractedFinancials
-              ? "uploaded_filing_ai_extraction"
-              : "disclosures_pending",
+            dataSource: isBseExchange
+              ? (bseFinancials?.isLiveData ? "bse_official_api" : `yahoo_finance_${yfFinancials?.dataSource ?? "quoteSummary"}`)
+              : (yfFinancials?.isLiveData ? `yahoo_finance_${yfFinancials.dataSource ?? "quoteSummary"}` : "disclosures_pending"),
             fetchedAt: new Date().toISOString(),
-            // Core P&L
+            // Core P&L (filings are company-level corporate disclosures)
             revenueCr: yfFinancials?.revenueCr ?? bseFinancials?.historicalSeries?.[0]?.revenueCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.sales === "number" ? docExtractedFinancials.fiveYearSummary[0].sales : null),
             revenueGrowthYoY: yfFinancials?.revenueGrowthYoY ?? null,
             ebitdaCr: yfFinancials?.ebitdaCr ?? bseFinancials?.historicalSeries?.[0]?.ebitdaCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.ebitda === "number" ? docExtractedFinancials.fiveYearSummary[0].ebitda : null),
@@ -350,9 +380,9 @@ export class MasterOrchestrator {
             totalDebtCr: yfFinancials?.totalDebtCr ?? null,
             cashCr: yfFinancials?.cashCr ?? null,
             netDebtCr: yfFinancials?.netDebtCr ?? null,
-            bookValuePerShare: yfFinancials?.bookValuePerShare ?? (bseFinancials?.pbRatio && yfFinancials?.currentPrice ? yfFinancials.currentPrice / bseFinancials.pbRatio : null),
+            bookValuePerShare: yfFinancials?.bookValuePerShare ?? (isBseExchange && bseFinancials?.pbRatio && currentPrice ? currentPrice / bseFinancials.pbRatio : null),
             debtToEquity: yfFinancials?.debtToEquity ?? null,
-            roe: bseFinancials?.roe ?? yfFinancials?.roe ?? null,
+            roe: yfFinancials?.roe ?? (isBseExchange ? bseFinancials?.roe ?? null : null),
             // Cash Flow & Statements
             operatingCashflowCr: yfFinancials?.operatingCashflowCr ?? null,
             capexCr: yfFinancials?.capexCr ?? null,
@@ -360,18 +390,18 @@ export class MasterOrchestrator {
             balanceSheetLines: yfFinancials?.balanceSheetLines ?? null,
             // Historical Multi-Year Series
             historicalSeries: yfFinancials?.historicalSeries ?? bseFinancials?.historicalSeries ?? null,
-            // Market Multiples & Capitalization
-            currentPrice: yfFinancials?.currentPrice ?? bseFinancials?.currentPrice ?? null,
-            marketCapCr: yfFinancials?.marketCapCr ?? bseFinancials?.marketCapCr ?? null,
+            // Market Multiples & Capitalization (Single exchange consistent!)
+            currentPrice,
+            marketCapCr,
             enterpriseValueCr: yfFinancials?.enterpriseValueCr ?? null,
             sharesOutstandingCr: yfFinancials?.sharesOutstandingCr ?? null,
-            trailingPE: yfFinancials?.trailingPE ?? bseFinancials?.peRatio ?? null,
+            trailingPE,
             forwardPE: yfFinancials?.forwardPE ?? null,
             evEbitda: yfFinancials?.evEbitda ?? null,
-            priceToBook: yfFinancials?.priceToBook ?? bseFinancials?.pbRatio ?? null,
+            priceToBook,
             beta: yfFinancials?.beta ?? null,
-            dividendYield: yfFinancials?.dividendYield ?? (bseFinancials?.dividendYieldPercent ? bseFinancials.dividendYieldPercent / 100 : null),
-            highLow52W: yfFinancials?.highLow52W ?? (bseFinancials?.high52W && bseFinancials?.low52W ? `₹${bseFinancials.low52W} - ₹${bseFinancials.high52W}` : null),
+            dividendYield,
+            highLow52W,
             // Shareholding disclosures
             shareholding: bseFinancials?.shareholding ?? yfFinancials?.shareholding ?? (docExtractedFinancials as unknown as Record<string, unknown>)?.shareholding ?? null,
             promoterPledge: (bseFinancials?.shareholding as unknown as Record<string, unknown>)?.promoterPledge ?? yfFinancials?.promoterPledge ?? (docExtractedFinancials as unknown as Record<string, unknown>)?.promoterPledge ?? null,
@@ -811,6 +841,7 @@ export class MasterOrchestrator {
         promoterPledge: (effectiveFin as unknown as Record<string, unknown>)?.promoterPledge ?? (documentOutput as unknown as Record<string, unknown>)?.promoterPledge ?? ((documentOutput as unknown as Record<string, unknown>)?.uploadedDocFinancials as Record<string, unknown> | undefined)?.promoterPledge ?? null,
         // RC-6: Explicit companyData block from Yahoo Finance — normalizer reads these paths directly
         companyData: effectiveFin ? {
+          exchange:         effectiveFin.exchange ?? designatedExchange,
           marketCap:        effectiveFin.marketCapCr    ?? effectiveFin.marketCap ?? null,
           pe:               effectiveFin.trailingPE     ?? effectiveFin.peRatio ?? null,
           evEbitda:         effectiveFin.evEbitda        ?? null,

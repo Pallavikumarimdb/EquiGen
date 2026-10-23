@@ -55,6 +55,7 @@ export interface ValuationBandDataPoint {
 export interface ValuationBandsResult {
   ticker: string;
   companyName: string;
+  exchange: "NSE" | "BSE";
   currency: string;
   metric: ValuationMetric;
   lookback: LookbackPeriod;
@@ -122,6 +123,8 @@ export interface EngineInputOptions {
    * one produces a chart that looks like analysis but is fiction.
    */
   allowSyntheticHistory?: boolean;
+  exchange?: "NSE" | "BSE";
+  preferredExchange?: "NSE" | "BSE";
 }
 
 /**
@@ -313,6 +316,14 @@ export async function buildValuationBands(
   let liveFetchFailed = false;
   let fetchedFromYahoo = false;
 
+  const cleanTicker = ticker.toUpperCase().trim().replace(/\.(NS|BO)$/, "").replace(/^(BSE|BOM|NSE):/, "");
+  const designatedExchange: "NSE" | "BSE" =
+    options.exchange ||
+    options.preferredExchange ||
+    (ticker.toUpperCase().endsWith(".BO") || ticker.toUpperCase().startsWith("BSE:") || ticker.toUpperCase().startsWith("BOM:")
+      ? "BSE"
+      : "NSE");
+
   // If candles were not provided, attempt to fetch from Yahoo Finance 5Y chart
   if (candles.length === 0) {
     if (
@@ -321,7 +332,7 @@ export async function buildValuationBands(
       !options.allowYahooInProduction
     ) {
       throw new InsufficientPriceHistoryError(
-        ticker,
+        cleanTicker,
         0,
         targetMonths,
         false
@@ -329,11 +340,7 @@ export async function buildValuationBands(
     }
 
     try {
-      const cleanTicker = ticker.toUpperCase().trim();
-      const yahooTicker =
-        cleanTicker.endsWith(".NS") || cleanTicker.endsWith(".BO")
-          ? cleanTicker
-          : `${cleanTicker}.NS`;
+      const yahooTicker = `${cleanTicker}.${designatedExchange === "BSE" ? "BO" : "NS"}`;
 
       const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
         yahooTicker
@@ -595,8 +602,9 @@ export async function buildValuationBands(
   }
 
   return {
-    ticker: ticker.toUpperCase(),
+    ticker: cleanTicker,
     companyName,
+    exchange: designatedExchange,
     currency: "INR",
     metric,
     lookback,

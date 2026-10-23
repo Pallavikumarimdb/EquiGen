@@ -61,10 +61,14 @@ export async function GET(req: NextRequest) {
     const currentPrice = currentPriceParam ? parseFloat(currentPriceParam) : undefined;
     const currentMultiple = currentMultipleParam ? parseFloat(currentMultipleParam) : undefined;
 
+    const rawExchange = searchParams.get("exchange") || searchParams.get("preferredExchange");
+    const exchange = rawExchange === "BSE" || rawExchange === "NSE" ? rawExchange : undefined;
+
     const result = await buildValuationBands({
       ticker: cleanTicker,
       metric,
       lookback,
+      exchange,
       currentPrice: currentPrice && !isNaN(currentPrice) && currentPrice > 0 ? currentPrice : undefined,
       currentMultiple: currentMultiple && !isNaN(currentMultiple) && currentMultiple > 0 ? currentMultiple : undefined,
     });

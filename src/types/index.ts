@@ -5,6 +5,7 @@ export interface CompanyMetadata {
   industry?: string;
   classification?: "non_financial_operating" | "financial" | "conglomerate" | "unknown" | string | null;
   reportDate: string;
+  exchange?: "NSE" | "BSE" | string | null;
 }
 
 export type StatementBasis = "consolidated" | "standalone";
@@ -47,6 +48,7 @@ export interface CompetitorInfo {
 }
 
 export interface CompanyData {
+  exchange?: "NSE" | "BSE" | null;
   basis?: StatementBasis | null;
   marketCap?: string | number | null;
   highLow52W?: string | null;

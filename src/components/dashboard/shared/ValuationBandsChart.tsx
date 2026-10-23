@@ -68,6 +68,8 @@ export function ValuationBandsChart({
         const evEbitdaRaw = reportData?.companyData?.evEbitda;
         const evEbitda = evEbitdaRaw ? parseFloat(String(evEbitdaRaw).replace(/[^0-9.]/g, "")) : undefined;
         const currentMultiple = metric === "PE" ? pe : evEbitda;
+        const exchange = (reportData?.companyData as { exchange?: "NSE" | "BSE" } | undefined)?.exchange ||
+          (reportData?.company as { exchange?: "NSE" | "BSE" } | undefined)?.exchange;
 
         // Call our internal API or client-side engine directly
         const res = await fetch(
@@ -75,7 +77,9 @@ export function ValuationBandsChart({
             ticker
           )}&metric=${metric}&lookback=${lookback}${
             cmp ? `&currentPrice=${cmp}` : ""
-          }${currentMultiple ? `&currentMultiple=${currentMultiple}` : ""}`
+          }${currentMultiple ? `&currentMultiple=${currentMultiple}` : ""}${
+            exchange ? `&exchange=${exchange}` : ""
+          }`
         );
 
         if (res.ok) {
@@ -110,6 +114,8 @@ export function ValuationBandsChart({
       const evFromData = reportData?.companyData?.evEbitda
         ? parseFloat(String(reportData.companyData.evEbitda).replace(/[^0-9.]/g, ""))
         : undefined;
+      const exchangeFromData = (reportData?.companyData as { exchange?: "NSE" | "BSE" } | undefined)?.exchange ||
+        (reportData?.company as { exchange?: "NSE" | "BSE" } | undefined)?.exchange;
 
       try {
         const fallbackResult = await buildValuationBands({
@@ -117,6 +123,7 @@ export function ValuationBandsChart({
           companyName,
           metric,
           lookback,
+          exchange: exchangeFromData,
           currentPrice: reportData?.recommendation?.currentPrice ?? undefined,
           currentMultiple: metric === "PE" ? peFromData : evFromData,
         });
