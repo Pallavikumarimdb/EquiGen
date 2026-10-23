@@ -62,9 +62,20 @@ export function MetricGrid({ reportData }: MetricGridProps) {
     assumptions?.pb;
   const pbVal = parseNum(rawPb);
 
-  // Institutional metric: Cash Conversion (CFO / PAT ratio) from forensic analysis
+  // Institutional metric: Cash Conversion (CFO / PAT ratio) from forensic analysis or statements
   const forensic = reportData?.forensicAnalysis;
-  const cfoPatRatio = forensic?.cfoToPatRatio?.ratio != null ? forensic.cfoToPatRatio.ratio : null;
+  let cfoPatRatio = forensic?.cfoToPatRatio?.ratio != null ? forensic.cfoToPatRatio.ratio : null;
+  if (cfoPatRatio == null) {
+    const rawCfo = (forensic?.cfoToPatRatio as Record<string, unknown> | undefined)?.cfoCr ??
+      (reportData?.companyData as Record<string, unknown> | undefined)?.cfoCr ??
+      (assumptions as Record<string, unknown> | undefined)?.cfoCr;
+    const rawPat = (forensic?.cfoToPatRatio as Record<string, unknown> | undefined)?.patCr ??
+      (reportData?.companyData as Record<string, unknown> | undefined)?.patCr ??
+      (assumptions as Record<string, unknown> | undefined)?.pat;
+    if (typeof rawCfo === "number" && typeof rawPat === "number" && rawPat > 0) {
+      cfoPatRatio = Math.round((rawCfo / rawPat) * 100) / 100;
+    }
+  }
 
   // Fallback institutional metric: Operating EBITDA margin
   const latestMargin =
@@ -107,14 +118,16 @@ export function MetricGrid({ reportData }: MetricGridProps) {
     },
     {
       label: isBank ? "Lending Cash Flow" : "Cash Conversion (CFO/PAT)",
-      value: cfoPatRatio != null ? `${cfoPatRatio.toFixed(2)}x` : marginVal != null ? `${marginVal.toFixed(1)}%` : "—",
+      value: isBank
+        ? "— (Lender)"
+        : cfoPatRatio != null
+        ? `${cfoPatRatio.toFixed(2)}x`
+        : "—",
       subtext: isBank
         ? "Loan Book Outflow (N/A for Lenders)"
         : cfoPatRatio != null
         ? (cfoPatRatio >= 1.0 ? "High Cash Quality (≥1.0x)" : "Accrual Divergence (<1.0x)")
-        : marginVal != null
-        ? "EBITDA Margin"
-        : "Earnings Quality",
+        : "Not Assessed (CFO Unavailable)",
       icon: Shield,
     },
     {

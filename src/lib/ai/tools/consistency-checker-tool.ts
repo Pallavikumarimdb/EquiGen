@@ -160,6 +160,32 @@ const FIELD_PROBES: FieldProbe[] = [
     tolerance: 0.02,
     severity: "low",
   },
+  {
+    field: "ev_ebitda",
+    label: "EV/EBITDA",
+    expected: (m, fin) => {
+      const extRecord = fin as Record<string, unknown> | undefined;
+      const modelRecord = m?.assumptions as Record<string, unknown> | undefined;
+      return num(modelRecord?.evEbitda ?? extRecord?.evEbitda);
+    },
+    pattern: /ev\s*\/\s*ebitda(?:\s+of|\s+is|\s*[:=]|\s+trading\s+at)?\s*(\d+(?:\.\d+)?)\s*x?/i,
+    tolerance: 0.05,
+    severity: "high",
+  },
+  {
+    field: "growth_rate",
+    label: "revenue growth rate",
+    expected: (m, fin) => {
+      const modelRecord = m?.assumptions as Record<string, unknown> | undefined;
+      const raw = modelRecord?.revenueGrowthRate ?? modelRecord?.revenueGrowth ?? (fin as Record<string, unknown> | undefined)?.revenueGrowth;
+      const n = num(raw);
+      if (n === null) return null;
+      return n <= 1 ? n * 100 : n;
+    },
+    pattern: /(?:revenue|sales)\s+growth(?:\s+rate)?(?:\s+of|\s+is|\s*[:=])?\s*(\d+(?:\.\d+)?)\s*%/i,
+    tolerance: 0.05,
+    severity: "medium",
+  },
 ];
 
 export class ConsistencyCheckerTool {
@@ -211,11 +237,15 @@ export class ConsistencyCheckerTool {
         const item: ContradictionItem = {
           sectionName,
           field: probe.field,
-          expectedValue: probe.field.includes("margin") || probe.field === "wacc" || probe.field === "terminal_growth"
+          expectedValue: probe.field.includes("margin") || probe.field === "wacc" || probe.field === "terminal_growth" || probe.field === "growth_rate"
             ? `${expected.toFixed(1)}%`
+            : probe.field === "ev_ebitda"
+            ? `${expected.toFixed(1)}x`
             : `₹${Math.round(expected).toLocaleString("en-IN")}`,
-          foundValue: probe.field.includes("margin") || probe.field === "wacc" || probe.field === "terminal_growth"
+          foundValue: probe.field.includes("margin") || probe.field === "wacc" || probe.field === "terminal_growth" || probe.field === "growth_rate"
             ? `${found.toFixed(1)}%`
+            : probe.field === "ev_ebitda"
+            ? `${found.toFixed(1)}x`
             : `₹${Math.round(found).toLocaleString("en-IN")}`,
           description:
             `${probe.label} stated in ${sectionName} (${found}) disagrees with the model value ` +
