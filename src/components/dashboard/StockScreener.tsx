@@ -8,7 +8,6 @@ import {
   ChevronRight,
   X,
   BarChart2,
-  Globe,
   SlidersHorizontal,
   ArrowUpRight,
   ArrowDownRight,

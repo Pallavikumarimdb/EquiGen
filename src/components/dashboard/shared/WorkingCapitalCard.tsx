@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Clock, RefreshCw, AlertCircle, CheckCircle2, ArrowRight, Layers, HelpCircle } from "lucide-react";
+import { RefreshCw, Layers } from "lucide-react";
 import { EquityResearchData } from "@/types";
 import { deriveWorkingCapitalDrivers } from "@/lib/financial-modeling/working-capital-calculator";
 import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
@@ -74,6 +74,7 @@ export function WorkingCapitalCard({ reportData, ticker }: WorkingCapitalCardPro
       cashConversionCycleDays,
       source: "Audited Financial Statements & Notes to Accounts",
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportData, companyTicker, isBank]);
 
   if (isBank) {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Layers, ShieldCheck, TrendingUp, Info, HelpCircle } from "lucide-react";
+import { Layers, Info } from "lucide-react";
 import { EquityResearchData } from "@/types";
 import { classifyEntity } from "@/lib/financial-modeling/entity-classification";
 import { computeSotpValuation, SotpValuationResult } from "@/lib/financial-modeling/sotp-valuation-engine";

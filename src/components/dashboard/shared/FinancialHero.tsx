@@ -155,7 +155,7 @@ export function FinancialHero({
     } finally {
       setIsRefreshingQuote(false);
     }
-  }, [ticker, meta?.ticker, reportData]);
+  }, [ticker, meta, reportData]);
 
   useEffect(() => {
     fetchLiveQuote(false);
@@ -191,9 +191,6 @@ export function FinancialHero({
     (typeof marketRecord?.dataSource === "string" ? marketRecord.dataSource : null) ??
     (typeof provenanceRecord?.primarySource === "string" ? provenanceRecord.primarySource : null) ??
     "Exchange Feed";
-  const rawFetchedAt =
-    (typeof marketRecord?.fetchedAt === "string" ? marketRecord.fetchedAt : null) ??
-    (typeof provenanceRecord?.dataFetchedAt === "string" ? provenanceRecord.dataFetchedAt : null);
   const displayPriceSource =
     rawDataSource.includes("Yahoo") || rawDataSource.includes("quoteSummary")
       ? "Yahoo (Unverified)"

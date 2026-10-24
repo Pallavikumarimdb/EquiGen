@@ -124,7 +124,7 @@ export function ValuationBandsChart({
           companyName,
           metric,
           lookback,
-          exchange: selectedExchange,
+          exchange: selectedExchange || exchangeFromData || "NSE",
           currentPrice: reportData?.recommendation?.currentPrice ?? undefined,
           currentMultiple: metric === "PE" ? peFromData : evFromData,
         });

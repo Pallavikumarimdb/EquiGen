@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeSotpValuation, CONGLOMERATE_BLUEPRINTS } from "@/lib/financial-modeling/sotp-valuation-engine";
+import { computeSotpValuation } from "@/lib/financial-modeling/sotp-valuation-engine";
 
 describe("Sum-of-the-Parts (SOTP) Valuation Engine", () => {
   it("computes institutional SOTP valuation for Reliance Industries across discrete divisions", () => {
