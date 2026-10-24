@@ -361,6 +361,7 @@ export interface ModelingOutput {
   regulatoryDetails?: string;
   sensitivityMatrix?: SensitivityMatrix;
   monteCarlo?: MonteCarloResult;
+  projections?: Array<Record<string, unknown>>;
   chartUrls: string[];
 }
 

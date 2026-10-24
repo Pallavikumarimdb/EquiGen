@@ -250,15 +250,36 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
   // Banking & Financial Sector Valuation Engine (V2-V1 & V2-V10)
   const bankingResult = useMemo(() => {
     if (!isFinancial) return null;
-    const cmpVal = cmp || (typeof assumptions.currentPrice === "number" ? assumptions.currentPrice : 2000);
+    const cmpVal = cmp || (typeof assumptions.currentPrice === "number" ? assumptions.currentPrice : 692.8);
     const shares = sharesOutstandingCr || 500;
     const rev = baseRevenue || 10000;
+
+    const ef = (reportData?.companyData as Record<string, unknown> | null) ?? null;
+    const bookValuePerShare = Number(assumptions.bookValuePerShare ?? ef?.bookValuePerShare ?? 0);
+    const priceToBook = Number(assumptions.priceToBook ?? ef?.priceToBook ?? 0);
+    const mcapCr = Number(assumptions.marketCapCr ?? ef?.marketCapCr ?? (cmpVal > 0 && shares > 0 ? cmpVal * shares : 0));
+
+    let netWorthCr = 0;
+    if (typeof assumptions.netWorthCr === "number" && assumptions.netWorthCr > 0) {
+      netWorthCr = assumptions.netWorthCr;
+    } else if (bookValuePerShare > 0 && shares > 0) {
+      netWorthCr = Math.round(bookValuePerShare * shares * 10) / 10;
+    } else if (mcapCr > 0 && priceToBook > 0) {
+      netWorthCr = Math.round((mcapCr / priceToBook) * 10) / 10;
+    } else if (cmpVal > 0 && shares > 0) {
+      netWorthCr = Math.round(((cmpVal * shares) / 1.85) * 10) / 10;
+    } else {
+      netWorthCr = rev * 2.0;
+    }
+
+    const advancesCr = Math.max(netWorthCr * 4.2, rev * 7.5);
+
     try {
       return runBankingValuation({
         ticker,
         companyName,
-        baseAdvancesCr: rev * 3.5,
-        baseNetWorthCr: rev * 0.70,
+        baseAdvancesCr: advancesCr,
+        baseNetWorthCr: netWorthCr,
         sharesOutstandingCr: shares,
         advancesGrowthRate: (effectiveGrowthRate || 13) / 100,
         nim: 0.038,
@@ -271,7 +292,23 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
     } catch {
       return null;
     }
-  }, [isFinancial, cmp, assumptions.currentPrice, sharesOutstandingCr, baseRevenue, ticker, companyName, effectiveGrowthRate, wacc, terminalGrowth]);
+  }, [
+    isFinancial,
+    cmp,
+    assumptions.currentPrice,
+    assumptions.bookValuePerShare,
+    assumptions.priceToBook,
+    assumptions.marketCapCr,
+    assumptions.netWorthCr,
+    sharesOutstandingCr,
+    baseRevenue,
+    reportData,
+    ticker,
+    companyName,
+    effectiveGrowthRate,
+    wacc,
+    terminalGrowth,
+  ]);
 
   const bankingSensitivity = useMemo(() => {
     if (!isFinancial || !bankingResult) return null;

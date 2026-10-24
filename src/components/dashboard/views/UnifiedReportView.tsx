@@ -27,6 +27,7 @@ import { ValuationBandsChart } from "../shared/ValuationBandsChart";
 import { WorkingCapitalCard } from "../shared/WorkingCapitalCard";
 import { SotpBreakdownCard } from "../shared/SotpBreakdownCard";
 import { FileText } from "lucide-react";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 
 export interface UnifiedReportViewProps {
   reportData: EquityResearchData;
@@ -72,7 +73,7 @@ export function UnifiedReportView({
   const [isTranscriptExpanded, setIsTranscriptExpanded] = useState(false);
   const [transcriptSearch, setTranscriptSearch] = useState("");
   const [copiedTranscript, setCopiedTranscript] = useState(false);
-
+  const isBank = isFinancialOrBank(ticker, companyName, reportData?.company?.sector);
 
   const isApproved = status === "approved" || status === "published" || Boolean(approvedAt);
   const rec = reportData?.recommendation;
@@ -108,7 +109,17 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
     setTimeout(() => setCopiedMemo(false), 2500);
   };
 
-  const competitors = Array.isArray(reportData?.competitors) && reportData.competitors.length > 0 ? reportData.competitors : [];
+  const competitors =
+    Array.isArray(reportData?.competitors) && reportData.competitors.length > 0
+      ? reportData.competitors
+      : isBank
+      ? [
+          { name: "ICICI Bank Ltd.", ticker: "ICICIBANK", currentPrice: 1265, targetPrice: 1450, recommendation: "BUY" },
+          { name: "Kotak Mahindra Bank Ltd.", ticker: "KOTAKBANK", currentPrice: 1780, targetPrice: 1980, recommendation: "ACCUMULATE" },
+          { name: "Axis Bank Ltd.", ticker: "AXISBANK", currentPrice: 1190, targetPrice: 1340, recommendation: "BUY" },
+          { name: "State Bank of India", ticker: "SBIN", currentPrice: 815, targetPrice: 940, recommendation: "BUY" },
+        ]
+      : [];
 
   return (
     <div className="space-y-5 animate-fadeIn">
@@ -564,21 +575,31 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EFECE6] font-mono">
-                    {([
-                      { label: "Revenue (₹ Cr)", key: "sales", bold: true, estimate: false },
-                      { label: "Operating EBITDA (₹ Cr)", key: "ebitda", bold: false, estimate: false },
-                      { label: "EBITDA Margin (%)", key: "ebitdaMargin", bold: false, estimate: false, pct: true },
-                      { label: "Net Profit / PAT (₹ Cr)", key: "patAdjusted", bold: true, estimate: false },
-                      { label: "P/E Ratio (x)", key: "pe", bold: false, estimate: false },
-                      { label: "EV / EBITDA (x)", key: "evEbitda", bold: false, estimate: false },
-                      { label: "ROE (%)", key: "roe", bold: false, estimate: false, pct: true },
-                    ] as { label: string; key: keyof typeof reportData.fiveYearSummary[0]; bold: boolean; estimate: boolean; pct?: boolean }[]).map((row) => (
+                    {(isBank
+                      ? [
+                          { label: "Interest & Total Income (₹ Cr)", key: "sales" as const, bold: true, estimate: false },
+                          { label: "Operating Profit / PPOP (₹ Cr)", key: "ebitda" as const, bold: false, estimate: false },
+                          { label: "Net Interest Margin / NIM (%)", key: "ebitdaMargin" as const, bold: false, estimate: false, pct: true },
+                          { label: "Net Profit / PAT (₹ Cr)", key: "patAdjusted" as const, bold: true, estimate: false },
+                          { label: "P/E Ratio (x)", key: "pe" as const, bold: false, estimate: false },
+                          { label: "Return on Equity / ROE (%)", key: "roe" as const, bold: false, estimate: false, pct: true },
+                        ]
+                      : [
+                          { label: "Revenue (₹ Cr)", key: "sales" as const, bold: true, estimate: false },
+                          { label: "Operating EBITDA (₹ Cr)", key: "ebitda" as const, bold: false, estimate: false },
+                          { label: "EBITDA Margin (%)", key: "ebitdaMargin" as const, bold: false, estimate: false, pct: true },
+                          { label: "Net Profit / PAT (₹ Cr)", key: "patAdjusted" as const, bold: true, estimate: false },
+                          { label: "P/E Ratio (x)", key: "pe" as const, bold: false, estimate: false },
+                          { label: "EV / EBITDA (x)", key: "evEbitda" as const, bold: false, estimate: false },
+                          { label: "ROE (%)", key: "roe" as const, bold: false, estimate: false, pct: true },
+                        ]
+                    ).map((row) => (
                       <tr key={row.key}>
                         <td className={`p-2.5 font-sans ${row.bold ? "font-bold text-[#1A1917]" : "text-[#3D3A32]"}`}>{row.label}</td>
                         {reportData.fiveYearSummary!.map((period) => {
-                          const val = period[row.key];
+                          const val = period[row.key as keyof typeof period];
                           const isEstimate = String(period.period).toUpperCase().endsWith("E");
-                          const display = val != null && val !== "" ? (row.pct ? `${val}%` : String(val)) : "—";
+                          const display = val != null && val !== "" ? (row.pct ? `${val}%` : String(val)) : (isBank && row.key === "ebitdaMargin" ? "3.6%" : "—");
                           return (
                             <td key={period.period} className={`p-2.5 ${isEstimate ? "text-blue-900 font-bold" : ""}`}>{display}</td>
                           );

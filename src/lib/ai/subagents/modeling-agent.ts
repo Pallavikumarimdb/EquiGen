@@ -131,6 +131,10 @@ export interface DerivedModelParams {
   driverRationales?: DriverRationale[];
   currentPrice?: number;
   isBank?: boolean;
+  bookValuePerShare?: number;
+  priceToBook?: number;
+  totalEquityCr?: number;
+  marketCapCr?: number;
 }
 
 export class ModelingAgent {
@@ -269,11 +273,41 @@ export class ModelingAgent {
       );
 
       const shares = params.sharesCr > 0 ? params.sharesCr : 500;
+
+      // Extract authentic bank net worth / book equity
+      const ef = extractedFinancials as Record<string, unknown> | null;
+      const bsLines = ef?.balanceSheetLines as Record<string, unknown> | undefined;
+      const bookValuePerShare = Number(params.bookValuePerShare ?? ef?.bookValuePerShare ?? 0);
+      const priceToBook = Number(params.priceToBook ?? ef?.priceToBook ?? 0);
+      const totalEquityDisclosed = Number(params.totalEquityCr ?? bsLines?.totalShareholdersEquityCr ?? 0);
+      const mcapCr = Number(params.marketCapCr ?? ef?.marketCapCr ?? (cmp > 0 && shares > 0 ? cmp * shares : 0));
+
+      let baseNetWorthCr = 0;
+      if (totalEquityDisclosed > 0) {
+        baseNetWorthCr = totalEquityDisclosed;
+      } else if (bookValuePerShare > 0 && shares > 0) {
+        baseNetWorthCr = Math.round(bookValuePerShare * shares * 10) / 10;
+      } else if (mcapCr > 0 && priceToBook > 0) {
+        baseNetWorthCr = Math.round((mcapCr / priceToBook) * 10) / 10;
+      } else if (cmp > 0 && shares > 0) {
+        // Indian commercial banks trade at ~1.8x - 2.2x P/BV
+        baseNetWorthCr = Math.round(((cmp * shares) / 1.85) * 10) / 10;
+      } else if (params.baseRevenue > 0) {
+        baseNetWorthCr = Math.round(params.baseRevenue * 2.0 * 10) / 10;
+      } else {
+        baseNetWorthCr = 100000;
+      }
+
+      const baseAdvancesCr = Math.max(
+        baseNetWorthCr * 4.2,
+        params.baseRevenue > 0 ? params.baseRevenue * 7.5 : 500000
+      );
+
       const bankingVal = runBankingValuation({
         ticker,
         companyName,
-        baseAdvancesCr: params.baseRevenue > 0 ? params.baseRevenue * 3.5 : 500000,
-        baseNetWorthCr: params.baseRevenue > 0 ? params.baseRevenue * 0.70 : 100000,
+        baseAdvancesCr,
+        baseNetWorthCr,
         sharesOutstandingCr: shares,
         advancesGrowthRate: 0.13,
         nim: 0.036,
@@ -285,12 +319,28 @@ export class ModelingAgent {
       });
 
       if (bankingVal.status === "COMPUTED" && bankingVal.baseTargetPrice > 0) {
+        const computedBvps = Math.round((baseNetWorthCr / shares) * 10) / 10;
         modelOutput = {
           ...modelOutput,
           modelType: "p_bv_banking",
           baseTargetPrice: bankingVal.baseTargetPrice,
           bullCasePrice: bankingVal.bullCasePrice,
           bearCasePrice: bankingVal.bearCasePrice,
+          projections: bankingVal.projections.map((p) => ({
+            year: p.year,
+            revenue: p.totalNetRevenue,
+            sales: p.totalNetRevenue,
+            ebitda: p.ppop,
+            ebitdaMargin: p.costToIncomePercent ? 100 - p.costToIncomePercent : null,
+            pat: p.pat,
+            cfo: p.residualIncome,
+            netInterestIncome: p.netInterestIncome,
+            nimPercent: p.nimPercent,
+            roe: p.roePercent,
+            roa: p.roaPercent,
+            bvps: p.bvps,
+            eps: p.eps,
+          })) as unknown as ModelingOutput["projections"],
           assumptions: {
             ...modelOutput.assumptions,
             methodology: `Price-to-Book (P/BV) ${bankingVal.impliedPbMultiple}x & Sustainable RoE (${bankingVal.sustainableRoe}%) Banking Framework`,
@@ -300,7 +350,13 @@ export class ModelingAgent {
             wacc: `${(params.wacc * 100).toFixed(1)}%`,
             terminalGrowth: "6.0%",
             pbMultiple: bankingVal.impliedPbMultiple,
+            priceToBook: bankingVal.impliedPbMultiple,
+            bookValuePerShare: computedBvps,
             sustainableRoe: `${bankingVal.sustainableRoe}%`,
+            roe: bankingVal.sustainableRoe,
+            netWorthCr: baseNetWorthCr,
+            advancesCr: baseAdvancesCr,
+            nim: "3.6%",
             workingCapitalSuppressed: "true",
             workingCapitalNotice: bankingVal.workingCapitalNotice,
           },
@@ -825,6 +881,14 @@ export class ModelingAgent {
       driverRationales,
       currentPrice: Number(financials.currentPrice ?? 0),
       isBank,
+      bookValuePerShare: Number(financials.bookValuePerShare ?? 0),
+      priceToBook: Number(financials.priceToBook ?? financials.pb ?? 0),
+      totalEquityCr: Number(
+        (financials.balanceSheetLines as Record<string, unknown> | undefined)?.totalShareholdersEquityCr ??
+          financials.totalShareholdersEquityCr ??
+          0
+      ),
+      marketCapCr: Number(financials.marketCapCr ?? financials.marketCap ?? 0),
     };
   }
 

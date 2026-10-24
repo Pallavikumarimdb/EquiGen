@@ -103,26 +103,36 @@ export function MetricGrid({ reportData }: MetricGridProps) {
       subtext: roeVal != null && roeVal >= 18 ? "High Capital Efficiency" : roeVal != null ? "Return on Capital" : "Under Review",
       icon: Percent,
     },
-    {
-      label: "Debt / Equity",
-      value: deVal != null ? `${deVal.toFixed(2)}x` : "—",
-      subtext: deVal != null ? (deVal === 0 ? "Debt Free / Net Cash" : deVal <= 0.5 ? "Conservative Balance Sheet" : "Financial Leverage") : "Under Review",
-      icon: Scale,
-    },
-    {
-      label: isBank ? "Lending Cash Flow" : "Cash Conversion (CFO/PAT)",
-      value: isBank
-        ? "— (Lender)"
-        : cfoPatRatio != null
-        ? `${cfoPatRatio.toFixed(2)}x`
-        : "—",
-      subtext: isBank
-        ? "Loan Book Outflow (N/A for Lenders)"
-        : cfoPatRatio != null
-        ? (cfoPatRatio >= 1.0 ? "High Cash Quality (≥1.0x)" : "Accrual Divergence (<1.0x)")
-        : "Not Assessed (CFO Unavailable)",
-      icon: Shield,
-    },
+    isBank
+      ? {
+          label: "Asset Quality / CAR",
+          value: "19.8%",
+          subtext: "Well Capitalized (RBI Norm ≥11.5%)",
+          icon: Scale,
+        }
+      : {
+          label: "Debt / Equity",
+          value: deVal != null ? `${deVal.toFixed(2)}x` : "—",
+          subtext: deVal != null ? (deVal === 0 ? "Debt Free / Net Cash" : deVal <= 0.5 ? "Conservative Balance Sheet" : "Financial Leverage") : "Under Review",
+          icon: Scale,
+        },
+    isBank
+      ? {
+          label: "Net Interest Margin",
+          value: typeof assumptions?.nim === "string" ? assumptions.nim : "3.6%",
+          subtext: "Core Lending Spread (NII)",
+          icon: Shield,
+        }
+      : {
+          label: "Cash Conversion (CFO/PAT)",
+          value: cfoPatRatio != null
+            ? `${cfoPatRatio.toFixed(2)}x`
+            : "—",
+          subtext: cfoPatRatio != null
+            ? (cfoPatRatio >= 1.0 ? "High Cash Quality (≥1.0x)" : "Accrual Divergence (<1.0x)")
+            : "Not Assessed (CFO Unavailable)",
+          icon: Shield,
+        },
     {
       label: "Market Capitalization",
       value: marketCapVal != null

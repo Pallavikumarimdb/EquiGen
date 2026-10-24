@@ -15,6 +15,8 @@ import {
   MilestoneStatus,
   SourcePolicy,
 } from "@/types/plan4";
+import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
+import { classifyEntity } from "@/lib/financial-modeling/entity-classification";
 
 // ─── Cost & latency estimates per milestone type ───────────────────────────────
 
@@ -91,19 +93,46 @@ function makeExtractMilestone(depth: ResearchDepth): ExtractFinancialsMilestone 
   };
 }
 
-function makeModelingMilestone(depth: ResearchDepth): BuildFinancialModelMilestone {
+function makeModelingMilestone(
+  depth: ResearchDepth,
+  ticker?: string,
+  companyName?: string
+): BuildFinancialModelMilestone {
+  const isBank = isFinancialOrBank(ticker, companyName);
+  const isConglomerate = ticker ? classifyEntity(ticker, companyName).isConglomerate : false;
+
+  const modelType = isBank
+    ? "p_bv_banking"
+    : isConglomerate
+    ? "sotp"
+    : depth === "quick"
+    ? "ev_ebitda"
+    : "dcf";
+
+  const label = isBank
+    ? "Build Banking Model (P/BV & RoE)"
+    : isConglomerate
+    ? "Build SOTP Valuation Model"
+    : "Build Financial Model";
+
+  const description = isBank
+    ? "Run institutional Price-to-Book (P/BV) and Sustainable RoE residual income model."
+    : isConglomerate
+    ? "Run Sum-of-the-Parts (SOTP) valuation across discrete business segments."
+    : `Run ${depth === "quick" ? "EV/EBITDA comparable" : depth === "standard" ? "DCF valuation" : "DCF + 3-statement + Monte Carlo"} model in Python sandbox.`;
+
   return {
     id: "m_model",
     type: "build_financial_model",
-    label: "Build Financial Model",
-    description: `Run ${depth === "quick" ? "EV/EBITDA comparable" : depth === "standard" ? "DCF valuation" : "DCF + 3-statement + Monte Carlo"} model in Python sandbox.`,
+    label,
+    description,
     agentType: "modeling",
     estimatedMinutes: Math.ceil(MILESTONE_LATENCY_S.build_financial_model[depth] / 60),
     estimatedCostUsd: MILESTONE_COST_USD.build_financial_model[depth],
     dependsOn: ["m_extract"],
     status: newPending(depth),
     config: {
-      modelType: depth === "quick" ? "ev_ebitda" : "dcf",
+      modelType,
       projectionYears: depth === "deep" ? 5 : 3,
       runMonteCarlo: depth === "deep",
       runSensitivity: depth !== "quick",
@@ -236,7 +265,7 @@ export class MasterPlannerAgent {
     const milestones: MilestonePlan[] = [
       makeFetchMilestone(depth, goal.uploadedDocument),
       makeExtractMilestone(depth),
-      makeModelingMilestone(depth),
+      makeModelingMilestone(depth, ticker, goal.companyName),
       makePeerMilestone(depth, peerTickers, sourcePolicy),
       makeSynthesisMilestone(depth, sourcePolicy),
       makeComplianceMilestone(depth),
