@@ -199,6 +199,16 @@ export class ForensicAgent {
       return null;
     };
 
+    const sBs = ((fin as Record<string, unknown>)?.balanceSheet ?? (bse as Record<string, unknown>)?.balanceSheet) as {
+      totalAssetsCr?: number | null;
+      totalLiabilitiesCr?: number | null;
+      netWorthCr?: number | null;
+      reservesCr?: number | null;
+      otherAssetsCr?: number | null;
+      otherLiabilitiesCr?: number | null;
+      borrowingsCr?: number | null;
+    } | undefined;
+
     const forensicInput: ForensicInputFinancials = {
       ticker: input.ticker,
       companyName: input.companyName,
@@ -211,7 +221,7 @@ export class ForensicAgent {
       cfoCr:
         num(fin?.operatingCashflowCr ?? (fin as Record<string, unknown>)?.operatingCashflow ?? (fin as Record<string, unknown>)?.cfo ?? (fin as Record<string, unknown>)?.cfoCr ?? docCashFlow ?? docFiveYear?.[0]?.cfo),
       totalDebtCr:
-        num(fin?.totalDebtCr ?? (fin as Record<string, unknown>)?.totalDebt),
+        num(fin?.totalDebtCr ?? (fin as Record<string, unknown>)?.totalDebt ?? sBs?.borrowingsCr),
       totalCashCr:
         num(fin?.cashCr ?? (fin as Record<string, unknown>)?.cash ?? (fin as Record<string, unknown>)?.totalCashCr),
       marketCapCr:
@@ -219,17 +229,17 @@ export class ForensicAgent {
       bookValueCr:
         fin?.bookValuePerShare && fin?.sharesOutstandingCr
           ? Math.round(fin.bookValuePerShare * fin.sharesOutstandingCr)
-          : num(bs?.totalShareholdersEquityCr ?? docTotalEquity),
+          : num(bs?.totalShareholdersEquityCr ?? docTotalEquity ?? sBs?.netWorthCr),
       sharesOutstandingCr:
         num(fin?.sharesOutstandingCr ?? (fin as Record<string, unknown>)?.outstandingShares ?? (fin as Record<string, unknown>)?.sharesCr),
-      currentAssetsCr: num(bs?.totalCurrentAssetsCr ?? docCurrentAssets),
-      currentLiabilitiesCr: num(bs?.totalCurrentLiabilitiesCr ?? docCurrentLiabilities),
-      totalAssetsCr: num(bs?.totalAssetsCr ?? docTotalAssets),
-      retainedEarningsCr: num(bs?.retainedEarningsCr ?? docRetainedEarnings),
-      reservesAndSurplusCr: num(bs?.reservesAndSurplusCr ?? docRetainedEarnings),
+      currentAssetsCr: num(bs?.totalCurrentAssetsCr ?? docCurrentAssets ?? sBs?.otherAssetsCr),
+      currentLiabilitiesCr: num(bs?.totalCurrentLiabilitiesCr ?? docCurrentLiabilities ?? sBs?.otherLiabilitiesCr),
+      totalAssetsCr: num(bs?.totalAssetsCr ?? docTotalAssets ?? sBs?.totalAssetsCr),
+      retainedEarningsCr: num(bs?.retainedEarningsCr ?? docRetainedEarnings ?? sBs?.reservesCr),
+      reservesAndSurplusCr: num(bs?.reservesAndSurplusCr ?? docRetainedEarnings ?? sBs?.reservesCr),
       tradeReceivablesCr: num(bs?.tradeReceivablesCr ?? docTradeReceivables),
-      totalLiabilitiesCr: num(bs?.totalLiabilitiesCr ?? docTotalLiabilities),
-      totalShareholdersEquityCr: num(bs?.totalShareholdersEquityCr ?? docTotalEquity),
+      totalLiabilitiesCr: num(bs?.totalLiabilitiesCr ?? docTotalLiabilities ?? sBs?.totalLiabilitiesCr),
+      totalShareholdersEquityCr: num(bs?.totalShareholdersEquityCr ?? docTotalEquity ?? sBs?.netWorthCr),
       promoterPledgePct: promoterPledge,
       promoterHoldingPct: promoterHolding,
       institutionalHoldingPct: institutionalHolding,

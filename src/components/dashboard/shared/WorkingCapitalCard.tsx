@@ -22,6 +22,7 @@ export function WorkingCapitalCard({ reportData, ticker }: WorkingCapitalCardPro
 
     const bsLines = rawAny?.companyData?.balanceSheetLines || rawAny?.modelingData?.assumptions?.balanceSheetLines || {};
     const assumptions = rawAny?.modelingData?.assumptions || {};
+    const wc = rawAny?.workingCapital || rawAny?.companyData?.workingCapital || {};
 
     const revenueCr =
       typeof assumptions.revenue === "number" && assumptions.revenue > 0
@@ -42,6 +43,8 @@ export function WorkingCapitalCard({ reportData, ticker }: WorkingCapitalCardPro
         ? assumptions.debtorDays
         : typeof assumptions.dso === "number" && assumptions.dso >= 0
         ? assumptions.dso
+        : typeof wc.debtorDays === "number" && wc.debtorDays >= 0
+        ? wc.debtorDays
         : null;
 
     const inventoryDays =
@@ -49,6 +52,8 @@ export function WorkingCapitalCard({ reportData, ticker }: WorkingCapitalCardPro
         ? assumptions.inventoryDays
         : typeof assumptions.dio === "number" && assumptions.dio >= 0
         ? assumptions.dio
+        : typeof wc.inventoryDays === "number" && wc.inventoryDays >= 0
+        ? wc.inventoryDays
         : null;
 
     const creditorDays =
@@ -56,6 +61,10 @@ export function WorkingCapitalCard({ reportData, ticker }: WorkingCapitalCardPro
         ? assumptions.creditorDays
         : typeof assumptions.dpo === "number" && assumptions.dpo >= 0
         ? assumptions.dpo
+        : typeof wc.daysPayable === "number" && wc.daysPayable >= 0
+        ? wc.daysPayable
+        : typeof wc.creditorDays === "number" && wc.creditorDays >= 0
+        ? wc.creditorDays
         : null;
 
     const cashConversionCycleDays =
@@ -63,6 +72,8 @@ export function WorkingCapitalCard({ reportData, ticker }: WorkingCapitalCardPro
         ? assumptions.cashConversionCycleDays
         : typeof assumptions.ccc === "number"
         ? assumptions.ccc
+        : typeof wc.cashConversionCycle === "number"
+        ? wc.cashConversionCycle
         : null;
 
     return deriveWorkingCapitalDrivers({

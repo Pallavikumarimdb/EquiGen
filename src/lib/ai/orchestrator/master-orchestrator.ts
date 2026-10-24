@@ -155,6 +155,8 @@ export class MasterOrchestrator {
     let effectiveFin: (ExtractedFinancials & {
       source?: string;
       fetchedAt?: string | null;
+      workingCapital?: unknown;
+      balanceSheet?: unknown;
     }) | null = null;
 
     const completedMilestones: string[] = [];
@@ -505,7 +507,7 @@ export class MasterOrchestrator {
           effectiveFin = ((marketOut?.yahooFinancials as ExtractedFinancials | undefined) ??
             ((documentOutput as { extractedFinancials?: ExtractedFinancials }).extractedFinancials ?? null)) as (ExtractedFinancials & Record<string, unknown>) | null;
 
-          // Reconcile authoritative metrics from Screener / primary profile (e.g. ROE, Book Value, Shares)
+          // Reconcile authoritative metrics from Screener / primary profile (e.g. ROE, Book Value, Shares, Historical Series)
           if (screenerPrimaryProfile?.isLiveData && effectiveFin) {
             if (screenerPrimaryProfile.roePercent != null) effectiveFin.roe = screenerPrimaryProfile.roePercent;
             if (screenerPrimaryProfile.bookValue != null) effectiveFin.bookValuePerShare = screenerPrimaryProfile.bookValue;
@@ -516,6 +518,21 @@ export class MasterOrchestrator {
               const curShares = effectiveFin.sharesOutstandingCr;
               if (!curShares || Math.abs(curShares - screenerPrimaryProfile.sharesOutstandingCr) / screenerPrimaryProfile.sharesOutstandingCr > 0.3) {
                 effectiveFin.sharesOutstandingCr = screenerPrimaryProfile.sharesOutstandingCr;
+              }
+            }
+            // Populate multi-year audited historical statement series
+            if (Array.isArray(screenerPrimaryProfile.historicalSeries) && screenerPrimaryProfile.historicalSeries.length > 0) {
+              effectiveFin.historicalSeries = screenerPrimaryProfile.historicalSeries as unknown as typeof effectiveFin.historicalSeries;
+            }
+            // Working capital drivers (DSO, DIO, DPO, CCC)
+            if (screenerPrimaryProfile.workingCapital) {
+              effectiveFin.workingCapital = screenerPrimaryProfile.workingCapital;
+            }
+            // Balance sheet lines for solvency / Altman Z evaluation
+            if (screenerPrimaryProfile.balanceSheet) {
+              effectiveFin.balanceSheet = screenerPrimaryProfile.balanceSheet;
+              if (effectiveFin.totalDebtCr == null && screenerPrimaryProfile.balanceSheet.borrowingsCr != null) {
+                effectiveFin.totalDebtCr = screenerPrimaryProfile.balanceSheet.borrowingsCr;
               }
             }
           }
@@ -893,9 +910,16 @@ export class MasterOrchestrator {
             ? (typeof effectiveFin.dividendYield === "number" ? `${(effectiveFin.dividendYield * 100).toFixed(2)}%` : String(effectiveFin.dividendYield))
             : null,
           enterpriseValue:  effectiveFin.enterpriseValueCr ?? null,
+          workingCapital:   (screenerPrimary as Record<string, unknown>)?.workingCapital ?? effectiveFin?.workingCapital ?? null,
+          balanceSheet:     (screenerPrimary as Record<string, unknown>)?.balanceSheet ?? effectiveFin?.balanceSheet ?? null,
         } : null,
-        fiveYearSummary: effectiveFin ? [
-          ...(effectiveFin.historicalSeries ?? []).map((h) => {
+        workingCapital: (screenerPrimary as Record<string, unknown>)?.workingCapital ?? effectiveFin?.workingCapital ?? null,
+        fiveYearSummary: effectiveFin ? (() => {
+          const rawHist = (effectiveFin.historicalSeries ?? []);
+          const histWithoutTtm = rawHist.filter(h => String(h.period).toUpperCase() !== "TTM");
+          const ttmFromHist = rawHist.find(h => String(h.period).toUpperCase() === "TTM");
+
+          const mappedHist = histWithoutTtm.map((h) => {
             const hRecord = h as Record<string, unknown>;
             const hPat = (h.pat ?? hRecord.patCr ?? null) as number | null;
             const hEbitda = (h.ebitda ?? hRecord.ebitdaCr ?? null) as number | null;
@@ -912,31 +936,46 @@ export class MasterOrchestrator {
               enterpriseValue: hEv,
             });
 
+            const salesNum = (h.sales ?? h.revenueCr ?? h.revenue ?? null) as number | null;
+            const ebitdaMarginVal = hRecord.ebitdaMarginPercent != null
+              ? Math.round(Number(hRecord.ebitdaMarginPercent) * 10) / 10
+              : (h.ebitda != null && salesNum != null && salesNum > 0
+                ? Math.round((Number(h.ebitda) / salesNum) * 1000) / 10
+                : null);
+
             return {
               period: h.period,
-              sales: h.sales ?? h.revenueCr ?? h.revenue ?? null,
+              sales: salesNum,
               ebitda: h.ebitda ?? null,
+              ebitdaMargin: ebitdaMarginVal,
               patAdjusted: h.pat ?? null,
               cfo: h.cfo ?? null,
-              pe: periodRatios.pe.value,
-              evEbitda: periodRatios.evEbitda.value,
-              roe: periodRatios.roe.value,
+              pe: periodRatios.pe.value != null ? Math.round(periodRatios.pe.value * 10) / 10 : null,
+              evEbitda: periodRatios.evEbitda.value != null ? Math.round(periodRatios.evEbitda.value * 10) / 10 : null,
+              roe: periodRatios.roe.value != null ? Math.round(periodRatios.roe.value * 10) / 10 : null,
               deRatio: (hRecord.debtToEquity ?? hRecord.deRatio ?? null) as string | number | null,
             };
-          }),
-          {
+          });
+
+          const ttmRow = {
             period: "TTM",
-            sales: effectiveFin.revenueCr ?? effectiveFin.revenue ?? null,
-            ebitda: effectiveFin.ebitdaCr ?? effectiveFin.ebitda ?? null,
-            ebitdaMargin: effectiveFin.ebitdaMargin != null ? Math.round(Number(effectiveFin.ebitdaMargin) * 1000) / 10 : null,
-            patAdjusted: effectiveFin.netIncomeCr ?? null,
-            cfo: effectiveFin.operatingCashflowCr ?? null,
-            pe: effectiveFin.trailingPE ?? effectiveFin.peRatio ?? null,
+            sales: effectiveFin.revenueCr ?? effectiveFin.revenue ?? ttmFromHist?.sales ?? null,
+            ebitda: effectiveFin.ebitdaCr ?? effectiveFin.ebitda ?? ttmFromHist?.ebitda ?? null,
+            ebitdaMargin: effectiveFin.ebitdaMargin != null
+              ? (Number(effectiveFin.ebitdaMargin) > 1 ? Math.round(Number(effectiveFin.ebitdaMargin) * 10) / 10 : Math.round(Number(effectiveFin.ebitdaMargin) * 1000) / 10)
+              : ((ttmFromHist as Record<string, unknown>)?.ebitdaMarginPercent != null
+                ? Math.round(Number((ttmFromHist as Record<string, unknown>).ebitdaMarginPercent) * 10) / 10
+                : (effectiveFin.ebitdaCr && effectiveFin.revenueCr ? Math.round((effectiveFin.ebitdaCr / effectiveFin.revenueCr) * 1000) / 10 : null)),
+            patAdjusted: effectiveFin.netIncomeCr ?? ttmFromHist?.pat ?? null,
+            cfo: effectiveFin.operatingCashflowCr ?? ttmFromHist?.cfo ?? null,
+            pe: screenerPrimary?.peRatio ?? effectiveFin.trailingPE ?? effectiveFin.peRatio ?? null,
             evEbitda: effectiveFin.evEbitda ?? null,
-            roe: effectiveFin.roe ?? null,
+            roe: screenerPrimary?.roePercent ?? effectiveFin.roe ?? null,
             deRatio: effectiveFin.debtToEquity ?? effectiveFin.deRatio ?? null,
-          }
-        ] : [],
+          };
+
+          return [...mappedHist, ttmRow];
+        })() : [],
         // RC-6: Recommendation block — normalizer reads recommendation.currentPrice
         recommendation: effectiveFin?.currentPrice ? {
           currentPrice: effectiveFin.currentPrice,

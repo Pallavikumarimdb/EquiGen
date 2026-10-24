@@ -92,11 +92,61 @@ const TICKER_TO_SCRIP_CODE: Record<string, string> = {
   VEDL:        "500295",
   GRASIM:      "500300",
   ULTRACEMCO:  "532538",
+  // Telecom
+  BHARTIARTL:  "532454",
+  IDEA:        "532822",
+  TATACOMM:    "500483",
+  // Retail & FMCG
+  DMART:       "540376",
+  TRENT:       "500251",
+  VBL:         "540180",
+  COLPAL:      "500074",
+  BERGEPAINT:  "509480",
+  // Electrical & Cables
+  POLYCAB:     "542652",
+  HAVELLS:     "517354",
+  KEI:         "517569",
+  // Capital Goods & Defense
+  BEL:         "500049",
+  HAL:         "541154",
+  SIEMENS:     "500550",
+  ABB:         "500002",
+  BHEL:        "500103",
+  // Power & Energy
+  TATAPOWER:   "500400",
+  ADANIENT:    "512599",
+  ADANIGREEN:  "541450",
+  ADANIENSOL:  "539254",
+  IOC:         "530965",
+  BPCL:        "500547",
+  GAIL:        "532155",
+  // Financial & PSU
+  PFC:         "532810",
+  REC:         "532955",
+  RECLTD:      "532955",
+  IRFC:        "543257",
+  CANBK:       "532483",
+  BANKBARODA:  "532134",
+  PNB:         "532461",
+  IDFCFIRSTB:  "539437",
+  AUBANK:      "540611",
+  MUTHOOTFIN:  "533398",
+  SHRIRAMFIN:  "511218",
+  // Aviation & Travel
+  INDIGO:      "539448",
+  IRCTC:       "542830",
+  // Real Estate & Cement
+  DLF:         "532868",
+  AMBUJACEM:   "500425",
+  SHREECEM:    "500387",
+  JINDALSTEL:  "532286",
+  TVSMOTOR:    "532343",
   // New-age
   ETERNAL:     "543258",
   ZOMATO:      "543320",
   NYKAA:       "543384",
   PAYTM:       "543396",
+  SWIGGY:      "544280",
   TATACONSUM:  "500800",
 };
 

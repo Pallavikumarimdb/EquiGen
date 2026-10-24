@@ -12,11 +12,39 @@
 import { webScraperClient } from "@/lib/scraping/puppeteer-client";
 
 export interface ScreenerMetricSeries {
-  period: string; // e.g. "Mar 2020", "Mar 2021", ...
-  sales: number | null;   // Cr — null when not scraped
-  ebitda: number | null;  // Cr
-  pat: number | null;     // Cr
+  period: string; // e.g. "Mar 2022", "Mar 2023", "Mar 2024", "Mar 2025", "Mar 2026", "TTM"
+  sales: number | null;   // Cr
+  ebitda: number | null;  // Cr (Operating Profit / Financing Profit)
+  ebitdaMarginPercent?: number | null; // % (OPM % / Financing Margin %)
+  pat: number | null;     // Cr (Net Profit)
   eps: number | null;     // Rs
+  cfo?: number | null;    // Cr (Cash from Operating Activity)
+  equity?: number | null; // Cr (Net Worth: Equity Capital + Reserves)
+  borrowings?: number | null; // Cr
+  totalAssets?: number | null; // Cr
+}
+
+export interface ScreenerWorkingCapital {
+  debtorDays: number | null;
+  inventoryDays: number | null;
+  daysPayable: number | null;
+  cashConversionCycle: number | null;
+  workingCapitalDays: number | null;
+  rocePercent: number | null;
+}
+
+export interface ScreenerBalanceSheetSummary {
+  equityCapitalCr: number | null;
+  reservesCr: number | null;
+  netWorthCr: number | null;
+  borrowingsCr: number | null;
+  otherLiabilitiesCr: number | null;
+  totalLiabilitiesCr: number | null;
+  fixedAssetsCr: number | null;
+  cwipCr: number | null;
+  investmentsCr: number | null;
+  otherAssetsCr: number | null;
+  totalAssetsCr: number | null;
 }
 
 export interface ScreenerShareholding {
@@ -43,6 +71,8 @@ export interface ScreenerProfile {
   low52W?: number | null;
   sharesOutstandingCr?: number | null;
   historicalSeries: ScreenerMetricSeries[];
+  workingCapital?: ScreenerWorkingCapital | null;
+  balanceSheet?: ScreenerBalanceSheetSummary | null;
   shareholding: ScreenerShareholding;
   fetchedAt: string;
   /** true when data was retrieved from live scrape; false if the scrape failed */
@@ -77,6 +107,8 @@ export async function fetchScreenerProfile(
     low52W: null,
     sharesOutstandingCr: null,
     historicalSeries: [],
+    workingCapital: null,
+    balanceSheet: null,
     shareholding: {
       promoters: null,
       fii: null,
@@ -192,6 +224,9 @@ export async function fetchScreenerProfile(
   const dii = extractNumberAfter(rawText, "DIIs");
   const publicHolding = extractNumberAfter(rawText, "Public");
 
+  // Parse structured statement tables (P&L, Balance Sheet, Cash Flow, Ratios)
+  const tablesParsed = parseScreenerTables(rawHtml);
+
   return {
     ticker: upperTicker,
     companyName: upperTicker,
@@ -207,7 +242,9 @@ export async function fetchScreenerProfile(
     high52W,
     low52W,
     sharesOutstandingCr,
-    historicalSeries: parseHistoricalSeries(rawText),
+    historicalSeries: tablesParsed.historicalSeries,
+    workingCapital: tablesParsed.workingCapital,
+    balanceSheet: tablesParsed.balanceSheet,
     shareholding: {
       promoters: promoters || null,
       fii: fii || null,
@@ -258,27 +295,154 @@ function extractNumberAfter(text: string, label: string): number | null {
 }
 
 /**
- * Parses the financial summary table from Screener.in's HTML text.
- * Returns an empty array if the table structure cannot be found — never returns fake data.
+ * Parses financial tables (Profit & Loss, Balance Sheet, Cash Flow, Ratios)
+ * from Screener.in's HTML to build authentic multi-year audited statement series.
  */
-function parseHistoricalSeries(text: string): ScreenerMetricSeries[] {
-  // Screener.in renders a "Profit & Loss" table with years as columns.
-  // The text dump may contain patterns like "Mar 2020 ... Mar 2021 ... Sales ... EBITDA ...".
-  // This is a best-effort parser; returns empty array if structure not found.
-  const yearMatches = text.match(/Mar\s+20\d{2}/g);
-  if (!yearMatches || yearMatches.length === 0) return [];
+function parseScreenerTables(html: string): {
+  historicalSeries: ScreenerMetricSeries[];
+  workingCapital: ScreenerWorkingCapital | null;
+  balanceSheet: ScreenerBalanceSheetSummary | null;
+} {
+  function parseTable(sectionId: string): { headers: string[]; rows: Record<string, (number | null)[]> } | null {
+    const sectionRegex = new RegExp(`<section id="${sectionId}"[\\s\\S]*?<\\/section>`, "i");
+    const sectionMatch = html.match(sectionRegex);
+    if (!sectionMatch) return null;
+    const tableMatch = sectionMatch[0].match(/<table[\\s\\S]*?<\/table>/i);
+    if (!tableMatch) return null;
+    const tableHtml = tableMatch[0];
 
-  // Deduplicate years and take the most recent 5
-  const years = [...new Set(yearMatches)].slice(-5);
+    const theadMatch = tableHtml.match(/<thead[\\s\\S]*?<\/thead>/i);
+    const headers: string[] = [];
+    if (theadMatch) {
+      const thMatches = theadMatch[0].match(/<th[\\s\\S]*?<\/th>/gi) || [];
+      for (const th of thMatches) {
+        const text = th.replace(/<[^>]+>/g, "").trim();
+        if (text) headers.push(text);
+      }
+    }
 
-  // Try to extract Sales row values (very naive — proper parsing requires the full HTML DOM)
-  // A robust implementation would use cheerio/puppeteer to parse the <table> structure.
-  // For now, return periods with null values so callers know we attempted but got incomplete data.
-  return years.map((period) => ({
-    period,
-    sales: null,
-    ebitda: null,
-    pat: null,
-    eps: null,
-  }));
+    const tbodyMatch = tableHtml.match(/<tbody[\\s\\S]*?<\/tbody>/i);
+    const rows: Record<string, (number | null)[]> = {};
+    if (tbodyMatch) {
+      const trMatches = tbodyMatch[0].match(/<tr[\\s\\S]*?<\/tr>/gi) || [];
+      for (const tr of trMatches) {
+        const tdMatches = tr.match(/<td[\\s\\S]*?<\/td>/gi) || [];
+        if (tdMatches.length < 2) continue;
+        const firstTd = tdMatches[0];
+        if (!firstTd) continue;
+        const rowName = firstTd.replace(/<[^>]+>/g, "").replace(/&nbsp;|\+/g, "").replace(/\s+/g, " ").trim();
+        const values: (number | null)[] = [];
+        for (let i = 1; i < tdMatches.length; i++) {
+          const tdVal = tdMatches[i];
+          if (!tdVal) {
+            values.push(null);
+            continue;
+          }
+          const valText = tdVal.replace(/<[^>]+>/g, "").replace(/,/g, "").replace(/%/g, "").trim();
+          const parsed = parseFloat(valText);
+          values.push(isNaN(parsed) ? null : parsed);
+        }
+        rows[rowName] = values;
+      }
+    }
+    return { headers, rows };
+  }
+
+  const pl = parseTable("profit-loss");
+  const bs = parseTable("balance-sheet");
+  const cf = parseTable("cash-flow");
+  const ratios = parseTable("ratios");
+
+  const allSeries: ScreenerMetricSeries[] = [];
+  if (pl && pl.headers.length > 0) {
+    const salesRow = pl.rows["Sales"] || pl.rows["Revenue"] || [];
+    const ebitdaRow = pl.rows["Operating Profit"] || pl.rows["Financing Profit"] || [];
+    const opmRow = pl.rows["OPM %"] || pl.rows["Financing Margin %"] || [];
+    const patRow = pl.rows["Net Profit"] || [];
+    const epsRow = pl.rows["EPS in Rs"] || [];
+
+    const bsHeaders = bs?.headers || [];
+    const eqCapRow = bs?.rows["Equity Capital"] || [];
+    const resRow = bs?.rows["Reserves"] || [];
+    const debtRow = bs?.rows["Borrowings"] || bs?.rows["Borrowing"] || [];
+    const assetsRow = bs?.rows["Total Assets"] || [];
+
+    const cfHeaders = cf?.headers || [];
+    const cfoRow = cf?.rows["Cash from Operating Activity"] || [];
+
+    for (let i = 0; i < pl.headers.length; i++) {
+      const period = pl.headers[i];
+      if (!period) continue;
+
+      const bsIdx = bsHeaders.indexOf(period);
+      const eqCap = bsIdx !== -1 && eqCapRow[bsIdx] != null ? eqCapRow[bsIdx] : null;
+      const res = bsIdx !== -1 && resRow[bsIdx] != null ? resRow[bsIdx] : null;
+      const equity = (eqCap != null || res != null) ? (eqCap || 0) + (res || 0) : null;
+      const borrowings = bsIdx !== -1 && debtRow[bsIdx] != null ? debtRow[bsIdx] : null;
+      const totalAssets = bsIdx !== -1 && assetsRow[bsIdx] != null ? assetsRow[bsIdx] : null;
+
+      const cfIdx = cfHeaders.indexOf(period);
+      const cfo = cfIdx !== -1 && cfoRow[cfIdx] != null ? cfoRow[cfIdx] : null;
+
+      allSeries.push({
+        period,
+        sales: salesRow[i] ?? null,
+        ebitda: ebitdaRow[i] ?? null,
+        ebitdaMarginPercent: opmRow[i] ?? null,
+        pat: patRow[i] ?? null,
+        eps: epsRow[i] ?? null,
+        equity,
+        borrowings,
+        totalAssets,
+        cfo,
+      });
+    }
+  }
+
+  // Deduplicate and take the most recent 5 periods (e.g. FY23, FY24, FY25, FY26, TTM)
+  const historicalSeries = allSeries.slice(-5);
+
+  let workingCapital: ScreenerWorkingCapital | null = null;
+  if (ratios && ratios.headers.length > 0) {
+    const getLatest = (key: string): number | null => {
+      const arr = ratios.rows[key];
+      if (!Array.isArray(arr) || arr.length === 0) return null;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (arr[i] != null) return arr[i];
+      }
+      return null;
+    };
+
+    workingCapital = {
+      debtorDays: getLatest("Debtor Days"),
+      inventoryDays: getLatest("Inventory Days"),
+      daysPayable: getLatest("Days Payable"),
+      cashConversionCycle: getLatest("Cash Conversion Cycle"),
+      workingCapitalDays: getLatest("Working Capital Days"),
+      rocePercent: getLatest("ROCE %"),
+    };
+  }
+
+  let balanceSheet: ScreenerBalanceSheetSummary | null = null;
+  if (bs && bs.headers.length > 0) {
+    const lastIdx = bs.headers.length - 1;
+    const eqCap = bs.rows["Equity Capital"]?.[lastIdx] ?? null;
+    const res = bs.rows["Reserves"]?.[lastIdx] ?? null;
+    const netWorth = (eqCap != null || res != null) ? (eqCap || 0) + (res || 0) : null;
+    balanceSheet = {
+      equityCapitalCr: eqCap,
+      reservesCr: res,
+      netWorthCr: netWorth,
+      borrowingsCr: bs.rows["Borrowings"]?.[lastIdx] ?? bs.rows["Borrowing"]?.[lastIdx] ?? null,
+      otherLiabilitiesCr: bs.rows["Other Liabilities"]?.[lastIdx] ?? null,
+      totalLiabilitiesCr: bs.rows["Total Liabilities"]?.[lastIdx] ?? null,
+      fixedAssetsCr: bs.rows["Fixed Assets"]?.[lastIdx] ?? null,
+      cwipCr: bs.rows["CWIP"]?.[lastIdx] ?? null,
+      investmentsCr: bs.rows["Investments"]?.[lastIdx] ?? null,
+      otherAssetsCr: bs.rows["Other Assets"]?.[lastIdx] ?? null,
+      totalAssetsCr: bs.rows["Total Assets"]?.[lastIdx] ?? null,
+    };
+  }
+
+  return { historicalSeries, workingCapital, balanceSheet };
 }
