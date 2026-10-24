@@ -1,0 +1,24 @@
+{
+  "name": "@equigen/critical-alerts-engine",
+  "version": "1.0.0",
+  "description": "Standalone, re-usable Critical Alerts Engine and Real-Time Corporate Disclosures Feed for Indian Equities (BSE/NSE)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/standalone-runner.js",
+    "dev": "tsx src/standalone-runner.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "equity-research",
+    "bse",
+    "nse",
+    "critical-alerts",
+    "corporate-filings",
+    "sebi",
+    "whatsapp-notifications"
+  ],
+  "author": "EquiGen",
+  "license": "UNLICENSED"
+}
