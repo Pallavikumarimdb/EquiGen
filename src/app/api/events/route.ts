@@ -91,8 +91,13 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    console.error("[GET /api/events] Error:", msg);
-    return NextResponse.json({ error: "Failed to fetch market events." }, { status: 500 });
+    console.warn("[GET /api/events] Soft fallback on error:", msg);
+    return NextResponse.json({
+      events: [],
+      count: 0,
+      tenantOrgId: session.orgId,
+      error: "Temporarily unavailable",
+    });
   }
 }
 
