@@ -389,7 +389,7 @@ export function computeForensicQuality(input: ForensicInputFinancials): Forensic
         }
       }
     }
-  } else if (years.length === 0 && isKnown(input.tradeReceivablesCr) && isKnown(input.revenueCr) && input.revenueCr > 0) {
+  } else if (isKnown(input.tradeReceivablesCr) && isKnown(input.revenueCr) && input.revenueCr > 0) {
     // Single-period DSO audit when two-year receivables series is not broken out
     assessed.push("Trade receivables & DSO audit");
     const dsoDays = Math.round((input.tradeReceivablesCr / input.revenueCr) * 365);
@@ -597,8 +597,9 @@ function pickTwoMostRecentWithReceivables(
 ): { newer: (typeof years)[number]; older: (typeof years)[number] } | null {
   const withReceivables = years.filter((y) => isKnown(y.receivablesCr));
   if (withReceivables.length < 2) return null;
+  const n = withReceivables.length;
   return {
-    newer: withReceivables[0],
-    older: withReceivables[1],
+    newer: withReceivables[n - 1],
+    older: withReceivables[n - 2],
   };
 }

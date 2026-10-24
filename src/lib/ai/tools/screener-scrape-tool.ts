@@ -307,26 +307,26 @@ function parseScreenerTables(html: string): {
     const sectionRegex = new RegExp(`<section id="${sectionId}"[\\s\\S]*?<\\/section>`, "i");
     const sectionMatch = html.match(sectionRegex);
     if (!sectionMatch) return null;
-    const tableMatch = sectionMatch[0].match(/<table[\\s\\S]*?<\/table>/i);
+    const tableMatch = sectionMatch[0].match(/<table[\s\S]*?<\/table>/i);
     if (!tableMatch) return null;
     const tableHtml = tableMatch[0];
 
-    const theadMatch = tableHtml.match(/<thead[\\s\\S]*?<\/thead>/i);
+    const theadMatch = tableHtml.match(/<thead[\s\S]*?<\/thead>/i);
     const headers: string[] = [];
     if (theadMatch) {
-      const thMatches = theadMatch[0].match(/<th[\\s\\S]*?<\/th>/gi) || [];
+      const thMatches = theadMatch[0].match(/<th[\s\S]*?<\/th>/gi) || [];
       for (const th of thMatches) {
         const text = th.replace(/<[^>]+>/g, "").trim();
         if (text) headers.push(text);
       }
     }
 
-    const tbodyMatch = tableHtml.match(/<tbody[\\s\\S]*?<\/tbody>/i);
+    const tbodyMatch = tableHtml.match(/<tbody[\s\S]*?<\/tbody>/i);
     const rows: Record<string, (number | null)[]> = {};
     if (tbodyMatch) {
-      const trMatches = tbodyMatch[0].match(/<tr[\\s\\S]*?<\/tr>/gi) || [];
+      const trMatches = tbodyMatch[0].match(/<tr[\s\S]*?<\/tr>/gi) || [];
       for (const tr of trMatches) {
-        const tdMatches = tr.match(/<td[\\s\\S]*?<\/td>/gi) || [];
+        const tdMatches = tr.match(/<td[\s\S]*?<\/td>/gi) || [];
         if (tdMatches.length < 2) continue;
         const firstTd = tdMatches[0];
         if (!firstTd) continue;
@@ -405,7 +405,11 @@ function parseScreenerTables(html: string): {
   let workingCapital: ScreenerWorkingCapital | null = null;
   if (ratios && ratios.headers.length > 0) {
     const getLatest = (key: string): number | null => {
-      const arr = ratios.rows[key];
+      const foundKey = Object.keys(ratios.rows).find(
+        (k) => k.toLowerCase() === key.toLowerCase() || k.toLowerCase().startsWith(key.toLowerCase())
+      );
+      if (!foundKey) return null;
+      const arr = ratios.rows[foundKey];
       if (!Array.isArray(arr) || arr.length === 0) return null;
       for (let i = arr.length - 1; i >= 0; i--) {
         if (arr[i] != null) return arr[i];
@@ -425,7 +429,13 @@ function parseScreenerTables(html: string): {
 
   let balanceSheet: ScreenerBalanceSheetSummary | null = null;
   if (bs && bs.headers.length > 0) {
-    const lastIdx = bs.headers.length - 1;
+    let lastIdx = bs.headers.length - 1;
+    for (let i = bs.headers.length - 1; i >= 0; i--) {
+      if (bs.rows["Total Assets"]?.[i] != null || bs.rows["Reserves"]?.[i] != null) {
+        lastIdx = i;
+        break;
+      }
+    }
     const eqCap = bs.rows["Equity Capital"]?.[lastIdx] ?? null;
     const res = bs.rows["Reserves"]?.[lastIdx] ?? null;
     const netWorth = (eqCap != null || res != null) ? (eqCap || 0) + (res || 0) : null;

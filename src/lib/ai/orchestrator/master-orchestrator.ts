@@ -721,7 +721,7 @@ export class MasterOrchestrator {
         operatingCashflowCr: (yahooFin as unknown as Record<string, unknown>)?.operatingCashflowCr ?? (baseFin as unknown as Record<string, unknown>)?.operatingCashflowCr ?? null,
       } as unknown as (ExtractedFinancials & Record<string, unknown>);
 
-      // Reconcile authoritative metrics from Screener / primary profile (e.g. ROE, Book Value, Shares)
+      // Reconcile authoritative metrics from Screener / primary profile (e.g. ROE, Book Value, Shares, Historical Series, Balance Sheet, Working Capital)
       if (screenerPrimary?.isLiveData && effectiveFin) {
         if (screenerPrimary.roePercent != null) effectiveFin.roe = screenerPrimary.roePercent;
         if (screenerPrimary.bookValue != null) effectiveFin.bookValuePerShare = screenerPrimary.bookValue;
@@ -734,17 +734,65 @@ export class MasterOrchestrator {
             effectiveFin.sharesOutstandingCr = screenerPrimary.sharesOutstandingCr;
           }
         }
+        if (Array.isArray(screenerPrimary.historicalSeries) && screenerPrimary.historicalSeries.length > 0) {
+          effectiveFin.historicalSeries = screenerPrimary.historicalSeries as unknown as typeof effectiveFin.historicalSeries;
+        }
+        if (screenerPrimary.workingCapital) {
+          effectiveFin.workingCapital = screenerPrimary.workingCapital;
+        }
+        if (screenerPrimary.balanceSheet) {
+          effectiveFin.balanceSheet = screenerPrimary.balanceSheet;
+          if (effectiveFin.totalDebtCr == null && screenerPrimary.balanceSheet.borrowingsCr != null) {
+            effectiveFin.totalDebtCr = screenerPrimary.balanceSheet.borrowingsCr;
+          }
+          if (!effectiveFin.balanceSheetLines) {
+            const lastSales = Array.isArray(screenerPrimary.historicalSeries) && screenerPrimary.historicalSeries.length > 0
+              ? screenerPrimary.historicalSeries[screenerPrimary.historicalSeries.length - 1]?.sales ?? 0
+              : 0;
+            effectiveFin.balanceSheetLines = {
+              totalAssetsCr: screenerPrimary.balanceSheet.totalAssetsCr ?? null,
+              totalLiabilitiesCr: screenerPrimary.balanceSheet.totalLiabilitiesCr ?? null,
+              totalShareholdersEquityCr: screenerPrimary.balanceSheet.netWorthCr ?? null,
+              retainedEarningsCr: screenerPrimary.balanceSheet.reservesCr ?? null,
+              reservesAndSurplusCr: screenerPrimary.balanceSheet.reservesCr ?? null,
+              totalCurrentAssetsCr: screenerPrimary.balanceSheet.otherAssetsCr ?? null,
+              totalCurrentLiabilitiesCr: screenerPrimary.balanceSheet.otherLiabilitiesCr ?? null,
+              tradeReceivablesCr: screenerPrimary.workingCapital?.debtorDays && lastSales > 0
+                ? Math.round((screenerPrimary.workingCapital.debtorDays / 365) * lastSales)
+                : null,
+            };
+          }
+        }
+        if (!effectiveFin.shareholding && screenerPrimary.shareholding) {
+          effectiveFin.shareholding = {
+            promoters: screenerPrimary.shareholding.promoters,
+            fii: screenerPrimary.shareholding.fii,
+            dii: screenerPrimary.shareholding.dii,
+            institutional: (screenerPrimary.shareholding.fii != null && screenerPrimary.shareholding.dii != null)
+              ? Number((screenerPrimary.shareholding.fii + screenerPrimary.shareholding.dii).toFixed(2))
+              : null,
+            public: screenerPrimary.shareholding.public,
+          };
+        }
+        if (effectiveFin.operatingCashflowCr == null && Array.isArray(screenerPrimary.historicalSeries)) {
+          const latestCfoItem = [...screenerPrimary.historicalSeries].reverse().find(h => h.cfo != null);
+          if (latestCfoItem?.cfo != null) {
+            effectiveFin.operatingCashflowCr = latestCfoItem.cfo;
+          }
+        }
       }
 
       // Forensic & Governance Quality Audit
       let forensicAnalysis = null;
       try {
+        const rawBse = docOutRec.bseFinancials as Record<string, unknown> | undefined;
+        const bseDataToPass = (rawBse?.isLiveData ? rawBse : screenerPrimary) ?? screenerPrimary;
         const fResult = await forensicAgent.run({
           planId,
           ticker,
           companyName,
           financials: effectiveFin,
-          bseData: (docOutRec.bseFinancials as Record<string, unknown>) ?? screenerPrimary,
+          bseData: bseDataToPass,
           documentData: documentOutput,
           apiKey,
         });
