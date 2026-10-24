@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Sparkles,
   Sliders,
@@ -26,6 +26,8 @@ import { ForensicAuditCard } from "../shared/ForensicAuditCard";
 import { ValuationBandsChart } from "../shared/ValuationBandsChart";
 import { WorkingCapitalCard } from "../shared/WorkingCapitalCard";
 import { SotpBreakdownCard } from "../shared/SotpBreakdownCard";
+import { CriticalAlertBanner, type AlertBannerEvent } from "../events/CriticalAlertBanner";
+import { CompanyEventsTimeline, type TimelineEvent } from "../events/CompanyEventsTimeline";
 import { FileText } from "lucide-react";
 import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 import {
@@ -85,6 +87,73 @@ export function UnifiedReportView({
 
   const isApproved = status === "approved" || status === "published" || Boolean(approvedAt);
   const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
+  const [criticalAlert, setCriticalAlert] = useState<AlertBannerEvent | null>(null);
+  const [timelineEvents, setTimelineEvents] = useState<TimelineEvent[]>([]);
+
+  useEffect(() => {
+    const activeTicker = ticker || reportData?.company?.ticker;
+    if (!activeTicker) return;
+
+    fetch(`/api/events?ticker=${encodeURIComponent(activeTicker)}&limit=25`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.events && Array.isArray(data.events)) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const mapped: TimelineEvent[] = data.events.map((ev: any) => ({
+            id: ev.id,
+            ticker: ev.ticker,
+            headline: ev.headline,
+            category: ev.category,
+            criticalCategory: ev.criticalCategory,
+            description: ev.description,
+            pdfUrl: ev.pdfUrl,
+            filingTime: ev.filingTime,
+            isCritical: Boolean(ev.isCritical),
+            verified: Boolean(ev.sourceTier === "tier_1_exchange" || ev.exchange),
+            source: ev.sourceTier === "tier_3_media" ? "news" : "exchange_filing",
+          }));
+          setTimelineEvents(mapped);
+
+          const critical = mapped.find((m) => m.isCritical);
+          if (critical) {
+            setCriticalAlert({
+              id: critical.id,
+              ticker: critical.ticker,
+              companyName: companyName || activeTicker,
+              headline: critical.headline,
+              category: critical.category,
+              criticalCategory: critical.criticalCategory,
+              pdfUrl: critical.pdfUrl,
+              filingTime: critical.filingTime,
+              verified: critical.verified,
+            });
+          }
+        }
+      })
+      .catch((err) => console.warn("[UnifiedReportView] Events fetch error:", err));
+  }, [ticker, reportData?.company?.ticker, companyName]);
+
+  const combinedTimelineEvents: TimelineEvent[] = useMemo(() => {
+    if (timelineEvents.length > 0) return timelineEvents;
+
+    // Fallback: extract from reportData dataSources if API had no events yet
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const bseFilings = (reportData as any)?.dataSources?.bseResult?.filings || [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return bseFilings.map((f: any, idx: number) => ({
+      id: `filing_${idx}`,
+      ticker: ticker || reportData?.company?.ticker,
+      headline: f.title || f.category || "Exchange Announcement",
+      category: f.type || "Filing",
+      criticalCategory: null,
+      description: null,
+      pdfUrl: f.url,
+      filingTime: f.date || new Date().toISOString(),
+      isCritical: false,
+      verified: true,
+      source: "exchange_filing" as const,
+    }));
+  }, [timelineEvents, reportData, ticker]);
 
   useEffect(() => {
     setComplianceMode(getStoredComplianceMode());
@@ -150,6 +219,14 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
 
   return (
     <div className="space-y-5 animate-fadeIn">
+      {/* ── 0. High-Priority Critical Exchange Alert Banner ──────────────── */}
+      {criticalAlert && (
+        <CriticalAlertBanner
+          initialAlert={criticalAlert}
+          onDismiss={() => setCriticalAlert(null)}
+        />
+      )}
+
       {/* ── 1. Universal Financial Hero ───────────────────────────────────── */}
       <FinancialHero
         reportData={reportData}
@@ -944,6 +1021,14 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
             <div>Report ID: {reportData?.company?.ticker || "EQUIGEN-REPORT-001"}</div>
             <div>Regulation Code: SEBI(RA)REG2014-SYS-VERIFIED</div>
             <div>Audit Status: PASSED ALL CHECKS</div>
+          </div>
+
+          {/* Real-time Exchange Disclosures & Corporate Filings Timeline */}
+          <div className="pt-4 border-t border-[#EFECE6]">
+            <CompanyEventsTimeline
+              events={combinedTimelineEvents}
+              ticker={ticker || reportData?.company?.ticker}
+            />
           </div>
         </div>
       )}

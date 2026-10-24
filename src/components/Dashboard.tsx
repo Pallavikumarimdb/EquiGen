@@ -9,6 +9,8 @@ import { AgentChatView } from "./dashboard/views/AgentChatView";
 import { SignoffModal } from "./dashboard/SignoffModal";
 import { UnifiedReportView } from "./dashboard/views/UnifiedReportView";
 import { StockScreener } from "./dashboard/StockScreener";
+import { AlertToast } from "./dashboard/events/AlertToast";
+import { EventFeedLanes } from "./dashboard/events/EventFeedLanes";
 import {
   DashboardHistoryItem,
   UserSessionProfile,
@@ -27,16 +29,14 @@ import {
 
 interface DashboardProps {
   initialReportId?: string;
-  initialViewMode?: "report" | "agent" | "screener";
+  initialViewMode?: "report" | "agent" | "screener" | "events";
 }
 
 export default function Dashboard({ initialReportId, initialViewMode = "report" }: DashboardProps) {
   const router = useRouter();
 
-
-
-  // Navigation & Primary View Mode (Report vs Agent vs Screener)
-  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener">(initialViewMode);
+  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events)
+  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events">(initialViewMode);
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("split");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
@@ -68,10 +68,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
   // URL Synchronization Helper (shallow SPA update without triggering Next.js route remount)
-  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener") => {
+  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events") => {
     if (typeof window === "undefined") return;
 
-    if (mode === "screener") {
+    if (mode === "screener" || mode === "events") {
       return;
     }
 
@@ -905,7 +905,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
   const ticker = reportData?.company?.ticker || undefined;
 
-  const handleViewModeChange = (mode: "report" | "agent" | "screener") => {
+  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events") => {
     setActiveViewMode(mode);
     if (activeReportId) {
       syncUrl(activeReportId, mode);
@@ -981,6 +981,13 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
             <StockScreener
               onLaunchResearch={handleLaunchResearchFromScreener}
             />
+          </main>
+        ) : activeViewMode === "events" ? (
+          /* Live Disclosures & Corporate Filings Feed */
+          <main className="flex-1 flex flex-col h-full min-w-0 overflow-y-auto p-4 sm:p-6 bg-[#FAF8F5] animate-fadeIn">
+            <div className="max-w-7xl w-full mx-auto">
+              <EventFeedLanes />
+            </div>
           </main>
         ) : activeViewMode === "report" || (!activeReportId && !reportData && history.length === 0) ? (
           /* Unified Report View & Universe Empty State: Complete Equity Research Report Page */
@@ -1081,6 +1088,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         defaultSebiRegNo={sebiRegNo}
         onSignoffSuccess={handleSignoffSuccess}
       />
+
+      {/* ── Real-Time Global Critical Alert Toast (SSE) ───────────────── */}
+      <AlertToast />
 
       {/* ── Toast Notifications ────────────────────────────────────────── */}
       <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">

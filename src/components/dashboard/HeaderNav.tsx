@@ -15,6 +15,7 @@ import {
   Shield,
   CreditCard,
   ChevronDown,
+  Bell,
 } from "lucide-react";
 import { UserSessionProfile } from "./types";
 import {
@@ -24,8 +25,8 @@ import {
 } from "@/lib/compliance/compliance-mode";
 
 interface HeaderNavProps {
-  activeViewMode: "report" | "agent" | "screener";
-  onViewModeChange: (mode: "report" | "agent" | "screener") => void;
+  activeViewMode: "report" | "agent" | "screener" | "events";
+  onViewModeChange: (mode: "report" | "agent" | "screener" | "events") => void;
   activeCompanyName?: string;
   activeTicker?: string;
   onOpenNewResearch: () => void;
@@ -142,6 +143,20 @@ export function HeaderNav({
           >
             <BarChart3 className="w-3.5 h-3.5 text-indigo-500" />
             <span>Screener</span>
+          </button>
+
+          <button
+            onClick={() => onViewModeChange("events")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+              activeViewMode === "events"
+                ? "bg-[#1A1917] text-white font-bold shadow-xs"
+                : "text-[#6E695E] hover:text-[#1A1917]"
+            }`}
+            title="Real-time Exchange Disclosures & Event Feed"
+          >
+            <Bell className="w-3.5 h-3.5 text-amber-500" />
+            <span>Disclosures</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
           </button>
         </div>
       </div>
