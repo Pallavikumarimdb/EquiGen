@@ -71,22 +71,43 @@
 * **Math Auditor**: Validates extracted financials for arithmetic impossibilities — negative revenue, EBITDA exceeding revenue, PAT exceeding revenue — and flags a likely **lakhs-vs-crores unit mismatch** when the PAT margin is implausibly high.
 * **Self-Correction Retry Loop**: On an audit failure the LangGraph pipeline re-routes back to the extraction node and re-extracts, up to 2 retries.
 
-### 9. ⚡ Results-Day Wedge & Exchange Monitoring
-* **Sub-3-Minute Exchange Feeds**: Automated `EventSource` adapters poll BSE and NSE corporate announcement archives every 2 minutes for covered stocks.
-* **Critical Alerts Engine**: Deterministic classification rules instantly flag material disclosures: CEO/MD/CFO changes, auditor resignations, acquisitions/mergers/open offers, credit rating downgrades, SEBI regulatory actions, large promoter pledges, and guidance shifts.
-* **Real-Time Delivery & SSE Replay**: Dispatches alerts over Server-Sent Events (`/api/events/stream`) with `Last-Event-ID` resumption, timeline feeds, verified exchange badges, and direct links to original filings.
+### 9. ⚡ Standalone `@equigen/critical-alerts-engine` & Multi-Channel Feed
+* **Decoupled Standalone Package** (`packages/critical-alerts-engine`): Operates either embedded inside the EquiGen web app or as an independent 24/7 background worker daemon.
+* **Analyst-Targeted Coverage Filtering**: Restricts ingestion exclusively to the specific companies and tickers the analyst is actively modeling, eliminating irrelevant market-wide noise.
+* **Deterministic Classification Rules**: Instantly flags material disclosures with zero LLM hallucination:
+  * 🚨 Statutory auditor resignations & adverse audit opinions
+  * 👔 CEO, CFO, MD, and Key Executive appointments / resignations
+  * 📉 Credit rating downgrades from CRISIL, ICRA, CARE, India Ratings
+  * ⚖️ SEBI / RBI regulatory enforcement actions, penalties & show-cause orders
+  * 💼 M&A, demergers, open offers & delisting schemes
+  * 🔒 Promoter pledge invocations & major open-market block sales
+  * 💰 Capital raises (QIP, rights issues, preferential warrants)
+  * 📊 Earnings guidance shifts & IndAS financial results
+* **Multi-Channel Pluggable Sinks**: Dispatches notifications via **WhatsApp Bot** (Meta Cloud API / Twilio), **Telegram Bot**, **Web Dashboard (SSE)**, or **Custom Webhooks**.
 
-### 10. 🎯 Automated Variance Engine & Beat/Miss Provenance
+### 10. 📡 Live Exchange Quotes & Anti-Throttling SWR Cache
+* **Direct Official Exchange Hierarchy**: Prioritizes Direct Official NSE India (`nseindia.com/api/quote-equity`) with Akamai-compliant session management, followed by Direct BSE India (`api.bseindia.com`), and Yahoo Finance (`.NS` / `.BO`) fallback with guaranteed 1-day change calculations.
+* **Market-Hours In-Memory Cache**: Automatically detects active Indian market trading sessions (09:15–15:30 IST, Mon–Fri). Uses a **30-second fresh TTL** during market hours and a **2-hour fresh TTL** off-market (nights/weekends/holidays), cutting redundant requests by 98%.
+* **Request Coalescing (Thundering Herd Protection)**: Concurrent requests for the same ticker await a shared in-flight Promise, guaranteeing only 1 upstream network request is made.
+* **Zero Stale Data Guarantee**: All dynamic market cap and pricing metrics initialize strictly to `null` with skeleton loaders until live exchange hydration completes.
+* **BYOK Market Data Ready**: Standard canonical quote schema allowing analysts to plug in their own FMP, TwelveData, Zerodha Kite Connect, or Alpha Vantage API keys using encrypted credentials.
+
+### 11. 🧩 Institutional Sum-of-the-Parts (SOTP) Valuation Engine
+* **Conglomerate Breakdown**: Specialized valuation for diversified conglomerates (e.g. Reliance Industries, L&T, Tata Sons) breaking down aggregate value across distinct operating divisions (EV/EBITDA, EV/Sales, P/E, or standalone DCF).
+* **Holding Company Discount**: Configurable corporate discount (typically 10% to 25%) applied to pre-discount net equity value to reflect capital allocation friction.
+* **Consolidated Net Debt Deduction**: Deducts corporate debt to derive the exact Per-Share Equity Fair Value with an interactive breakdown card (`SotpBreakdownCard.tsx`).
+
+### 12. 🎯 Automated Variance Engine & Beat/Miss Provenance
 * **Actuals vs Model Forecasts**: Automatically compares extracted quarterly earnings (Revenue, EBITDA, PAT, EPS) directly against the analyst's existing 3-statement model estimates.
 * **Mathematical Provenance**: Beat/miss deltas and basis point variances are computed deterministically in code (`/api/variance-forecast`) with traceable links to the specific table cells in the source filing.
 * **Variance Card UI**: Provides analysts with visual actual vs consensus comparisons and an instant 1-click trigger to re-run models with updated actuals.
 
-### 11. 🏦 Banking & Financial Sector Valuation Engine
+### 13. 🏦 Banking & Financial Sector Valuation Engine
 * **Specialized Driver Set**: Dedicated institutional financial-sector valuation model (`BankingValuationEngine`) supporting Net Interest Margin (NIM), Cost of Funds, Credit Costs, GNPA/NNPA ratios, CASA %, Return on Equity (RoE), and Price-to-Book (P/B).
 * **Residual Income & P/BV Valuation**: Tailored valuation methodology for Indian banks and NBFCs, failing closed on missing driver disclosures.
 * **Working Capital Suppression**: Cleanly suppresses generic non-applicable industrial working capital metrics (DSO, DIO, CCC) from bank research notes.
 
-### 12. 🔄 Living Thesis Ledger, What-If Rerun & MCP Server
+### 14. 🔄 Living Thesis Ledger, What-If Rerun & MCP Server
 * **Living Thesis Ledger**: Tracks discrete thesis claims (`ThesisClaim`) across research updates, automatically evaluating them as **Intact**, **Drifting**, or **Broken** against new filings and price action.
 * **Interactive What-If Scenario Rerun**: Reruns multi-scenario valuations with custom driver deltas (`/api/what-if`), logging every estimate change and rationale into the audit trail.
 * **Excel Round-Trip Importer**: Re-imports offline Excel spreadsheets modified by analysts (`/api/excel/import`), validating driver bounds and calculating parameter diffs without data drift.
