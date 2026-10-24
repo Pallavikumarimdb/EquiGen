@@ -28,6 +28,11 @@ import {
 } from "lucide-react";
 import { PersonaType } from "../types";
 import { EquityResearchData } from "@/types";
+import {
+  getStoredComplianceMode,
+  getValuationStance,
+  PlatformComplianceMode,
+} from "@/lib/compliance/compliance-mode";
 import { FormattedChatMessage } from "../shared/FormattedChatMessage";
 import { TrajectoryFeed } from "@/components/TrajectoryFeed";
 import { useConversationManager, ChatNode } from "@/hooks/useConversationManager";
@@ -152,6 +157,22 @@ export function AgentChatView({
   const cmp = rec?.currentPrice ?? null;
   const rating = rec?.rating ?? null;
   const upside = rec?.upsidePotential ?? (tp != null && cmp != null && cmp > 0 ? parseFloat((((tp - cmp) / cmp) * 100).toFixed(1)) : null);
+
+  const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
+
+  useEffect(() => {
+    setComplianceMode(getStoredComplianceMode());
+    const handleModeChange = (e: Event) => {
+      const custom = e as CustomEvent<PlatformComplianceMode>;
+      if (custom.detail) setComplianceMode(custom.detail);
+    };
+    window.addEventListener("equigen:compliance-mode-change", handleModeChange);
+    return () => window.removeEventListener("equigen:compliance-mode-change", handleModeChange);
+  }, []);
+
+  const isApproved = status === "approved" || status === "published" || Boolean(rawReportData?.approvedAt);
+  const stance = getValuationStance(rating, complianceMode, isApproved);
+  const tpLabel = complianceMode === "institutional" && isApproved ? "TP" : "FV";
 
   const isUploadJob = cleanPlanId.startsWith("job_") || rawReportData?.sourceType === "upload" || !!rawReportData?.jobId;
 
@@ -590,15 +611,16 @@ export function AgentChatView({
             )}
             {rating && tp != null ? (
               <span
+                title={stance.description}
                 className={`hidden md:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full uppercase shrink-0 border ${
-                  rating.toUpperCase().includes("BUY")
+                  stance.colorScheme === "emerald"
                     ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                    : rating.toUpperCase().includes("SELL")
+                    : stance.colorScheme === "rose"
                     ? "bg-rose-50 text-rose-800 border-rose-200"
                     : "bg-amber-50 text-amber-800 border-amber-200"
                 }`}
               >
-                {rating} · ₹{tp.toLocaleString()} TP
+                {stance.badgeText} · ₹{tp.toLocaleString()} {tpLabel}
                 {upside != null && Math.abs(upside) < 500
                   ? ` (${upside > 0 ? `+${upside}%` : `${upside}%`})`
                   : ""}

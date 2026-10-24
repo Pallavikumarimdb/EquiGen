@@ -17,6 +17,13 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { EquityResearchData } from "@/types";
+import {
+  getStoredComplianceMode,
+  setStoredComplianceMode,
+  getValuationStance,
+  getTargetPriceLabel,
+  PlatformComplianceMode,
+} from "@/lib/compliance/compliance-mode";
 
 interface FinancialHeroProps {
   reportData: EquityResearchData;
@@ -87,6 +94,28 @@ export function FinancialHero({
   const displayRating = rec?.rating || null;
   const cmp = rec?.currentPrice ?? null;
   const targetPrice = rec?.targetPrice;
+
+  // Regulatory Compliance Mode (Institutional SEBI RA vs Quantitative Analytics)
+  const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
+
+  useEffect(() => {
+    setComplianceMode(getStoredComplianceMode());
+    const handleModeChange = (e: Event) => {
+      const custom = e as CustomEvent<PlatformComplianceMode>;
+      if (custom.detail) setComplianceMode(custom.detail);
+    };
+    window.addEventListener("equigen:compliance-mode-change", handleModeChange);
+    return () => window.removeEventListener("equigen:compliance-mode-change", handleModeChange);
+  }, []);
+
+  const rawReportRecord = reportData as unknown as Record<string, unknown> | null;
+  const isApproved =
+    rawReportRecord?.status === "approved" ||
+    rawReportRecord?.status === "published" ||
+    Boolean(rawReportRecord?.approvedAt);
+
+  const stance = getValuationStance(displayRating, complianceMode, isApproved);
+  const targetPriceLabel = getTargetPriceLabel(complianceMode, isApproved);
 
   // Hydrate live quote from exchange on load with client SWR caching
   const fetchLiveQuote = React.useCallback(async (forceRefresh = false) => {
@@ -340,17 +369,40 @@ const auditFreshness = useMemo(
               </span>
             )}
             {displayRating && (
-              <span
-                className={`text-xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                  displayRating === "BUY" || displayRating === "ACCUMULATE"
-                    ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                    : displayRating === "SELL" || displayRating === "REDUCE"
-                    ? "bg-rose-100 text-rose-800 border border-rose-200"
-                    : "bg-amber-100 text-amber-800 border border-amber-200"
-                }`}
-              >
-                {displayRating}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span
+                  title={stance.description}
+                  className={`text-xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                    stance.colorScheme === "emerald"
+                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                      : stance.colorScheme === "rose"
+                      ? "bg-rose-100 text-rose-800 border border-rose-200"
+                      : "bg-amber-100 text-amber-800 border border-amber-200"
+                  }`}
+                >
+                  {stance.badgeText}
+                </span>
+
+                {/* Regulatory View Toggle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMode: PlatformComplianceMode =
+                      complianceMode === "analytics" ? "institutional" : "analytics";
+                    setStoredComplianceMode(nextMode);
+                    setComplianceMode(nextMode);
+                  }}
+                  title={
+                    complianceMode === "analytics"
+                      ? "Currently in Self-Directed Analytics Mode (Quantitative Intrinsic Stance). Click to switch to Institutional SEBI RA Mode."
+                      : "Currently in Institutional SEBI RA Mode. Click to switch to Self-Directed Analytics Mode."
+                  }
+                  className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-white hover:bg-[#F2EEE4] text-[#6E695E] hover:text-[#1A1917] transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
+                >
+                  <ShieldCheck className={`w-3 h-3 ${complianceMode === "institutional" ? "text-blue-600" : "text-emerald-600"}`} />
+                  <span>{complianceMode === "institutional" ? "SEBI RA" : "Analytics"}</span>
+                </button>
+              </div>
             )}
             <span suppressHydrationWarning className="text-[11px] text-[#7A7569] flex items-center gap-1 font-medium">
               <Calendar className="w-3 h-3 text-[#9C978B]" />
@@ -369,7 +421,7 @@ const auditFreshness = useMemo(
           {targetPrice !== undefined && targetPrice !== null && (
             <div className="flex items-center gap-3 px-4 py-2 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl">
               <div>
-                <div className="text-[10px] uppercase tracking-wider text-[#7A7569] font-bold">Target Price</div>
+                <div className="text-[10px] uppercase tracking-wider text-[#7A7569] font-bold">{targetPriceLabel}</div>
                 <div suppressHydrationWarning className="text-lg font-black text-[#1A1917] font-mono leading-none mt-0.5">
                   ₹{typeof targetPrice === "number" ? targetPrice.toLocaleString("en-IN") : targetPrice}
                 </div>
@@ -565,6 +617,29 @@ const auditFreshness = useMemo(
           )}
         </div>
         </div>
+      </div>
+
+      {/* Statutory Regulatory Disclaimer Banner */}
+      <div className="px-3.5 py-2 bg-[#FAF8F5] border border-[#E8E4DA] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px] text-[#7A7569]">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+          <span>
+            {complianceMode === "institutional" && isApproved
+              ? "Certified Institutional Research Note issued under SEBI (Research Analysts) Regulations, 2014."
+              : "Self-Directed Analytics Mode • Not SEBI-registered investment advice. Intrinsic valuations are algorithmic mathematical model calculations."}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const next = complianceMode === "analytics" ? "institutional" : "analytics";
+            setStoredComplianceMode(next);
+            setComplianceMode(next);
+          }}
+          className="text-[10px] font-bold text-[#1A1917] hover:underline whitespace-nowrap cursor-pointer self-start sm:self-auto"
+        >
+          {complianceMode === "institutional" ? "Switch to Analytics View" : "Switch to SEBI RA View"}
+        </button>
       </div>
     </div>
   );

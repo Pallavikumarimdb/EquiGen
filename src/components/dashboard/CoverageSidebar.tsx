@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import {
   FileText,
@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { DashboardHistoryItem, HistoryFilterType, UserSessionProfile } from "./types";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
+import {
+  getStoredComplianceMode,
+  getValuationStance,
+  PlatformComplianceMode,
+} from "@/lib/compliance/compliance-mode";
 
 interface CoverageSidebarProps {
   isOpen: boolean;
@@ -47,6 +52,17 @@ export function CoverageSidebar({
   user,
 }: CoverageSidebarProps) {
   const [deleteTarget, setDeleteTarget] = useState<DashboardHistoryItem | null>(null);
+  const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
+
+  useEffect(() => {
+    setComplianceMode(getStoredComplianceMode());
+    const handleModeChange = (e: Event) => {
+      const custom = e as CustomEvent<PlatformComplianceMode>;
+      if (custom.detail) setComplianceMode(custom.detail);
+    };
+    window.addEventListener("equigen:compliance-mode-change", handleModeChange);
+    return () => window.removeEventListener("equigen:compliance-mode-change", handleModeChange);
+  }, []);
 
   const handleDeleteClick = useCallback((e: React.MouseEvent, item: DashboardHistoryItem) => {
     e.stopPropagation();
@@ -149,6 +165,9 @@ export function CoverageSidebar({
             const ticker = item.reportData?.company?.ticker;
             const isRunning = item.status === "running" || item.status === "pending";
             const isCancelled = item.status === "cancelled";
+            const isApproved = item.status === "approved" || item.status === "published";
+            const stance = getValuationStance(rating, complianceMode, isApproved);
+            const tpPrefix = complianceMode === "institutional" && isApproved ? "TP" : "FV";
 
             if (!isOpen) {
               // Collapsed Mini Icon Rail
@@ -235,15 +254,16 @@ export function CoverageSidebar({
                     </span>
                   ) : rating ? (
                     <span
+                      title={stance.description}
                       className={`text-[9px] font-black px-1.5 py-0.2 rounded-md uppercase tracking-wider shrink-0 ${
-                        rating === "BUY" || rating === "ACCUMULATE"
+                        stance.colorScheme === "emerald"
                           ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                          : rating === "SELL" || rating === "REDUCE"
+                          : stance.colorScheme === "rose"
                           ? "bg-rose-100 text-rose-800 border border-rose-200"
                           : "bg-amber-100 text-amber-800 border border-amber-200"
                       }`}
                     >
-                      {rating}
+                      {stance.badgeText}
                     </span>
                   ) : item.status === "completed" || item.status === "published" || item.status === "approved" ? (
                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
@@ -255,7 +275,7 @@ export function CoverageSidebar({
                 <div className="flex items-center justify-between text-[10px] text-[#7A7569] font-medium mt-1.5">
                   <div className="flex items-center gap-1.5">
                     {ticker && <span className="font-mono text-[9px] bg-[#ECE8DF] px-1 rounded">{ticker}</span>}
-                    {targetPrice != null ? <span>TP: ₹{targetPrice}</span> : null}
+                    {targetPrice != null ? <span>{tpPrefix}: ₹{targetPrice}</span> : null}
                   </div>
 
                   <div className="flex items-center gap-2">

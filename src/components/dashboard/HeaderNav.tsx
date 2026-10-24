@@ -17,6 +17,11 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { UserSessionProfile } from "./types";
+import {
+  getStoredComplianceMode,
+  setStoredComplianceMode,
+  PlatformComplianceMode,
+} from "@/lib/compliance/compliance-mode";
 
 interface HeaderNavProps {
   activeViewMode: "report" | "agent" | "screener";
@@ -43,7 +48,18 @@ export function HeaderNav({
   onSearchChange,
 }: HeaderNavProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
   const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setComplianceMode(getStoredComplianceMode());
+    const handleModeChange = (e: Event) => {
+      const custom = e as CustomEvent<PlatformComplianceMode>;
+      if (custom.detail) setComplianceMode(custom.detail);
+    };
+    window.addEventListener("equigen:compliance-mode-change", handleModeChange);
+    return () => window.removeEventListener("equigen:compliance-mode-change", handleModeChange);
+  }, []);
 
   // Close profile dropdown on outside click
   useEffect(() => {
@@ -223,6 +239,32 @@ export function HeaderNav({
                       </span>
                     </div>
                   </div>
+                </div>
+
+                {/* Compliance Mode Interactive Switcher */}
+                <div className="mt-2.5 pt-2 border-t border-[#EAE6DE] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Shield className={`w-3.5 h-3.5 shrink-0 ${complianceMode === "institutional" ? "text-blue-600" : "text-emerald-600"}`} />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-[#1A1917] leading-tight">
+                        {complianceMode === "institutional" ? "SEBI RA View" : "Analytics View"}
+                      </div>
+                      <div className="text-[9px] text-[#7A7569] leading-tight truncate">
+                        {complianceMode === "institutional" ? "Actionable Ratings" : "Quantitative Stances"}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = complianceMode === "analytics" ? "institutional" : "analytics";
+                      setStoredComplianceMode(next);
+                      setComplianceMode(next);
+                    }}
+                    className="text-[9px] font-bold px-2 py-1 rounded-md border bg-white hover:bg-[#F2EEE4] text-[#1A1917] transition-all cursor-pointer shadow-2xs shrink-0"
+                  >
+                    Toggle
+                  </button>
                 </div>
               </div>
 

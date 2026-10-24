@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Sparkles,
   Sliders,
@@ -28,6 +28,13 @@ import { WorkingCapitalCard } from "../shared/WorkingCapitalCard";
 import { SotpBreakdownCard } from "../shared/SotpBreakdownCard";
 import { FileText } from "lucide-react";
 import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
+import {
+  getStoredComplianceMode,
+  getValuationStance,
+  getTargetPriceLabel,
+  PlatformComplianceMode,
+  STATUTORY_DISCLAIMER_TEXT,
+} from "@/lib/compliance/compliance-mode";
 
 export interface UnifiedReportViewProps {
   reportData: EquityResearchData;
@@ -76,7 +83,22 @@ export function UnifiedReportView({
   const isBank = isFinancialOrBank(ticker, companyName, reportData?.company?.sector);
 
   const isApproved = status === "approved" || status === "published" || Boolean(approvedAt);
+  const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
+
+  useEffect(() => {
+    setComplianceMode(getStoredComplianceMode());
+    const handleModeChange = (e: Event) => {
+      const custom = e as CustomEvent<PlatformComplianceMode>;
+      if (custom.detail) setComplianceMode(custom.detail);
+    };
+    window.addEventListener("equigen:compliance-mode-change", handleModeChange);
+    return () => window.removeEventListener("equigen:compliance-mode-change", handleModeChange);
+  }, []);
+
   const rec = reportData?.recommendation;
+  const stance = getValuationStance(rec?.rating, complianceMode, isApproved);
+  const targetPriceLabel = getTargetPriceLabel(complianceMode, isApproved);
+
   const targetPrice = rec?.targetPrice ?? null;
   const cmp = rec?.currentPrice ?? null;
   const upside = rec?.upsidePotential ?? (targetPrice && cmp ? Math.round(((targetPrice - cmp) / cmp) * 100) : null);
@@ -87,9 +109,13 @@ export function UnifiedReportView({
 
   // Formatted IC Memo text for 1-click clipboard copying
   const forensic = reportData?.forensicAnalysis;
+  const ratingOrStance = complianceMode === "institutional" && isApproved
+    ? `Rating: ${rec?.rating ?? "UNDER REVIEW"} (SEBI RA Certified: ${sebiRegNo || "INH-Reg"})`
+    : `Valuation Stance: ${stance.badgeText} (Quantitative Model)`;
+
   const icMemoText = `INVESTMENT COMMITTEE (IC) MEMO: ${companyName} (${ticker || "TICKER"})
 Date: ${new Date().toLocaleDateString(undefined, { dateStyle: "long" })}
-Rating: ${rec?.rating ?? "UNDER REVIEW"} | Target Price: ${targetPriceDisplay} | CMP: ${cmpDisplay} | Implied Upside: ${upsideDisplay}
+${ratingOrStance} | ${targetPriceLabel}: ${targetPriceDisplay} | CMP: ${cmpDisplay} | Implied Upside: ${upsideDisplay}
 
 1. INVESTMENT THESIS:
 ${reportData?.executiveSummary ? `• ${reportData.executiveSummary}` : "• Executive summary not yet available for this report."}
@@ -314,16 +340,21 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
 
             <div className="p-4 bg-[#FAF8F5] border border-[#E5E1D7] rounded-xl mb-4">
               <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#7A7569]">The Bottom Line Verdict</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#7A7569]">
+                  {complianceMode === "institutional" && isApproved ? "The Bottom Line Verdict" : "Quantitative Valuation Stance"}
+                </span>
                 {rec?.rating && (
-                  <span className={`px-2.5 py-0.5 rounded-full font-bold text-xs ${
-                    rec.rating === "BUY" || rec.rating === "ACCUMULATE"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : rec.rating === "SELL" || rec.rating === "REDUCE"
-                      ? "bg-rose-100 text-rose-800"
-                      : "bg-amber-100 text-amber-800"
-                  }`}>
-                    {rec.rating}
+                  <span
+                    title={stance.description}
+                    className={`px-2.5 py-0.5 rounded-full font-bold text-xs ${
+                      stance.colorScheme === "emerald"
+                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                        : stance.colorScheme === "rose"
+                        ? "bg-rose-100 text-rose-800 border border-rose-200"
+                        : "bg-amber-100 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    {stance.badgeText}
                   </span>
                 )}
               </div>
@@ -480,12 +511,17 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
                     <td className="p-2.5">{targetPriceDisplay}</td>
                     <td className="p-2.5 font-sans">
                       {rec?.rating ? (
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          rec.rating === "BUY" || rec.rating === "ACCUMULATE" ? "bg-emerald-100 text-emerald-800"
-                          : rec.rating === "SELL" || rec.rating === "REDUCE" ? "bg-rose-100 text-rose-800"
-                          : "bg-amber-100 text-amber-800"
-                        }`}>
-                          {rec.rating}
+                        <span
+                          title={stance.description}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            stance.colorScheme === "emerald"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : stance.colorScheme === "rose"
+                              ? "bg-rose-100 text-rose-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {stance.badgeText}
                         </span>
                       ) : <span className="text-[10px] text-[#9E988A] italic">—</span>}
                     </td>
@@ -910,6 +946,19 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
           </div>
         </div>
       )}
+
+      {/* Statutory Regulatory Disclaimer Section (SEBI / FINRA / SEC Compliance) */}
+      <div className="mt-6 p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl text-[11px] text-[#7A7569] leading-relaxed space-y-1.5 shadow-2xs">
+        <div className="flex items-center gap-2 font-bold text-[#1A1917] text-xs">
+          <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+          <span>STATUTORY REGULATORY DISCLAIMER &amp; COMPLIANCE DISCLOSURE</span>
+        </div>
+        <p>{STATUTORY_DISCLAIMER_TEXT}</p>
+        <p className="text-[10px] text-[#8C877D]">
+          SEBI (Research Analysts) Regulations, 2014 • FINRA Rule 2241 • SEC Rule 204A • Standard Market Warning:
+          Investments in securities market are subject to market risks. Read all related documents carefully before investing.
+        </p>
+      </div>
     </div>
   );
 }

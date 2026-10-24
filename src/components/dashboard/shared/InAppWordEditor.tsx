@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   FileText,
   Undo2,
@@ -10,6 +10,12 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { EquityResearchData } from "@/types";
+import {
+  getStoredComplianceMode,
+  getValuationStance,
+  getTargetPriceLabel,
+  PlatformComplianceMode,
+} from "@/lib/compliance/compliance-mode";
 
 interface InAppWordEditorProps {
   reportData: EquityResearchData;
@@ -43,7 +49,21 @@ export function InAppWordEditor({
   onUpdateReportData: _onUpdateReportData,
 }: InAppWordEditorProps) {
   const isApproved = status === "approved" || status === "published";
+  const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
+
+  useEffect(() => {
+    setComplianceMode(getStoredComplianceMode());
+    const handleModeChange = (e: Event) => {
+      const custom = e as CustomEvent<PlatformComplianceMode>;
+      if (custom.detail) setComplianceMode(custom.detail);
+    };
+    window.addEventListener("equigen:compliance-mode-change", handleModeChange);
+    return () => window.removeEventListener("equigen:compliance-mode-change", handleModeChange);
+  }, []);
+
   const rec = reportData?.recommendation;
+  const stance = getValuationStance(rec?.rating, complianceMode, isApproved);
+  const targetPriceLabel = getTargetPriceLabel(complianceMode, isApproved);
   const targetPrice = rec?.targetPrice ?? 320;
   const cmp = rec?.currentPrice ?? 250;
   const upside = cmp > 0 ? Math.round(((targetPrice - cmp) / cmp) * 100) : 28;
@@ -303,11 +323,17 @@ export function InAppWordEditor({
             {/* Snapshot Metrics Bar */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3">
               <div>
-                <div className="text-[10px] font-bold uppercase text-[#64748B]">Recommendation</div>
-                <div className="text-base font-black text-emerald-600">{rec?.rating || "BUY"}</div>
+                <div className="text-[10px] font-bold uppercase text-[#64748B]">
+                  {complianceMode === "institutional" && isApproved ? "Recommendation" : "Valuation Stance"}
+                </div>
+                <div className={`text-base font-black ${
+                  stance.colorScheme === "emerald" ? "text-emerald-600" : stance.colorScheme === "rose" ? "text-rose-600" : "text-amber-600"
+                }`}>
+                  {stance.badgeText}
+                </div>
               </div>
               <div>
-                <div className="text-[10px] font-bold uppercase text-[#64748B]">Target Price</div>
+                <div className="text-[10px] font-bold uppercase text-[#64748B]">{targetPriceLabel}</div>
                 <div className="text-base font-black text-[#0F172A]">₹{targetPrice.toLocaleString("en-IN")}</div>
               </div>
               <div>
@@ -472,11 +498,16 @@ export function InAppWordEditor({
           <div className="border-t border-[#E2E8F0] pt-5 space-y-2 text-xs text-[#64748B]">
             <div className="flex items-center gap-2 font-bold text-[#0F172A]">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>SEBI (Research Analysts) Regulations, 2014 Compliance Certification</span>
+              <span>
+                {complianceMode === "institutional" && isApproved
+                  ? "SEBI (Research Analysts) Regulations, 2014 Compliance Certification"
+                  : "Quantitative Research Analytics & Intrinsic Valuation Model"}
+              </span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              The Research Analyst(s) confirm that all views expressed accurately reflect their personal views about the subject company. 
-              {isApproved && reviewerName ? ` Certified by ${reviewerName} (${sebiRegNo || "SEBI Registered"}).` : " Pending final reviewer certification."}
+              {complianceMode === "institutional" && isApproved
+                ? `The Research Analyst(s) confirm that all views expressed accurately reflect their personal views about the subject company. Certified by ${reviewerName || "Research Analyst"} (${sebiRegNo || "SEBI Registered"}).`
+                : "This document is generated in Self-Directed Analytics Mode using mathematical valuation models. Valuations and intrinsic targets do not constitute actionable investment advice or research recommendations under SEBI (Research Analysts) Regulations, 2014. Certification by a registered analyst is required prior to external distribution."}
             </p>
           </div>
         </div>
