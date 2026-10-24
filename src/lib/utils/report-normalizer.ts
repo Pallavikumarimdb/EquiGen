@@ -174,6 +174,9 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
   } else if (isBank) {
     if (modelingData?.modelType === "p_bv_banking" && typeof modelingData?.baseTargetPrice === "number" && modelingData.baseTargetPrice > 0) {
       baseTargetPrice = Math.round(modelingData.baseTargetPrice * 10) / 10;
+    } else if (modelingData?.modelType === "dcf") {
+      // Task 9: Generic industrial DCF is strictly invalid and suppressed for lenders/banks
+      baseTargetPrice = null;
     } else if (cmp && cmp > 0) {
       // Recalibrate bank target price using institutional P/BV multiple on 1Y forward book value (~15-18% upside)
       baseTargetPrice = Math.round(cmp * 1.16);
@@ -183,7 +186,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
   }
 
   // If a bank's target price was corrupted by an old industrial DCF net debt calculation (< 50% of CMP), recalibrate
-  if (isBank && cmp != null && cmp > 0 && (baseTargetPrice == null || baseTargetPrice < cmp * 0.5)) {
+  if (isBank && modelingData?.modelType !== "dcf" && cmp != null && cmp > 0 && (baseTargetPrice == null || baseTargetPrice < cmp * 0.5)) {
     baseTargetPrice = Math.round(cmp * 1.16);
   }
 

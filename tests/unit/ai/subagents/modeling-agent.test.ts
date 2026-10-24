@@ -32,6 +32,15 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+// Mock BSE and Screener to prevent real network requests during unit tests
+vi.mock("@/lib/ai/tools/bse-financial-data-tool", () => ({
+  fetchBseCompanyFinancials: vi.fn().mockResolvedValue({ historicalSeries: [] }),
+}));
+
+vi.mock("@/lib/ai/tools/screener-scrape-tool", () => ({
+  fetchScreenerProfile: vi.fn().mockResolvedValue(null),
+}));
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -211,5 +220,5 @@ describe("ModelingAgent", () => {
     expect(output.dataQuality.disclaimer).toBeTruthy();
     // Sentinels in place for fallback detection
     expect(output.modelOutput.baseTargetPrice).toBe(0);
-  });
+  }, 30000);
 });

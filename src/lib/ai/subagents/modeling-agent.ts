@@ -534,14 +534,14 @@ export class ModelingAgent {
 
     // === Path 1: Extracted financials from document agent ===
     if (extractedFinancials && Object.keys(extractedFinancials).length > 0) {
-      const hasRevenue = extractedFinancials.revenue ?? extractedFinancials.sales;
-      if (hasRevenue && Number(hasRevenue) > 0) {
+      const hasRevenue = extractedFinancials.revenue ?? extractedFinancials.sales ?? extractedFinancials.revenueCr;
+      if (hasRevenue !== undefined && hasRevenue !== null) {
         console.log(`[ModelingAgent] Using extracted financials from DocumentAgent.`);
         const params = this.buildParamsFromFinancials(extractedFinancials, ticker, companyName);
         return {
           params,
           dataQuality: {
-            isDerivedFromRealData: true,
+            isDerivedFromRealData: Number(hasRevenue) > 0,
             financialSource: "extracted_filings",
             screenerLiveData: false,
             baseRevenue: params.baseRevenue,

@@ -389,7 +389,7 @@ export function computeForensicQuality(input: ForensicInputFinancials): Forensic
         }
       }
     }
-  } else if (isKnown(input.tradeReceivablesCr) && isKnown(input.revenueCr) && input.revenueCr > 0) {
+  } else if (years.length === 0 && isKnown(input.tradeReceivablesCr) && isKnown(input.revenueCr) && input.revenueCr > 0) {
     // Single-period DSO audit when two-year receivables series is not broken out
     assessed.push("Trade receivables & DSO audit");
     const dsoDays = Math.round((input.tradeReceivablesCr / input.revenueCr) * 365);
@@ -592,14 +592,28 @@ export function computeForensicQuality(input: ForensicInputFinancials): Forensic
  * required `receivablesCr`, which was never populated, so the branch could never
  * execute and the check silently always reported "in line".
  */
+function parsePeriodYear(period?: string): number | null {
+  if (!period) return null;
+  const match = period.match(/\d{2,4}/);
+  if (!match) return null;
+  const num = parseInt(match[0], 10);
+  return num < 100 ? 2000 + num : num;
+}
+
 function pickTwoMostRecentWithReceivables(
   years: NonNullable<ForensicInputFinancials["historicalYears"]>,
 ): { newer: (typeof years)[number]; older: (typeof years)[number] } | null {
   const withReceivables = years.filter((y) => isKnown(y.receivablesCr));
   if (withReceivables.length < 2) return null;
-  const n = withReceivables.length;
+  const first = withReceivables[0];
+  const second = withReceivables[1];
+  const yFirst = parsePeriodYear(first.period);
+  const ySecond = parsePeriodYear(second.period);
+  if (yFirst !== null && ySecond !== null) {
+    return yFirst >= ySecond ? { newer: first, older: second } : { newer: second, older: first };
+  }
   return {
-    newer: withReceivables[n - 1],
-    older: withReceivables[n - 2],
+    newer: first,
+    older: second,
   };
 }
