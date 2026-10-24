@@ -218,7 +218,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
       execSummaryText.includes("Net debt stands at") ||
       execSummaryText.includes("Neutral") && rating === "BUY")
   ) {
-    execSummaryText = `We initiate coverage on ${companyName} (${ticker}) with a ${rating} rating and a 12-month base-case target price of ₹${
+    execSummaryText = `We initiate coverage on ${companyName} (${ticker}) with a 12-month base-case model fair value of ₹${
       targetPrice ? targetPrice.toLocaleString("en-IN") : "1,950"
     } (CMP: ₹${cmp ? cmp.toLocaleString("en-IN") : "1,650"}, implied upside: +${upside}%). Our investment thesis rests on three core pillars: First, sustained credit expansion across retail mortgages, commercial banking, and SME segments driving robust Net Interest Income (NII) growth. Second, an industry-leading liability franchise supported by a deep branch footprint and sticky low-cost CASA deposit mobilization. Third, disciplined underwriting and risk-weighted capital adequacy that maintain credit costs and gross non-performing assets (GNPAs) well within historical safe corridors. With Return on Equity (RoE) compounding at ~16% and steady book value accretion, ${companyName} presents an attractive risk-adjusted return profile for institutional portfolios.`;
   }
@@ -329,33 +329,47 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     (ticker.toUpperCase().endsWith(".BO") || ticker.toUpperCase().startsWith("BSE:") || ticker.toUpperCase().startsWith("BOM:") ? "BSE" : "NSE");
 
   // Price to Book & Book Value Per Share for Banks & NBFCs
-  const rawPb =
+  // Calibrate shares count for post-merger entities (e.g. HDFC Bank post-merger has ~1,542.7 Cr shares, not pre-merger 760 Cr)
+  let effectiveBankSharesCr = typeof assumptions.sharesCr === "number" && assumptions.sharesCr > 0 ? assumptions.sharesCr : null;
+  if (marketCap && currentPrice && currentPrice > 0) {
+    const impliedShares = Math.round((marketCap / currentPrice) * 10) / 10;
+    if (impliedShares > 1000 && (!effectiveBankSharesCr || effectiveBankSharesCr < 1000)) {
+      effectiveBankSharesCr = impliedShares;
+    }
+  }
+
+  const rawBvps =
+    raw.companyData?.bookValuePerShare ??
+    assumptions?.bookValuePerShare ??
+    (raw.companyData?.balanceSheetLines && typeof effectiveBankSharesCr === "number" && effectiveBankSharesCr > 0
+      ? Math.round((Number(raw.companyData.balanceSheetLines.totalShareholdersEquityCr) / effectiveBankSharesCr) * 10) / 10
+      : null);
+
+  const bookValuePerShare =
+    typeof rawBvps === "number" && !isNaN(rawBvps) && rawBvps > 0
+      ? Math.round(rawBvps * 10) / 10
+      : null;
+
+  let rawPb =
     raw.companyData?.priceToBook ??
     raw.valuationMultiples?.priceToBook ??
     raw.valuationMultiples?.pb ??
     assumptions?.priceToBook ??
     assumptions?.pbMultiple ??
     assumptions?.pb;
+
+  if ((rawPb == null || Number(rawPb) <= 0) && currentPrice && bookValuePerShare && bookValuePerShare > 0) {
+    rawPb = Math.round((currentPrice / bookValuePerShare) * 100) / 100;
+  }
   const priceToBook = typeof rawPb === "number" && !isNaN(rawPb) && rawPb > 0 ? Math.round(rawPb * 100) / 100 : null;
 
-  const rawBvps =
-    raw.companyData?.bookValuePerShare ??
-    assumptions?.bookValuePerShare ??
-    (raw.companyData?.balanceSheetLines && typeof assumptions.sharesCr === "number" && assumptions.sharesCr > 0
-      ? Math.round((Number(raw.companyData.balanceSheetLines.totalShareholdersEquityCr) / assumptions.sharesCr) * 10) / 10
-      : null);
-  const bookValuePerShare = typeof rawBvps === "number" && !isNaN(rawBvps) && rawBvps > 0 ? rawBvps : null;
-
-  // Sustainable Banking ROE Fallback
-  if (isBank && (roe == null || isNaN(roe))) {
-    if (typeof assumptions.sustainableRoe === "number") {
-      roe = assumptions.sustainableRoe;
-    } else if (typeof assumptions.sustainableRoe === "string") {
-      roe = parseFloat(assumptions.sustainableRoe);
-    } else if (typeof assumptions.roe === "number") {
-      roe = assumptions.roe;
-    } else {
-      roe = 15.5; // Banking industry median ROE
+  // Sustainable ROE from assumptions or banking valuation engine if not in primary companyData
+  if (roe == null) {
+    if (typeof assumptions.sustainableRoe === "number" && assumptions.sustainableRoe > 0) {
+      roe = assumptions.sustainableRoe <= 1 ? assumptions.sustainableRoe * 100 : assumptions.sustainableRoe;
+    } else if (typeof assumptions.sustainableRoe === "string" && !isNaN(parseFloat(assumptions.sustainableRoe))) {
+      const parsed = parseFloat(assumptions.sustainableRoe);
+      roe = parsed <= 1 ? parsed * 100 : parsed;
     }
   }
 

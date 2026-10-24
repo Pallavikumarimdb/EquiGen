@@ -1,18 +1,15 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useMemo } from "react";
-import { assessMarketFreshness } from "@/lib/market/india-trading-calendar";
+import React, { useState, useRef, useEffect } from "react";
 import {
   TrendingUp,
   TrendingDown,
   Calendar,
-  Clock,
   Download,
   FileSpreadsheet,
   FileText,
   ChevronDown,
   AlertTriangle,
-  AlertCircle,
   ShieldCheck,
   RefreshCw,
 } from "lucide-react";
@@ -65,7 +62,7 @@ export function FinancialHero({
   isDownloadingPdf,
   isDownloadingExcel,
   isDownloadingDocx,
-  onViewAudit,
+  onViewAudit: _onViewAudit,
 }: FinancialHeroProps) {
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const downloadRef = useRef<HTMLDivElement>(null);
@@ -231,34 +228,11 @@ export function FinancialHero({
   const financialSource = modelingData?.dataQuality?.financialSource ?? modelingData?.assumptions?.isDerivedFromExtractedData;
   const isSectorFallback = financialSource === "sector_fallback" || (isFallbackData && !cmp);
 
-  // Count live data sources from dataSources block
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const dataSources = (reportData as any)?.dataSources;
-  const liveSourceCount = dataSources ? [
-    dataSources.bseNseFilings?.isLive,
-    dataSources.concallTranscript?.isLive,
-    dataSources.screenerMarketData?.isLive,
-    dataSources.creditRating?.isLive,
-    dataSources.news?.isLive,
-    dataSources.dcfModel?.isDerivedFromRealData,
-  ].filter(Boolean).length : null;
-
-  // Institutional financial audit evaluation data
+  // Institutional financial audit evaluation data for critical alert banners
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const financialAudit = (reportData as any)?.financialAudit;
   const auditVerdict = financialAudit?.verdict;
-  const auditScore = financialAudit?.overallScore;
   const auditFailures = Array.isArray(financialAudit?.criticalFailures) ? financialAudit.criticalFailures : [];
-
-// Recompute freshness in the UI from the recorded fetch timestamp, so the badge
-// reflects how old the data is *now* rather than how old it was at audit time.
-const auditFreshness = useMemo(
-  () =>
-    assessMarketFreshness(
-      financialAudit?.provenance?.dataFetchedAt ?? financialAudit?.provenance?.evaluatedAt ?? null,
-    ),
-  [financialAudit],
-);
 
   return (
     <div className="space-y-3 mb-4">
@@ -300,109 +274,24 @@ const auditFreshness = useMemo(
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-[#F0EDE6] text-[#3D3A32] border border-[#E2DFD6]">
               {displayTicker}
             </span>
-            {/* Financial Authenticity & Audit Certification Badge */}
-            {financialAudit && (
+            {displayRating && (
               <span
-                onClick={onViewAudit}
-                role={onViewAudit ? "button" : undefined}
-                tabIndex={onViewAudit ? 0 : undefined}
-                title={
-                  auditVerdict === "CERTIFIED_AUTHENTIC"
-                    ? `Institutional Audit Score: ${auditScore}/100. Click to view detailed correctness evaluation scorecard.`
-                    : auditVerdict === "VALIDATED_WITH_WARNINGS"
-                    ? `Validated with Warnings: ${auditScore}/100. Click to view evaluation scorecard.`
-                    : `Audit Failed: Click to inspect discrepancies.`
-                }
-                className={`flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border transition-all ${
-                  onViewAudit ? "cursor-pointer hover:shadow-xs hover:scale-[1.02]" : ""
-                } ${
-                  auditVerdict === "CERTIFIED_AUTHENTIC"
-                    ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                    : auditVerdict === "VALIDATED_WITH_WARNINGS"
-                    ? "bg-amber-50 text-amber-800 border-amber-300"
-                    : "bg-rose-50 text-rose-800 border-rose-300"
+                title={stance.description}
+                className={`text-xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                  stance.colorScheme === "emerald"
+                    ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                    : stance.colorScheme === "rose"
+                    ? "bg-rose-100 text-rose-800 border border-rose-200"
+                    : "bg-amber-100 text-amber-800 border border-amber-200"
                 }`}
               >
-                {auditVerdict === "CERTIFIED_AUTHENTIC" ? (
-                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                ) : auditVerdict === "VALIDATED_WITH_WARNINGS" ? (
-                  <AlertCircle className="w-3 h-3 text-amber-600" />
-                ) : (
-                  <AlertTriangle className="w-3 h-3 text-rose-600" />
-                )}
-                <span>
-                  {auditVerdict === "CERTIFIED_AUTHENTIC" && (liveSourceCount === null || liveSourceCount >= 6)
-                    ? `AUTHENTICATED (${auditScore}/100)`
-                    : auditVerdict === "VALIDATED_WITH_WARNINGS" || (liveSourceCount !== null && liveSourceCount < 6)
-                    ? `VALIDATED (${auditScore}/100)`
-                    : "AUDIT FAILED"}
-                </span>
-              </span>
-            )}
-            {/* Data freshness badge — only surfaced if figures are genuinely stale (>1 session old) */}
-            {auditFreshness && !auditFreshness.isCurrentSession && ((auditFreshness.sessionsElapsed ?? 0) > 1 || !auditFreshness.timestampKnown) && (
-              <span
-                title={auditFreshness.summary}
-                className="flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-300"
-              >
-                <Clock className="w-3 h-3 text-amber-600" />
-                <span>
-                  {auditFreshness.timestampKnown
-                    ? `DATA ${auditFreshness.sessionsElapsed}D OLD`
-                    : "DATA AGE UNKNOWN"}
-                </span>
-              </span>
-            )}
-            {/* Live source count badge — only displayed if live sources are low/compromised (<4) to avoid cluttering verified reports */}
-            {liveSourceCount !== null && liveSourceCount < 4 && (
-              <span
-                className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-300"
-                title={`${liveSourceCount}/6 live exchange and fundamental data sources connected`}
-              >
-                <AlertCircle className="w-3 h-3 text-amber-600" />
-                {liveSourceCount}/6 sources live
+                {stance.badgeText}
               </span>
             )}
             {meta?.sector && (
               <span className="text-[11px] font-semibold text-[#7A7569] bg-[#FAF8F5] px-2 py-0.5 rounded-md border border-[#ECE8DF]">
                 {meta.sector}
               </span>
-            )}
-            {displayRating && (
-              <div className="flex items-center gap-1.5">
-                <span
-                  title={stance.description}
-                  className={`text-xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                    stance.colorScheme === "emerald"
-                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                      : stance.colorScheme === "rose"
-                      ? "bg-rose-100 text-rose-800 border border-rose-200"
-                      : "bg-amber-100 text-amber-800 border border-amber-200"
-                  }`}
-                >
-                  {stance.badgeText}
-                </span>
-
-                {/* Regulatory View Toggle */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextMode: PlatformComplianceMode =
-                      complianceMode === "analytics" ? "institutional" : "analytics";
-                    setStoredComplianceMode(nextMode);
-                    setComplianceMode(nextMode);
-                  }}
-                  title={
-                    complianceMode === "analytics"
-                      ? "Currently in Self-Directed Analytics Mode (Quantitative Intrinsic Stance). Click to switch to Institutional SEBI RA Mode."
-                      : "Currently in Institutional SEBI RA Mode. Click to switch to Self-Directed Analytics Mode."
-                  }
-                  className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-white hover:bg-[#F2EEE4] text-[#6E695E] hover:text-[#1A1917] transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
-                >
-                  <ShieldCheck className={`w-3 h-3 ${complianceMode === "institutional" ? "text-blue-600" : "text-emerald-600"}`} />
-                  <span>{complianceMode === "institutional" ? "SEBI RA" : "Analytics"}</span>
-                </button>
-              </div>
             )}
             <span suppressHydrationWarning className="text-[11px] text-[#7A7569] flex items-center gap-1 font-medium">
               <Calendar className="w-3 h-3 text-[#9C978B]" />

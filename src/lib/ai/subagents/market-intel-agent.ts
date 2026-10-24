@@ -11,6 +11,7 @@
 
 import { prisma } from "@/lib/db";
 import { fetchBseCompanyFinancials, toScreenerProfileShape } from "@/lib/ai/tools/bse-financial-data-tool";
+import { fetchScreenerProfile } from "@/lib/ai/tools/screener-scrape-tool";
 import { fetchCreditRatings, CreditRatingResult } from "@/lib/ai/tools/credit-rating-tool";
 import { fetchSectorNews, SectorNewsDigest } from "@/lib/ai/tools/sector-news-deep-tool";
 import { fetchYahooFinancials, ExtractedFinancials } from "@/lib/ai/tools/yahoo-financials-tool";
@@ -29,7 +30,7 @@ export interface MarketIntelAgentOutput {
   ticker: string;
   peers: string[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  peerProfiles: any[]; // BSE financial profiles (ScreenerProfile-compatible shape)
+  peerProfiles: any[]; // ScreenerProfile / BSE financial profiles
   yahooFinancials: ExtractedFinancials | null; // primary ticker data from Yahoo
   creditRatings: CreditRatingResult;
   newsDigest: SectorNewsDigest;
@@ -53,15 +54,30 @@ export class MarketIntelAgent {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const peerProfiles: any[] = [];
 
-    // Step 1: Fetch BSE financial data for peer comparison
-    // RC-2: Replaced Screener.in (competitor) with BSE India official APIs.
-    // Same underlying data — BSE exchange filings — without competitor dependency.
+    // Step 1: Fetch financial profiles for target and peers.
+    // Try Screener.in primary source first for authentic consolidated ratios (ROE, ROCE, P/BV, Book Value).
+    // If unavailable or rate-limited, fail over seamlessly to official BSE India APIs.
     for (const t of allTickers) {
+      let profileAdded = false;
       try {
-        const bseData = await fetchBseCompanyFinancials(t);
-        peerProfiles.push(toScreenerProfileShape(bseData));
-      } catch (err) {
-        console.warn(`[MarketIntelAgent] Failed to fetch BSE data for ${t}:`, err);
+        const screenerData = await fetchScreenerProfile(t, runId);
+        if (screenerData.isLiveData) {
+          peerProfiles.push(screenerData);
+          profileAdded = true;
+          console.log(`[MarketIntelAgent] ✓ Screener data obtained for ${t}: ROE=${screenerData.roePercent ?? "N/A"}% | BV=₹${screenerData.bookValue ?? "N/A"} | P/E=${screenerData.peRatio ?? "N/A"}`);
+        }
+      } catch (screenerErr) {
+        console.warn(`[MarketIntelAgent] Screener scrape failed for ${t}:`, screenerErr);
+      }
+
+      if (!profileAdded) {
+        try {
+          const bseData = await fetchBseCompanyFinancials(t);
+          peerProfiles.push(toScreenerProfileShape(bseData));
+          console.log(`[MarketIntelAgent] ✓ BSE India filings obtained for ${t}`);
+        } catch (err) {
+          console.warn(`[MarketIntelAgent] Failed to fetch BSE data for ${t}:`, err);
+        }
       }
     }
 

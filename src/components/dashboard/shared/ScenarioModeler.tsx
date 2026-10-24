@@ -250,29 +250,46 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
   // Banking & Financial Sector Valuation Engine (V2-V1 & V2-V10)
   const bankingResult = useMemo(() => {
     if (!isFinancial) return null;
-    const cmpVal = cmp || (typeof assumptions.currentPrice === "number" ? assumptions.currentPrice : 692.8);
-    const shares = sharesOutstandingCr || 500;
-    const rev = baseRevenue || 10000;
-
+    const cmpVal = cmp || (typeof assumptions.currentPrice === "number" ? assumptions.currentPrice : 0);
     const ef = (reportData?.companyData as Record<string, unknown> | null) ?? null;
-    const bookValuePerShare = Number(assumptions.bookValuePerShare ?? ef?.bookValuePerShare ?? 0);
+    const mcapCr = Number(assumptions.marketCapCr ?? ef?.marketCap ?? ef?.marketCapCr ?? (cmpVal > 0 && sharesOutstandingCr ? cmpVal * sharesOutstandingCr : 0));
+
+    // Universal share count reconciliation: account for corporate actions if sharesOutstandingCr is uncalibrated
+    let shares = sharesOutstandingCr || 0;
+    if (mcapCr > 0 && cmpVal > 0) {
+      const impliedShares = Math.round((mcapCr / cmpVal) * 10) / 10;
+      if (shares <= 0 || (impliedShares > 0 && Math.abs(shares - impliedShares) / impliedShares > 0.3)) {
+        shares = impliedShares;
+      }
+    }
+    if (shares <= 0) shares = 500;
+
+    const rawBvps = Number(assumptions.bookValuePerShare ?? ef?.bookValuePerShare ?? 0);
     const priceToBook = Number(assumptions.priceToBook ?? ef?.priceToBook ?? 0);
-    const mcapCr = Number(assumptions.marketCapCr ?? ef?.marketCapCr ?? (cmpVal > 0 && shares > 0 ? cmpVal * shares : 0));
 
     let netWorthCr = 0;
     if (typeof assumptions.netWorthCr === "number" && assumptions.netWorthCr > 0) {
       netWorthCr = assumptions.netWorthCr;
-    } else if (bookValuePerShare > 0 && shares > 0) {
-      netWorthCr = Math.round(bookValuePerShare * shares * 10) / 10;
+    } else if (rawBvps > 0 && shares > 0) {
+      netWorthCr = Math.round(rawBvps * shares * 10) / 10;
     } else if (mcapCr > 0 && priceToBook > 0) {
       netWorthCr = Math.round((mcapCr / priceToBook) * 10) / 10;
-    } else if (cmpVal > 0 && shares > 0) {
-      netWorthCr = Math.round(((cmpVal * shares) / 1.85) * 10) / 10;
+    } else if (baseRevenue > 0) {
+      netWorthCr = baseRevenue * 2.0;
     } else {
-      netWorthCr = rev * 2.0;
+      netWorthCr = 100000;
     }
 
-    const advancesCr = Math.max(netWorthCr * 4.2, rev * 7.5);
+    const advancesCr = Math.max(netWorthCr * 4.2, baseRevenue > 0 ? baseRevenue * 7.5 : 500000);
+
+    // Authentic reported ROE from assumptions or primary companyData
+    const targetRoe = typeof assumptions.sustainableRoe === "number" && assumptions.sustainableRoe > 0
+      ? (assumptions.sustainableRoe <= 1 ? assumptions.sustainableRoe : assumptions.sustainableRoe / 100)
+      : typeof assumptions.roe === "number" && assumptions.roe > 0
+      ? (assumptions.roe <= 1 ? assumptions.roe : assumptions.roe / 100)
+      : typeof ef?.roe === "number" && ef.roe > 0
+      ? (ef.roe <= 1 ? ef.roe : ef.roe / 100)
+      : undefined;
 
     try {
       return runBankingValuation({
@@ -287,7 +304,8 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
         creditCost: 0.007,
         costOfEquity: Math.max(0.10, wacc / 100),
         terminalGrowth: terminalGrowth / 100,
-        currentMarketPrice: cmpVal,
+        currentMarketPrice: cmpVal > 0 ? cmpVal : undefined,
+        sustainableRoe: targetRoe,
       });
     } catch {
       return null;
@@ -300,6 +318,8 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
     assumptions.priceToBook,
     assumptions.marketCapCr,
     assumptions.netWorthCr,
+    assumptions.roe,
+    assumptions.sustainableRoe,
     sharesOutstandingCr,
     baseRevenue,
     reportData,
@@ -331,13 +351,20 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
   }, [isFinancial, bankingResult, wacc, terminalGrowth]);
 
   const normalizedRoe = useMemo(() => {
-    const rawVal = reportFinancials?.returnOnEquity ?? reportFinancials?.roe ?? (bankingResult ? bankingResult.sustainableRoe * 100 : null);
-    if (rawVal == null || isNaN(Number(rawVal))) return null;
-    let val = Number(rawVal);
-    if (val > 100) val = val / 100;
-    if (val <= 1 && val > 0) val = val * 100;
-    return val;
-  }, [reportFinancials, bankingResult]);
+    let rawVal: number | null = null;
+    if (isFinancial && bankingResult?.sustainableRoe != null) {
+      rawVal = bankingResult.sustainableRoe;
+    } else {
+      const v = reportFinancials?.returnOnEquity ?? reportFinancials?.roe ?? null;
+      rawVal = v != null && !isNaN(Number(v)) ? Number(v) : null;
+    }
+    if (rawVal == null || isNaN(rawVal)) return null;
+    let val = rawVal;
+    if (val <= 1 && val > 0) {
+      val = val * 100;
+    }
+    return Math.round(val * 10) / 10;
+  }, [isFinancial, bankingResult, reportFinancials]);
 
   const targetPrice = isFinancial
     ? (bankingResult?.baseTargetPrice ?? rawAny?.modelingData?.baseTargetPrice ?? null)

@@ -505,6 +505,21 @@ export class MasterOrchestrator {
           effectiveFin = ((marketOut?.yahooFinancials as ExtractedFinancials | undefined) ??
             ((documentOutput as { extractedFinancials?: ExtractedFinancials }).extractedFinancials ?? null)) as (ExtractedFinancials & Record<string, unknown>) | null;
 
+          // Reconcile authoritative metrics from Screener / primary profile (e.g. ROE, Book Value, Shares)
+          if (screenerPrimaryProfile?.isLiveData && effectiveFin) {
+            if (screenerPrimaryProfile.roePercent != null) effectiveFin.roe = screenerPrimaryProfile.roePercent;
+            if (screenerPrimaryProfile.bookValue != null) effectiveFin.bookValuePerShare = screenerPrimaryProfile.bookValue;
+            if (screenerPrimaryProfile.pbRatio != null) effectiveFin.priceToBook = screenerPrimaryProfile.pbRatio;
+            if (screenerPrimaryProfile.peRatio != null) effectiveFin.trailingPE = screenerPrimaryProfile.peRatio;
+            if (screenerPrimaryProfile.marketCapCr != null) effectiveFin.marketCapCr = screenerPrimaryProfile.marketCapCr;
+            if (screenerPrimaryProfile.sharesOutstandingCr != null) {
+              const curShares = effectiveFin.sharesOutstandingCr;
+              if (!curShares || Math.abs(curShares - screenerPrimaryProfile.sharesOutstandingCr) / screenerPrimaryProfile.sharesOutstandingCr > 0.3) {
+                effectiveFin.sharesOutstandingCr = screenerPrimaryProfile.sharesOutstandingCr;
+              }
+            }
+          }
+
           const synthResult = await synthesisAgent.run({
             planId,
             ticker,
@@ -533,16 +548,19 @@ export class MasterOrchestrator {
                 isLiveData: n.isLiveData,
               })) ?? [],
               newsIsLive: newsDigest?.isLiveData ?? false,
-              // Prefer Yahoo Finance data (live, structured) over Screener (often null)
-              screenerIsLive: effectiveFin?.isLiveData ?? screenerPrimaryProfile?.isLiveData ?? false,
-              peRatio:              effectiveFin?.trailingPE   ?? screenerPrimaryProfile?.peRatio ?? undefined,
-              marketCapCr:          effectiveFin?.marketCapCr  ?? screenerPrimaryProfile?.marketCapCr ?? undefined,
+              screenerIsLive: screenerPrimaryProfile?.isLiveData ?? effectiveFin?.isLiveData ?? false,
+              peRatio:              screenerPrimaryProfile?.peRatio ?? effectiveFin?.trailingPE ?? undefined,
+              marketCapCr:          screenerPrimaryProfile?.marketCapCr ?? effectiveFin?.marketCapCr ?? undefined,
+              roePercent:           screenerPrimaryProfile?.roePercent ?? effectiveFin?.roe ?? undefined,
+              bookValue:            screenerPrimaryProfile?.bookValue ?? effectiveFin?.bookValuePerShare ?? undefined,
+              pbRatio:              screenerPrimaryProfile?.pbRatio ?? effectiveFin?.priceToBook ?? undefined,
+              rocePercent:          screenerPrimaryProfile?.rocePercent ?? undefined,
               promoterShareholding: screenerPrimaryProfile?.shareholding?.promoters ?? undefined,
               // Additional Yahoo Finance fields passed to synthesis prompts
               evEbitda:     effectiveFin?.evEbitda     ?? undefined,
               beta:         effectiveFin?.beta         ?? undefined,
               dividendYield: effectiveFin?.dividendYield ?? undefined,
-              currentPrice: effectiveFin?.currentPrice ?? undefined,
+              currentPrice: screenerPrimaryProfile?.currentPrice ?? effectiveFin?.currentPrice ?? undefined,
               forwardPE:    effectiveFin?.forwardPE    ?? undefined,
               ebitdaMargin: effectiveFin?.ebitdaMargin ?? undefined,
             },
@@ -674,6 +692,8 @@ export class MasterOrchestrator {
       const yahooFin = (mktOut as { yahooFinancials?: ExtractedFinancials } | null)?.yahooFinancials ?? null;
       const docOutRec = (documentOutput as Record<string, unknown>) ?? {};
       const baseFin = (docOutRec.rawExtractedFinancials ?? docOutRec.unifiedFinancials ?? docOutRec.extractedFinancials ?? {}) as Record<string, unknown>;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const screenerPrimary = (mktOut as any)?.peerProfiles?.[0] ?? null;
 
       effectiveFin = {
         ...baseFin,
@@ -684,11 +704,24 @@ export class MasterOrchestrator {
         operatingCashflowCr: (yahooFin as unknown as Record<string, unknown>)?.operatingCashflowCr ?? (baseFin as unknown as Record<string, unknown>)?.operatingCashflowCr ?? null,
       } as unknown as (ExtractedFinancials & Record<string, unknown>);
 
+      // Reconcile authoritative metrics from Screener / primary profile (e.g. ROE, Book Value, Shares)
+      if (screenerPrimary?.isLiveData && effectiveFin) {
+        if (screenerPrimary.roePercent != null) effectiveFin.roe = screenerPrimary.roePercent;
+        if (screenerPrimary.bookValue != null) effectiveFin.bookValuePerShare = screenerPrimary.bookValue;
+        if (screenerPrimary.pbRatio != null) effectiveFin.priceToBook = screenerPrimary.pbRatio;
+        if (screenerPrimary.peRatio != null) effectiveFin.trailingPE = screenerPrimary.peRatio;
+        if (screenerPrimary.marketCapCr != null) effectiveFin.marketCapCr = screenerPrimary.marketCapCr;
+        if (screenerPrimary.sharesOutstandingCr != null) {
+          const curShares = effectiveFin.sharesOutstandingCr;
+          if (!curShares || Math.abs(curShares - screenerPrimary.sharesOutstandingCr) / screenerPrimary.sharesOutstandingCr > 0.3) {
+            effectiveFin.sharesOutstandingCr = screenerPrimary.sharesOutstandingCr;
+          }
+        }
+      }
+
       // Forensic & Governance Quality Audit
       let forensicAnalysis = null;
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const screenerPrimary = (mktOut as any)?.peerProfiles?.[0];
         const fResult = await forensicAgent.run({
           planId,
           ticker,
@@ -839,19 +872,24 @@ export class MasterOrchestrator {
         dataAsOf,
         shareholding: (effectiveFin as unknown as Record<string, unknown>)?.shareholding ?? (documentOutput as unknown as Record<string, unknown>)?.shareholding ?? ((documentOutput as unknown as Record<string, unknown>)?.uploadedDocFinancials as Record<string, unknown> | undefined)?.shareholding ?? null,
         promoterPledge: (effectiveFin as unknown as Record<string, unknown>)?.promoterPledge ?? (documentOutput as unknown as Record<string, unknown>)?.promoterPledge ?? ((documentOutput as unknown as Record<string, unknown>)?.uploadedDocFinancials as Record<string, unknown> | undefined)?.promoterPledge ?? null,
-        // RC-6: Explicit companyData block from Yahoo Finance — normalizer reads these paths directly
+        // Explicit companyData block enriched with Screener / primary profile verified ratios
         companyData: effectiveFin ? {
           exchange:         effectiveFin.exchange ?? designatedExchange,
-          marketCap:        effectiveFin.marketCapCr    ?? effectiveFin.marketCap ?? null,
-          pe:               effectiveFin.trailingPE     ?? effectiveFin.peRatio ?? null,
-          evEbitda:         effectiveFin.evEbitda        ?? null,
-          roe:              effectiveFin.roe            ?? null,
-          deRatio:          effectiveFin.debtToEquity   ?? effectiveFin.deRatio ?? null,
-          highLow52W:       effectiveFin.highLow52W     ?? null,
-          beta:             effectiveFin.beta            ?? null,
-          currentPrice:     effectiveFin.currentPrice   ?? null,
-          outstandingShares: effectiveFin.sharesOutstandingCr ?? effectiveFin.outstandingShares ?? null,
-          dividendYield:    effectiveFin.dividendYield != null
+          marketCap:        screenerPrimary?.marketCapCr ?? effectiveFin.marketCapCr ?? effectiveFin.marketCap ?? null,
+          pe:               screenerPrimary?.peRatio ?? effectiveFin.trailingPE ?? effectiveFin.peRatio ?? null,
+          evEbitda:         effectiveFin.evEbitda ?? null,
+          roe:              screenerPrimary?.roePercent ?? effectiveFin.roe ?? null,
+          roce:             screenerPrimary?.rocePercent ?? null,
+          bookValuePerShare: screenerPrimary?.bookValue ?? effectiveFin.bookValuePerShare ?? null,
+          priceToBook:      screenerPrimary?.pbRatio ?? effectiveFin.priceToBook ?? null,
+          deRatio:          effectiveFin.debtToEquity ?? effectiveFin.deRatio ?? null,
+          highLow52W:       (screenerPrimary?.high52W && screenerPrimary?.low52W ? `₹${screenerPrimary.low52W} - ₹${screenerPrimary.high52W}` : null) ?? effectiveFin.highLow52W ?? null,
+          beta:             effectiveFin.beta ?? null,
+          currentPrice:     screenerPrimary?.currentPrice ?? effectiveFin.currentPrice ?? null,
+          outstandingShares: screenerPrimary?.sharesOutstandingCr ?? effectiveFin.sharesOutstandingCr ?? effectiveFin.outstandingShares ?? null,
+          dividendYield:    screenerPrimary?.dividendYieldPercent != null
+            ? `${screenerPrimary.dividendYieldPercent}%`
+            : effectiveFin.dividendYield != null
             ? (typeof effectiveFin.dividendYield === "number" ? `${(effectiveFin.dividendYield * 100).toFixed(2)}%` : String(effectiveFin.dividendYield))
             : null,
           enterpriseValue:  effectiveFin.enterpriseValueCr ?? null,

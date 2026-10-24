@@ -272,25 +272,36 @@ export class ModelingAgent {
           0,
       );
 
-      const shares = params.sharesCr > 0 ? params.sharesCr : 500;
-
-      // Extract authentic bank net worth / book equity
       const ef = extractedFinancials as Record<string, unknown> | null;
       const bsLines = ef?.balanceSheetLines as Record<string, unknown> | undefined;
-      const bookValuePerShare = Number(params.bookValuePerShare ?? ef?.bookValuePerShare ?? 0);
+      const mcapCr = Number(params.marketCapCr ?? ef?.marketCapCr ?? 0);
+
+      // Sourced share count: reconcile against market cap / cmp if available to handle post-merger share dilution
+      let shares = params.sharesCr > 0 ? params.sharesCr : 0;
+      if (cmp > 0 && mcapCr > 0) {
+        const impliedShares = Math.round((mcapCr / cmp) * 10) / 10;
+        if (shares <= 0 || (impliedShares > 0 && Math.abs(shares - impliedShares) / impliedShares > 0.3)) {
+          shares = impliedShares;
+        }
+      }
+      if (shares <= 0) shares = 500;
+
+      // Extract authentic bank net worth / book equity
+      let bookValuePerShare = Number(params.bookValuePerShare ?? ef?.bookValuePerShare ?? 0);
       const priceToBook = Number(params.priceToBook ?? ef?.priceToBook ?? 0);
       const totalEquityDisclosed = Number(params.totalEquityCr ?? bsLines?.totalShareholdersEquityCr ?? 0);
-      const mcapCr = Number(params.marketCapCr ?? ef?.marketCapCr ?? (cmp > 0 && shares > 0 ? cmp * shares : 0));
 
       let baseNetWorthCr = 0;
-      if (totalEquityDisclosed > 0) {
-        baseNetWorthCr = totalEquityDisclosed;
-      } else if (bookValuePerShare > 0 && shares > 0) {
+      if (bookValuePerShare > 0 && shares > 0) {
         baseNetWorthCr = Math.round(bookValuePerShare * shares * 10) / 10;
+      } else if (totalEquityDisclosed > 0) {
+        baseNetWorthCr = totalEquityDisclosed;
+        if (bookValuePerShare <= 0 && shares > 0) {
+          bookValuePerShare = Math.round((baseNetWorthCr / shares) * 10) / 10;
+        }
       } else if (mcapCr > 0 && priceToBook > 0) {
         baseNetWorthCr = Math.round((mcapCr / priceToBook) * 10) / 10;
       } else if (cmp > 0 && shares > 0) {
-        // Indian commercial banks trade at ~1.8x - 2.2x P/BV
         baseNetWorthCr = Math.round(((cmp * shares) / 1.85) * 10) / 10;
       } else if (params.baseRevenue > 0) {
         baseNetWorthCr = Math.round(params.baseRevenue * 2.0 * 10) / 10;
@@ -303,6 +314,13 @@ export class ModelingAgent {
         params.baseRevenue > 0 ? params.baseRevenue * 7.5 : 500000
       );
 
+      // Extract authentic reported ROE from financials / Screener
+      const roeRaw = ef?.roe ?? ef?.roePercent ?? (params as unknown as Record<string, unknown>).roe;
+      let sustainableRoe: number | undefined = undefined;
+      if (typeof roeRaw === "number" && !isNaN(roeRaw) && roeRaw > 0) {
+        sustainableRoe = roeRaw > 1 ? roeRaw / 100 : roeRaw;
+      }
+
       const bankingVal = runBankingValuation({
         ticker,
         companyName,
@@ -314,12 +332,14 @@ export class ModelingAgent {
         costToIncomeRatio: 0.42,
         creditCost: 0.006,
         costOfEquity: Math.max(0.10, params.wacc),
-        terminalGrowth: 0.06,
+        terminalGrowth: 0.05,
         currentMarketPrice: cmp > 0 ? cmp : undefined,
+        sustainableRoe,
       });
 
       if (bankingVal.status === "COMPUTED" && bankingVal.baseTargetPrice > 0) {
-        const computedBvps = Math.round((baseNetWorthCr / shares) * 10) / 10;
+        const computedBvps = bookValuePerShare > 0 ? bookValuePerShare : Math.round((baseNetWorthCr / shares) * 10) / 10;
+        const finalRoePercent = Math.round(bankingVal.sustainableRoe * 1000) / 10;
         modelOutput = {
           ...modelOutput,
           modelType: "p_bv_banking",
@@ -343,17 +363,17 @@ export class ModelingAgent {
           })) as unknown as ModelingOutput["projections"],
           assumptions: {
             ...modelOutput.assumptions,
-            methodology: `Price-to-Book (P/BV) ${bankingVal.impliedPbMultiple}x & Sustainable RoE (${bankingVal.sustainableRoe}%) Banking Framework`,
+            methodology: `Price-to-Book (P/BV) ${bankingVal.impliedPbMultiple}x & Sustainable RoE (${finalRoePercent}%) Banking Framework`,
             baseRevenue: params.baseRevenue,
             netDebtCr: 0,
             valuationStatus: "COMPUTED_BANKING_PBV",
             wacc: `${(params.wacc * 100).toFixed(1)}%`,
-            terminalGrowth: "6.0%",
+            terminalGrowth: "5.0%",
             pbMultiple: bankingVal.impliedPbMultiple,
             priceToBook: bankingVal.impliedPbMultiple,
             bookValuePerShare: computedBvps,
-            sustainableRoe: `${bankingVal.sustainableRoe}%`,
-            roe: bankingVal.sustainableRoe,
+            sustainableRoe: `${finalRoePercent}%`,
+            roe: finalRoePercent,
             netWorthCr: baseNetWorthCr,
             advancesCr: baseAdvancesCr,
             nim: "3.6%",

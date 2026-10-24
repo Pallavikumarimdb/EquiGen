@@ -39,8 +39,17 @@ export function MetricGrid({ reportData }: MetricGridProps) {
   const rawEvEbitda = latestSummary?.evEbitda ?? comp?.evEbitda ?? valuation?.evEbitda ?? assumptions?.evEbitda;
   const evEbitdaVal = parseNum(rawEvEbitda);
 
-  const rawRoe = latestSummary?.roe ?? comp?.roe ?? valuation?.roe ?? assumptions?.roe ?? assumptions?.roePercent;
-  const roeVal = parseNum(rawRoe);
+  const rawRoe =
+    comp?.roe ??
+    assumptions?.roe ??
+    assumptions?.sustainableRoe ??
+    latestSummary?.roe ??
+    valuation?.roe ??
+    assumptions?.roePercent;
+  let roeVal = parseNum(rawRoe);
+  if (roeVal != null && roeVal <= 1 && roeVal > 0) {
+    roeVal = Math.round(roeVal * 1000) / 10;
+  }
 
   const rawDe = latestSummary?.deRatio ?? comp?.deRatio ?? valuation?.deRatio ?? assumptions?.deRatio ?? assumptions?.debtToEquity;
   const deVal = parseNum(rawDe);
@@ -54,13 +63,22 @@ export function MetricGrid({ reportData }: MetricGridProps) {
 
   // Price to Book for Banks / NBFCs
   const rawPb =
+    compRecord?.priceToBook ??
+    compRecord?.pbRatio ??
     valuation?.priceToBook ??
     valuation?.pb ??
-    (compRecord?.priceToBook as unknown) ??
-    (compRecord?.pbRatio as unknown) ??
     assumptions?.priceToBook ??
+    assumptions?.pbMultiple ??
     assumptions?.pb;
-  const pbVal = parseNum(rawPb);
+  let pbVal = parseNum(rawPb);
+
+  if (pbVal == null) {
+    const bv = parseNum(compRecord?.bookValuePerShare ?? assumptions?.bookValuePerShare);
+    const curPrice = parseNum(reportData?.recommendation?.currentPrice ?? assumptions?.currentPrice ?? comp?.currentPrice);
+    if (curPrice && bv && bv > 0) {
+      pbVal = Math.round((curPrice / bv) * 100) / 100;
+    }
+  }
 
   // Institutional metric: Cash Conversion (CFO / PAT ratio) from forensic analysis or statements
   const forensic = reportData?.forensicAnalysis;
@@ -100,7 +118,7 @@ export function MetricGrid({ reportData }: MetricGridProps) {
     {
       label: "Return on Equity (ROE)",
       value: roeVal != null ? `${roeVal.toFixed(1)}%` : "—",
-      subtext: roeVal != null && roeVal >= 18 ? "High Capital Efficiency" : roeVal != null ? "Return on Capital" : "Under Review",
+      subtext: roeVal != null && roeVal >= 15 ? "High Capital Efficiency" : roeVal != null ? "Profit / Net Worth" : "Under Review",
       icon: Percent,
     },
     isBank

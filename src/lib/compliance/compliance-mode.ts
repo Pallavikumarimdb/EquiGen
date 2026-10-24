@@ -155,3 +155,91 @@ export const STATUTORY_DISCLAIMER_TEXT =
   "EquiGen is an institutional financial modeling and research analytics platform. " +
   "In Self-Directed Analytics Mode, all valuations, scenarios, and intrinsic figures are deterministic algorithmic outputs and DO NOT constitute investment advice, research recommendations, or solicitations under SEBI (Research Analysts) Regulations, 2014. " +
   "Licensed Research Analysts must review, modify, and certify reports with their official registration number prior to external distribution.";
+
+/**
+ * Sanitizes executive summary text so that in Analytics mode (or uncertified draft),
+ * actionable investment advice phrases like "HOLD – Target Price: ...", "BUY – Target ...",
+ * "recommendation of BUY", "12-month target price of" are rewritten or stripped into
+ * legally compliant quantitative intrinsic terminology ("Model Fair Value", "undervaluation stance").
+ */
+export function sanitizeExecutiveSummaryForCompliance(
+  rawSummary: string,
+  mode: PlatformComplianceMode = "analytics",
+  isApproved = false
+): string {
+  if (!rawSummary) return "";
+
+  // In certified institutional mode, maintain original signed analyst narrative
+  if (mode === "institutional" && isApproved) {
+    return rawSummary.trim();
+  }
+
+  let text = rawSummary.trim();
+
+  // Strip leading headline verdict prefixes like:
+  // "The Bottom Line Verdict: HOLD"
+  // "The Bottom Line Verdict HOLD – Target Price ₹804"
+  // "HOLD – Target Price: ₹804."
+  // "HOLD – Target: ₹804."
+  // "HOLD – Target ₹804"
+  // "BUY – Target Price ₹804: "
+  // "Rating: HOLD"
+  // "Recommendation: BUY"
+  text = text.replace(
+    /^(?:The\s+Bottom\s+Line\s+Verdict\s*[:–-]?\s*)?(?:BUY|SELL|HOLD|ACCUMULATE|REDUCE)\s*[:–—-]\s*(?:Target(?:\s*Price)?\s*[:–-]?\s*₹?\s*[0-9,]+(?:\.[0-9]+)?\s*[-–—:.]?\s*)?/i,
+    ""
+  );
+
+  text = text.replace(
+    /^(?:The\s+Bottom\s+Line\s+Verdict\s*[:–-]?\s*)(?:BUY|SELL|HOLD|ACCUMULATE|REDUCE)?\s*/i,
+    ""
+  );
+
+  text = text.replace(
+    /^(?:Rating|Recommendation)\s*[:=]\s*(?:BUY|SELL|HOLD|ACCUMULATE|REDUCE)\s*[-–—.,]?\s*/i,
+    ""
+  );
+
+  // Replace embedded recommendation phrasing:
+  text = text.replace(
+    /\b(?:with\s+a|with\s+an)\s+(BUY|ACCUMULATE)\s+(?:rating|recommendation)\s+and\s+(?:a\s+)?(?:12-month\s+)?(?:base-case\s+)?target\s+price\s+of\b/gi,
+    "with an intrinsic undervaluation stance and a 12-month model fair value of"
+  );
+
+  text = text.replace(
+    /\b(?:with\s+a|with\s+an)\s+(SELL|REDUCE)\s+(?:rating|recommendation)\s+and\s+(?:a\s+)?(?:12-month\s+)?(?:base-case\s+)?target\s+price\s+of\b/gi,
+    "with an intrinsic overvaluation stance and a 12-month model fair value of"
+  );
+
+  text = text.replace(
+    /\b(?:with\s+a|with\s+an)\s+(HOLD|NEUTRAL)\s+(?:rating|recommendation)\s+and\s+(?:a\s+)?(?:12-month\s+)?(?:base-case\s+)?target\s+price\s+of\b/gi,
+    "with a fair valuation corridor stance and a 12-month model fair value of"
+  );
+
+  text = text.replace(
+    /\b(?:maintain|retaining)\s+(?:our\s+)?(BUY|ACCUMULATE)\s+(?:rating|recommendation)\b/gi,
+    "maintain an undervalued intrinsic stance"
+  );
+
+  text = text.replace(
+    /\b(?:maintain|retaining)\s+(?:our\s+)?(SELL|REDUCE)\s+(?:rating|recommendation)\b/gi,
+    "maintain an overvalued intrinsic stance"
+  );
+
+  text = text.replace(
+    /\b(?:maintain|retaining)\s+(?:our\s+)?(HOLD|NEUTRAL)\s+(?:rating|recommendation)\b/gi,
+    "maintain a fair valuation stance"
+  );
+
+  text = text.replace(
+    /\b(?:12-month\s+)?base-case\s+target\s+price\s+of\s+₹/gi,
+    "12-month model fair value of ₹"
+  );
+
+  text = text.replace(
+    /\btarget\s+price\s+of\s+₹/gi,
+    "model fair value of ₹"
+  );
+
+  return text.trim();
+}

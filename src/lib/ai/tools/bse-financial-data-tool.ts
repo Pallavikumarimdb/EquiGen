@@ -348,22 +348,37 @@ export async function fetchBseCompanyFinancials(ticker: string): Promise<BseComp
   };
 }
 
+import type { ScreenerProfile } from "./screener-scrape-tool";
+
 /**
  * Adapts BseCompanyFinancials to the ScreenerProfile interface shape.
  * Allows drop-in replacement of Screener data in existing consumers (MarketIntelAgent etc.)
  * without requiring widespread interface changes.
  */
-export function toScreenerProfileShape(data: BseCompanyFinancials) {
+export function toScreenerProfileShape(data: BseCompanyFinancials): ScreenerProfile {
+  const bookValue =
+    data.currentPrice && data.pbRatio && data.pbRatio > 0
+      ? parseFloat((data.currentPrice / data.pbRatio).toFixed(1))
+      : null;
+  const sharesOutstandingCr =
+    data.marketCapCr && data.currentPrice && data.currentPrice > 0
+      ? parseFloat((data.marketCapCr / data.currentPrice).toFixed(1))
+      : null;
+
   return {
     ticker: data.ticker,
     companyName: data.companyName ?? data.ticker,
     currentPrice: data.currentPrice,
     marketCapCr: data.marketCapCr,
     peRatio: data.peRatio,
+    bookValue,
     pbRatio: data.pbRatio,
     rocePercent: data.rocePercent,
-    roePercent: null, // BSE header doesn't expose this directly
+    roePercent: data.roe ?? null,
     dividendYieldPercent: data.dividendYieldPercent,
+    sharesOutstandingCr,
+    high52W: data.high52W,
+    low52W: data.low52W,
     historicalSeries: data.historicalSeries.map((h) => ({
       period: h.period,
       sales: h.revenueCr,

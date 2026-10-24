@@ -58,6 +58,10 @@ export interface SynthesisInput {
     newsIsLive?: boolean;
     benchmarkTableMarkdown?: string;
     screenerIsLive?: boolean;
+    roePercent?: number;
+    bookValue?: number;
+    pbRatio?: number;
+    rocePercent?: number;
     // Yahoo Finance direct fields
     evEbitda?: number;
     beta?: number;
@@ -201,7 +205,7 @@ Available data:
 ${impliedRating ? `- Target Rating: ${impliedRating} (ensure your recommendation throughout is strictly ${impliedRating}, never contradict this)` : ""}
 
 The executive summary must:
-1. State the investment rating and target price (if modeled and available).
+1. State the quantitative valuation stance and model fair value (e.g., "Model fair value of ₹... implies a ...% upside / discount to intrinsic value"). Do NOT prepend standalone recommendation prefixes like "HOLD – Target Price" or "BUY – Target Price" at the beginning of the text.
 2. Summarize the 3 most important investment thesis points supported by the data above.
 ${isBank 
   ? `3. CRITICAL: This is a COMMERCIAL BANK / FINANCIAL INSTITUTION. DO NOT mention EBITDA, EBITDA margin, factories, supply chains, volume growth, pricing mix, or PLI subsidies. Focus on Net Interest Income (NII), Net Interest Margin (NIM), CASA deposit ratio, Asset Quality (GNPAs and credit costs), and Return on Assets (RoA) / Return on Equity (RoE). Mention valuation is anchored on Price to Book Value (P/BV) and book value compounding.`
