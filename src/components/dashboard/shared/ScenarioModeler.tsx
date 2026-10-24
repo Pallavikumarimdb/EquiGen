@@ -262,25 +262,40 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
         shares = impliedShares;
       }
     }
-    if (shares <= 0) shares = 500;
+    if (shares <= 0 && typeof ef?.sharesOutstandingCr === "number" && ef.sharesOutstandingCr > 0) {
+      shares = ef.sharesOutstandingCr;
+    }
+    if (shares <= 0) return null;
 
     const rawBvps = Number(assumptions.bookValuePerShare ?? ef?.bookValuePerShare ?? 0);
     const priceToBook = Number(assumptions.priceToBook ?? ef?.priceToBook ?? 0);
+    const bsSummary = ef?.balanceSheet as Record<string, unknown> | undefined;
 
     let netWorthCr = 0;
     if (typeof assumptions.netWorthCr === "number" && assumptions.netWorthCr > 0) {
       netWorthCr = assumptions.netWorthCr;
+    } else if (typeof bsSummary?.netWorthCr === "number" && bsSummary.netWorthCr > 0) {
+      netWorthCr = bsSummary.netWorthCr;
     } else if (rawBvps > 0 && shares > 0) {
       netWorthCr = Math.round(rawBvps * shares * 10) / 10;
     } else if (mcapCr > 0 && priceToBook > 0) {
       netWorthCr = Math.round((mcapCr / priceToBook) * 10) / 10;
-    } else if (baseRevenue > 0) {
-      netWorthCr = baseRevenue * 2.0;
-    } else {
-      netWorthCr = 100000;
+    } else if (cmpVal > 0 && shares > 0 && priceToBook > 0) {
+      netWorthCr = Math.round(((cmpVal * shares) / priceToBook) * 10) / 10;
     }
 
-    const advancesCr = Math.max(netWorthCr * 4.2, baseRevenue > 0 ? baseRevenue * 7.5 : 500000);
+    if (netWorthCr <= 0) return null;
+
+    const otherAssetsCr = Number(bsSummary?.otherAssetsCr ?? 0);
+    const totalAssetsCr = Number(bsSummary?.totalAssetsCr ?? 0);
+    let advancesCr = 0;
+    if (otherAssetsCr > 0) {
+      advancesCr = Math.round(otherAssetsCr * 0.88 * 10) / 10;
+    } else if (totalAssetsCr > 0) {
+      advancesCr = Math.round(totalAssetsCr * 0.65 * 10) / 10;
+    } else {
+      advancesCr = Math.round(netWorthCr * 5.5 * 10) / 10;
+    }
 
     // Authentic reported ROE from assumptions or primary companyData
     const targetRoe = typeof assumptions.sustainableRoe === "number" && assumptions.sustainableRoe > 0
@@ -321,7 +336,6 @@ export function ScenarioModeler({ initialTargetPrice: _initialTargetPrice, initi
     assumptions.roe,
     assumptions.sustainableRoe,
     sharesOutstandingCr,
-    baseRevenue,
     reportData,
     ticker,
     companyName,

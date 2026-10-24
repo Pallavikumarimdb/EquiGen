@@ -19,6 +19,7 @@ import { complianceAgent } from "../subagents/compliance-agent";
 import { forensicAgent } from "../subagents/forensic-agent";
 import { ExtractedFinancials, fetchYahooFinancials, toModelingInputRecord } from "../tools/yahoo-financials-tool";
 import { fetchBseCompanyFinancials, type BseCompanyFinancials } from "../tools/bse-financial-data-tool";
+import { fetchScreenerProfile } from "../tools/screener-scrape-tool";
 import { aiService } from "@/lib/ai";
 import { trajectoryBus } from "../trajectory-emitter";
 import { prisma } from "@/lib/db";
@@ -334,6 +335,17 @@ export class MasterOrchestrator {
             console.warn(`[MasterOrchestrator] Yahoo Finance fundamentals fetch warning:`, yfErr);
           }
 
+          // 3b. Fetch authoritative corporate profile, historical series, balance sheet, and working capital from Screener.in
+          let screenerData: Awaited<ReturnType<typeof fetchScreenerProfile>> | null = null;
+          try {
+            trajectoryBus.emitEvent(planId, "planner_thought", {
+              reasoning: `Extracting 10-year audited financial statements, balance sheet breakdown, and working capital cycle from Screener.in for ${ticker}...`,
+            }, milestone.id);
+            screenerData = await fetchScreenerProfile(ticker, milestoneRunId);
+          } catch (scErr) {
+            console.warn(`[MasterOrchestrator] Screener.in profile fetch warning:`, scErr);
+          }
+
           // 4. Cross-verify and synthesize authentic financial record
           trajectoryBus.emitEvent(planId, "planner_thought", {
             reasoning: `Cross-verifying historical figures across exchange filings and financial disclosures to eliminate discrepancies...`,
@@ -344,59 +356,71 @@ export class MasterOrchestrator {
           // Pick one exchange and stay consistent across all price-dependent calculations.
           const isBseExchange = designatedExchange === "BSE";
           const currentPrice = isBseExchange
-            ? (bseFinancials?.currentPrice ?? yfFinancials?.currentPrice ?? null)
-            : (yfFinancials?.currentPrice ?? null);
+            ? (bseFinancials?.currentPrice ?? yfFinancials?.currentPrice ?? screenerData?.currentPrice ?? null)
+            : (yfFinancials?.currentPrice ?? screenerData?.currentPrice ?? null);
           const marketCapCr = isBseExchange
-            ? (bseFinancials?.marketCapCr ?? yfFinancials?.marketCapCr ?? null)
-            : (yfFinancials?.marketCapCr ?? null);
+            ? (bseFinancials?.marketCapCr ?? yfFinancials?.marketCapCr ?? screenerData?.marketCapCr ?? null)
+            : (yfFinancials?.marketCapCr ?? screenerData?.marketCapCr ?? null);
           const trailingPE = isBseExchange
-            ? (bseFinancials?.peRatio ?? yfFinancials?.trailingPE ?? null)
-            : (yfFinancials?.trailingPE ?? null);
+            ? (bseFinancials?.peRatio ?? yfFinancials?.trailingPE ?? screenerData?.peRatio ?? null)
+            : (yfFinancials?.trailingPE ?? screenerData?.peRatio ?? null);
           const priceToBook = isBseExchange
-            ? (bseFinancials?.pbRatio ?? yfFinancials?.priceToBook ?? null)
-            : (yfFinancials?.priceToBook ?? null);
+            ? (bseFinancials?.pbRatio ?? yfFinancials?.priceToBook ?? screenerData?.pbRatio ?? null)
+            : (yfFinancials?.priceToBook ?? screenerData?.pbRatio ?? null);
           const highLow52W = isBseExchange
-            ? (bseFinancials?.high52W && bseFinancials?.low52W ? `₹${bseFinancials.low52W} - ₹${bseFinancials.high52W}` : yfFinancials?.highLow52W ?? null)
-            : (yfFinancials?.highLow52W ?? null);
+            ? (bseFinancials?.high52W && bseFinancials?.low52W
+                ? `₹${bseFinancials.low52W} - ₹${bseFinancials.high52W}`
+                : screenerData?.high52W && screenerData?.low52W
+                ? `₹${screenerData.low52W} - ₹${screenerData.high52W}`
+                : yfFinancials?.highLow52W ?? null)
+            : (yfFinancials?.highLow52W ?? (screenerData?.high52W && screenerData?.low52W ? `₹${screenerData.low52W} - ₹${screenerData.high52W}` : null));
           const dividendYield = isBseExchange
-            ? (bseFinancials?.dividendYieldPercent ? bseFinancials.dividendYieldPercent / 100 : yfFinancials?.dividendYield ?? null)
-            : (yfFinancials?.dividendYield ?? null);
+            ? (bseFinancials?.dividendYieldPercent
+                ? bseFinancials.dividendYieldPercent / 100
+                : screenerData?.dividendYieldPercent
+                ? screenerData.dividendYieldPercent / 100
+                : yfFinancials?.dividendYield ?? null)
+            : (yfFinancials?.dividendYield ?? (screenerData?.dividendYieldPercent ? screenerData.dividendYieldPercent / 100 : null));
 
           const unifiedFin: Record<string, unknown> = {
             ticker,
             companyName,
             exchange: designatedExchange,
-            isLiveData: Boolean(yfFinancials?.isLiveData || bseFinancials?.isLiveData || docExtractedFinancials),
+            isLiveData: Boolean(yfFinancials?.isLiveData || bseFinancials?.isLiveData || screenerData?.isLiveData || docExtractedFinancials),
             dataSource: isBseExchange
-              ? (bseFinancials?.isLiveData ? "bse_official_api" : `yahoo_finance_${yfFinancials?.dataSource ?? "quoteSummary"}`)
-              : (yfFinancials?.isLiveData ? `yahoo_finance_${yfFinancials.dataSource ?? "quoteSummary"}` : "disclosures_pending"),
+              ? (bseFinancials?.isLiveData ? "bse_official_api" : (screenerData?.isLiveData ? "screener_primary" : `yahoo_finance_${yfFinancials?.dataSource ?? "quoteSummary"}`))
+              : (yfFinancials?.isLiveData ? `yahoo_finance_${yfFinancials.dataSource ?? "quoteSummary"}` : (screenerData?.isLiveData ? "screener_primary" : "disclosures_pending")),
             fetchedAt: new Date().toISOString(),
             // Core P&L (filings are company-level corporate disclosures)
-            revenueCr: yfFinancials?.revenueCr ?? bseFinancials?.historicalSeries?.[0]?.revenueCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.sales === "number" ? docExtractedFinancials.fiveYearSummary[0].sales : null),
+            revenueCr: yfFinancials?.revenueCr ?? screenerData?.historicalSeries?.[0]?.sales ?? bseFinancials?.historicalSeries?.[0]?.revenueCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.sales === "number" ? docExtractedFinancials.fiveYearSummary[0].sales : null),
             revenueGrowthYoY: yfFinancials?.revenueGrowthYoY ?? null,
-            ebitdaCr: yfFinancials?.ebitdaCr ?? bseFinancials?.historicalSeries?.[0]?.ebitdaCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.ebitda === "number" ? docExtractedFinancials.fiveYearSummary[0].ebitda : null),
-            ebitdaMargin: yfFinancials?.ebitdaMargin ?? null,
-            netIncomeCr: yfFinancials?.netIncomeCr ?? bseFinancials?.historicalSeries?.[0]?.patCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.patAdjusted === "number" ? docExtractedFinancials.fiveYearSummary[0].patAdjusted : null),
-            epsCurrent: yfFinancials?.epsCurrent ?? bseFinancials?.historicalSeries?.[0]?.epsCr ?? null,
+            ebitdaCr: yfFinancials?.ebitdaCr ?? screenerData?.historicalSeries?.[0]?.ebitda ?? bseFinancials?.historicalSeries?.[0]?.ebitdaCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.ebitda === "number" ? docExtractedFinancials.fiveYearSummary[0].ebitda : null),
+            ebitdaMargin: yfFinancials?.ebitdaMargin ?? (screenerData?.historicalSeries?.[0]?.ebitdaMarginPercent != null ? screenerData.historicalSeries[0].ebitdaMarginPercent / 100 : null),
+            netIncomeCr: yfFinancials?.netIncomeCr ?? screenerData?.historicalSeries?.[0]?.pat ?? bseFinancials?.historicalSeries?.[0]?.patCr ?? (typeof docExtractedFinancials?.fiveYearSummary?.[0]?.patAdjusted === "number" ? docExtractedFinancials.fiveYearSummary[0].patAdjusted : null),
+            epsCurrent: yfFinancials?.epsCurrent ?? screenerData?.historicalSeries?.[0]?.eps ?? bseFinancials?.historicalSeries?.[0]?.epsCr ?? null,
             // Core Balance Sheet
-            totalDebtCr: yfFinancials?.totalDebtCr ?? null,
+            totalDebtCr: yfFinancials?.totalDebtCr ?? screenerData?.balanceSheet?.borrowingsCr ?? null,
             cashCr: yfFinancials?.cashCr ?? null,
             netDebtCr: yfFinancials?.netDebtCr ?? null,
-            bookValuePerShare: yfFinancials?.bookValuePerShare ?? (isBseExchange && bseFinancials?.pbRatio && currentPrice ? currentPrice / bseFinancials.pbRatio : null),
+            bookValuePerShare: yfFinancials?.bookValuePerShare ?? screenerData?.bookValue ?? (isBseExchange && bseFinancials?.pbRatio && currentPrice ? currentPrice / bseFinancials.pbRatio : null),
             debtToEquity: yfFinancials?.debtToEquity ?? null,
-            roe: yfFinancials?.roe ?? (isBseExchange ? bseFinancials?.roe ?? null : null),
+            roe: screenerData?.roePercent ?? yfFinancials?.roe ?? (isBseExchange ? bseFinancials?.roe ?? null : null),
             // Cash Flow & Statements
-            operatingCashflowCr: yfFinancials?.operatingCashflowCr ?? null,
+            operatingCashflowCr: yfFinancials?.operatingCashflowCr ?? screenerData?.historicalSeries?.[0]?.cfo ?? null,
             capexCr: yfFinancials?.capexCr ?? null,
             freeCashflowCr: yfFinancials?.freeCashflowCr ?? null,
             balanceSheetLines: yfFinancials?.balanceSheetLines ?? null,
-            // Historical Multi-Year Series
-            historicalSeries: yfFinancials?.historicalSeries ?? bseFinancials?.historicalSeries ?? null,
+            balanceSheet: screenerData?.balanceSheet ?? null,
+            workingCapital: screenerData?.workingCapital ?? null,
+            // Historical Multi-Year Series (prefer Screener's 5-10 year audited tables)
+            historicalSeries: (screenerData?.historicalSeries && screenerData.historicalSeries.length >= 3)
+              ? screenerData.historicalSeries
+              : (yfFinancials?.historicalSeries ?? bseFinancials?.historicalSeries ?? screenerData?.historicalSeries ?? null),
             // Market Multiples & Capitalization (Single exchange consistent!)
             currentPrice,
             marketCapCr,
             enterpriseValueCr: yfFinancials?.enterpriseValueCr ?? null,
-            sharesOutstandingCr: yfFinancials?.sharesOutstandingCr ?? null,
+            sharesOutstandingCr: yfFinancials?.sharesOutstandingCr ?? screenerData?.sharesOutstandingCr ?? (currentPrice && marketCapCr ? Math.round((marketCapCr / currentPrice) * 10) / 10 : null),
             trailingPE,
             forwardPE: yfFinancials?.forwardPE ?? null,
             evEbitda: yfFinancials?.evEbitda ?? null,
@@ -405,8 +429,8 @@ export class MasterOrchestrator {
             dividendYield,
             highLow52W,
             // Shareholding disclosures
-            shareholding: bseFinancials?.shareholding ?? yfFinancials?.shareholding ?? (docExtractedFinancials as unknown as Record<string, unknown>)?.shareholding ?? null,
-            promoterPledge: (bseFinancials?.shareholding as unknown as Record<string, unknown>)?.promoterPledge ?? yfFinancials?.promoterPledge ?? (docExtractedFinancials as unknown as Record<string, unknown>)?.promoterPledge ?? null,
+            shareholding: screenerData?.shareholding ?? bseFinancials?.shareholding ?? yfFinancials?.shareholding ?? (docExtractedFinancials as unknown as Record<string, unknown>)?.shareholding ?? null,
+            promoterPledge: (bseFinancials?.shareholding as unknown as Record<string, unknown>)?.promoterPledge ?? (screenerData?.shareholding as unknown as Record<string, unknown>)?.promoterPledge ?? yfFinancials?.promoterPledge ?? (docExtractedFinancials as unknown as Record<string, unknown>)?.promoterPledge ?? null,
             // Uploaded doc artifacts if available
             uploadedDocFinancials: docExtractedFinancials ?? null,
           };
@@ -419,6 +443,7 @@ export class MasterOrchestrator {
           docOutRec.rawExtractedFinancials = unifiedFin;
           docOutRec.unifiedFinancials = unifiedFin;
           docOutRec.bseFinancials = bseFinancials;
+          docOutRec.screenerData = screenerData;
           docOutRec.uploadedDocFinancials = docExtractedFinancials;
           if (uploadedDocFromMilestones) {
             docOutRec.uploadedDocument = uploadedDocFromMilestones;

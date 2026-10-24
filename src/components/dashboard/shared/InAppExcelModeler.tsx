@@ -79,25 +79,39 @@ export function InAppExcelModeler({
     isInput: true,
   });
 
-  // Base financial parameters
+  // Base financial parameters derived from company reports
   const baseRevenue =
     typeof assumptions.baseRevenue === "number" && assumptions.baseRevenue > 0
       ? assumptions.baseRevenue
       : typeof assumptions.revenue === "number" && assumptions.revenue > 0
       ? assumptions.revenue
-      : 10000;
+      : typeof reportData?.fiveYearSummary?.[reportData.fiveYearSummary.length - 1]?.sales === "number"
+      ? (reportData.fiveYearSummary[reportData.fiveYearSummary.length - 1].sales as number)
+      : 0;
+
+  const mcapNum = typeof reportData?.companyData?.marketCap === "number"
+    ? reportData.companyData.marketCap
+    : parseFloat(String(reportData?.companyData?.marketCap || "").replace(/[^0-9.-]/g, "")) || 0;
+  const cmpNum = typeof reportData?.companyData?.currentPrice === "number"
+    ? reportData.companyData.currentPrice
+    : parseFloat(String(reportData?.companyData?.currentPrice || "").replace(/[^0-9.-]/g, "")) || 0;
+  const sharesNum = typeof reportData?.companyData?.outstandingShares === "number"
+    ? reportData.companyData.outstandingShares
+    : parseFloat(String(reportData?.companyData?.outstandingShares || "").replace(/[^0-9.-]/g, "")) || 0;
 
   const sharesCr =
-    typeof reportData?.companyData?.outstandingShares === "number" && reportData.companyData.outstandingShares > 0
-      ? reportData.companyData.outstandingShares
+    sharesNum > 0
+      ? sharesNum
       : typeof assumptions.sharesCr === "number" && assumptions.sharesCr > 0
       ? assumptions.sharesCr
-      : 50;
+      : mcapNum > 0 && cmpNum > 0
+      ? Math.round((mcapNum / cmpNum) * 10) / 10
+      : 0;
 
   const defaultGrowth =
     typeof assumptions.revenueGrowthRate === "number"
       ? assumptions.revenueGrowthRate <= 1 ? assumptions.revenueGrowthRate * 100 : assumptions.revenueGrowthRate
-      : 12.0;
+      : 7.2;
 
   const defaultVolume =
     typeof assumptions.volumeGrowthRate === "number"
@@ -112,7 +126,7 @@ export function InAppExcelModeler({
   const defaultMargin =
     typeof assumptions.ebitdaMargin === "number"
       ? assumptions.ebitdaMargin <= 1 ? assumptions.ebitdaMargin * 100 : assumptions.ebitdaMargin
-      : 18.0;
+      : 14.5;
 
   const defaultRegBps =
     typeof assumptions.regulatoryImpactBps === "number"

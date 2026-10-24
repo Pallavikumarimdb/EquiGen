@@ -60,19 +60,31 @@ export class ExcelGenerationService {
         ? assumptions.revenue
         : typeof reportData.fiveYearSummary?.[reportData.fiveYearSummary.length - 1]?.sales === "number"
         ? (reportData.fiveYearSummary[reportData.fiveYearSummary.length - 1].sales as number)
-        : 10000;
+        : 0;
+
+    const mcapNum = typeof reportData.companyData?.marketCap === "number"
+      ? reportData.companyData.marketCap
+      : parseFloat(String(reportData.companyData?.marketCap || "").replace(/[^0-9.-]/g, "")) || 0;
+    const cmpNum = typeof reportData.companyData?.currentPrice === "number"
+      ? reportData.companyData.currentPrice
+      : parseFloat(String(reportData.companyData?.currentPrice || "").replace(/[^0-9.-]/g, "")) || 0;
+    const sharesNum = typeof reportData.companyData?.outstandingShares === "number"
+      ? reportData.companyData.outstandingShares
+      : parseFloat(String(reportData.companyData?.outstandingShares || "").replace(/[^0-9.-]/g, "")) || 0;
 
     const sharesOutstandingCr =
-      typeof reportData.companyData?.outstandingShares === "number" && reportData.companyData.outstandingShares > 0
-        ? reportData.companyData.outstandingShares
+      sharesNum > 0
+        ? sharesNum
         : typeof assumptions.sharesCr === "number" && assumptions.sharesCr > 0
         ? assumptions.sharesCr
-        : 50;
+        : mcapNum > 0 && cmpNum > 0
+        ? Math.round((mcapNum / cmpNum) * 10) / 10
+        : 0;
 
     const growthRate =
       typeof assumptions.revenueGrowthRate === "number"
         ? assumptions.revenueGrowthRate <= 1 ? assumptions.revenueGrowthRate : assumptions.revenueGrowthRate / 100
-        : 0.12;
+        : 0.072;
 
     const volumeGrowthRate =
       typeof assumptions.volumeGrowthRate === "number"
@@ -87,7 +99,7 @@ export class ExcelGenerationService {
     const marginRate =
       typeof assumptions.ebitdaMargin === "number"
         ? assumptions.ebitdaMargin <= 1 ? assumptions.ebitdaMargin : assumptions.ebitdaMargin / 100
-        : 0.18;
+        : 0.145;
 
     const regulatoryImpactBps =
       typeof assumptions.regulatoryImpactBps === "number"

@@ -158,16 +158,23 @@ export class PythonExecutor {
   ): { stdout: string; data?: Record<string, unknown>; exitCode: number } {
     try {
       // Extract all parameters from inputs — all must come from ModelingAgent's derived params
-      const revenue          = Number(inputs?.revenue ?? 10000);
-      const ebitdaMargin     = Number(inputs?.ebitdaMargin ?? 0.18);
+      const revenue          = Number(inputs?.revenue ?? 0);
+      const sharesOutstandingCr = Number(inputs?.sharesCr ?? 0);
+      if (revenue <= 0 || sharesOutstandingCr <= 0) {
+        return {
+          stdout: "DCF evaluation skipped: authentic revenue and shares outstanding inputs are required.",
+          exitCode: 1,
+        };
+      }
+
+      const ebitdaMargin     = Number(inputs?.ebitdaMargin ?? 0.145);
       const wacc             = Number(inputs?.wacc ?? 0.115);
       const terminalGrowth   = Number(inputs?.terminalGrowth ?? 0.04);
       const projectionYears  = Number(inputs?.projectionYears ?? 5);
-      const revenueGrowthRate = Number(inputs?.revenueGrowth ?? 0.12);
+      const revenueGrowthRate = Number(inputs?.revenueGrowth ?? 0.072);
       const taxRate          = Number(inputs?.taxRate ?? 0.25);
       const capexAsPercentRevenue = Number(inputs?.capexPct ?? 0.05);
       const netDebt          = Number(inputs?.netDebt ?? 0);
-      const sharesOutstandingCr = Number(inputs?.sharesCr ?? 50);
 
       const dcfResult = computeDCFValuation({
         baseRevenue: revenue,

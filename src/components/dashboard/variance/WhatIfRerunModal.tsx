@@ -34,7 +34,7 @@ export function WhatIfRerunModal({
   const isBfsi = ["HDFCBANK", "ICICIBANK", "SBIN", "KOTAKBANK", "BAJFINANCE"].includes(ticker);
 
   // Corporate baseline drivers
-  const [baseRev] = useState<number>(revenue.actual ?? revenue.estimate ?? 10000);
+  const [baseRev] = useState<number>(revenue.actual ?? revenue.estimate ?? 0);
   const [revGrowthDelta, setRevGrowthDelta] = useState<number>(
     revenue.variancePct != null ? Number((revenue.variancePct * 0.005).toFixed(3)) : 0
   );
