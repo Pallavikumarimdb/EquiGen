@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -8,12 +8,17 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  FolderPlus,
   FileCheck,
   StickyNote,
   Edit3,
   Plus,
   GitCompare,
   Hash,
+  RefreshCw,
+  Trash2,
+  Check,
+  X,
 } from "lucide-react";
 
 // ─── Data model ──────────────────────────────────────────────────────────────
@@ -39,6 +44,10 @@ export interface FileTreeNode {
   deleted?: boolean;    // sheet removed in newer version
   /** ISO date string */
   updatedAt?: string;
+  /** True if this is an institutional starter template file */
+  isTemplate?: boolean;
+  /** True if this node was created/uploaded by the user */
+  isCustom?: boolean;
 }
 
 export interface WorkspaceSidebarProps {
@@ -49,6 +58,9 @@ export interface WorkspaceSidebarProps {
   onSelectNode: (node: FileTreeNode) => void;
   onAddNote?: () => void;
   onUploadFile?: () => void;
+  onCreateFolder?: (folderName: string) => void;
+  onReplaceFile?: (nodeId: string, file: File) => void;
+  onDeleteNode?: (nodeId: string) => void;
 }
 
 // ─── Icons per node kind ─────────────────────────────────────────────────────
@@ -90,21 +102,27 @@ function NodeIcon({
 // ─── Badges ──────────────────────────────────────────────────────────────────
 
 function StatusBadge({ node }: { node: FileTreeNode }) {
+  if (node.isTemplate)
+    return (
+      <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/50 shrink-0">
+        Template
+      </span>
+    );
   if (node.added)
     return (
-      <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-emerald-900/60 text-emerald-300 border border-emerald-700/50 ml-auto shrink-0">
+      <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-emerald-900/60 text-emerald-300 border border-emerald-700/50 shrink-0">
         +NEW
       </span>
     );
   if (node.deleted)
     return (
-      <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-rose-900/60 text-rose-300 border border-rose-700/50 ml-auto shrink-0">
+      <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-rose-900/60 text-rose-300 border border-rose-700/50 shrink-0">
         DEL
       </span>
     );
   if (node.modified)
     return (
-      <Edit3 className="w-2.5 h-2.5 text-amber-400 ml-auto shrink-0" />
+      <Edit3 className="w-2.5 h-2.5 text-amber-400 shrink-0" />
     );
   return null;
 }
@@ -116,11 +134,15 @@ function TreeRow({
   depth,
   activeNodeId,
   onSelectNode,
+  onReplaceFile,
+  onDeleteNode,
 }: {
   node: FileTreeNode;
   depth: number;
   activeNodeId: string | null;
   onSelectNode: (n: FileTreeNode) => void;
+  onReplaceFile?: (nodeId: string, file: File) => void;
+  onDeleteNode?: (nodeId: string) => void;
 }) {
   const hasChildren = (node.children?.length ?? 0) > 0;
   const [expanded, setExpanded] = useState(
@@ -129,15 +151,43 @@ function TreeRow({
   );
 
   const isActive = activeNodeId === node.id;
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+
+  const canReplace = node.kind === "workbook" || node.kind === "filing" || node.kind === "doc";
+  const acceptTypes =
+    node.kind === "workbook"
+      ? ".xlsx,.xls"
+      : node.kind === "filing"
+      ? ".pdf"
+      : ".docx,.doc";
 
   const handleClick = () => {
     if (hasChildren) setExpanded((e) => !e);
     onSelectNode(node);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && onReplaceFile) {
+      onReplaceFile(node.id, file);
+    }
+    if (e.target) e.target.value = "";
+  };
+
   return (
     <>
-      <button
+      {/* Hidden file input for one-click file replacement */}
+      {canReplace && (
+        <input
+          ref={replaceInputRef}
+          type="file"
+          accept={acceptTypes}
+          onChange={handleFileChange}
+          className="hidden"
+        />
+      )}
+
+      <div
         id={`sidebar-node-${node.id}`}
         onClick={handleClick}
         className={`group w-full flex items-center gap-1.5 py-[5px] pr-2 rounded-lg text-left transition-all duration-100 cursor-pointer select-none ${
@@ -172,6 +222,9 @@ function TreeRow({
           {node.name}
         </span>
 
+        {/* Status / Template Badges */}
+        <StatusBadge node={node} />
+
         {/* Version pill */}
         {node.version && (
           <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-[#2A2724] text-[#6B6560] border border-[#3A3532] shrink-0">
@@ -179,8 +232,37 @@ function TreeRow({
           </span>
         )}
 
-        <StatusBadge node={node} />
-      </button>
+        {/* Hover action buttons: Replace with My File & Delete */}
+        <div className="hidden group-hover:flex items-center gap-1 shrink-0 ml-1">
+          {canReplace && onReplaceFile && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                replaceInputRef.current?.click();
+              }}
+              className="p-1 rounded text-[#8C877D] hover:text-amber-400 hover:bg-white/10 transition-colors"
+              title="Replace with My File"
+            >
+              <RefreshCw className="w-2.5 h-2.5" />
+            </button>
+          )}
+
+          {node.isCustom && onDeleteNode && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteNode(node.id);
+              }}
+              className="p-1 rounded text-[#8C877D] hover:text-rose-400 hover:bg-white/10 transition-colors"
+              title="Delete"
+            >
+              <Trash2 className="w-2.5 h-2.5" />
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Children */}
       {expanded && hasChildren && (
@@ -192,6 +274,8 @@ function TreeRow({
               depth={depth + 1}
               activeNodeId={activeNodeId}
               onSelectNode={onSelectNode}
+              onReplaceFile={onReplaceFile}
+              onDeleteNode={onDeleteNode}
             />
           ))}
         </div>
@@ -210,7 +294,32 @@ export function WorkspaceFileSidebar({
   onSelectNode,
   onAddNote,
   onUploadFile,
+  onCreateFolder,
+  onReplaceFile,
+  onDeleteNode,
 }: WorkspaceSidebarProps) {
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
+  const [folderName, setFolderName] = useState("");
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleStartCreateFolder = () => {
+    setIsCreatingFolder(true);
+    setTimeout(() => folderInputRef.current?.focus(), 50);
+  };
+
+  const handleConfirmCreateFolder = () => {
+    if (folderName.trim() && onCreateFolder) {
+      onCreateFolder(folderName.trim());
+    }
+    setFolderName("");
+    setIsCreatingFolder(false);
+  };
+
+  const handleCancelCreateFolder = () => {
+    setFolderName("");
+    setIsCreatingFolder(false);
+  };
+
   return (
     <aside
       className="w-[260px] shrink-0 flex flex-col h-full bg-[#1C1A18] border-r border-[#2E2B27] overflow-hidden"
@@ -246,6 +355,39 @@ export function WorkspaceFileSidebar({
 
       {/* ── File Tree ────────────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5 scrollbar-thin scrollbar-thumb-[#3A3532] scrollbar-track-transparent">
+        {/* Inline Folder Creation Prompt */}
+        {isCreatingFolder && (
+          <div className="mb-2 p-2 bg-[#25221E] border border-[#3A3532] rounded-lg flex items-center gap-1.5 animate-fadeIn">
+            <Folder className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <input
+              ref={folderInputRef}
+              type="text"
+              value={folderName}
+              onChange={(e) => setFolderName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleConfirmCreateFolder();
+                if (e.key === "Escape") handleCancelCreateFolder();
+              }}
+              placeholder="Folder name..."
+              className="flex-1 bg-transparent text-xs text-white placeholder-[#7A7569] focus:outline-none min-w-0"
+            />
+            <button
+              onClick={handleConfirmCreateFolder}
+              className="p-1 rounded text-emerald-400 hover:text-emerald-300 hover:bg-white/10"
+              title="Create"
+            >
+              <Check className="w-3 h-3" />
+            </button>
+            <button
+              onClick={handleCancelCreateFolder}
+              className="p-1 rounded text-[#7A7569] hover:text-white hover:bg-white/10"
+              title="Cancel"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         {tree.map((node) => (
           <TreeRow
             key={node.id}
@@ -253,27 +395,40 @@ export function WorkspaceFileSidebar({
             depth={0}
             activeNodeId={activeNodeId}
             onSelectNode={onSelectNode}
+            onReplaceFile={onReplaceFile}
+            onDeleteNode={onDeleteNode}
           />
         ))}
       </div>
 
-      {/* ── Footer Actions ───────────────────────────────────────────────── */}
+      {/* ── Footer Actions (+ Upload, + Folder, + Note) ────────────────────── */}
       <div className="shrink-0 p-2 border-t border-[#2E2B27] flex gap-1.5">
         <button
           id={`sidebar-upload-${ticker.toLowerCase()}`}
           onClick={onUploadFile}
-          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[10px] font-semibold text-[#7A7569] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          title="Upload Excel, PDF, or Word file"
         >
           <Plus className="w-3 h-3" />
           Upload
         </button>
         <button
+          id={`sidebar-folder-${ticker.toLowerCase()}`}
+          onClick={handleStartCreateFolder}
+          className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          title="Create New Folder"
+        >
+          <FolderPlus className="w-3 h-3 text-amber-400" />
+          Folder
+        </button>
+        <button
           id={`sidebar-note-${ticker.toLowerCase()}`}
           onClick={onAddNote}
-          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[10px] font-semibold text-[#7A7569] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          title="Add Research Note"
         >
-          <StickyNote className="w-3 h-3" />
-          Add Note
+          <StickyNote className="w-3 h-3 text-amber-400" />
+          Note
         </button>
       </div>
     </aside>

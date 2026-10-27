@@ -1059,6 +1059,10 @@ export function WorkbookDiffViewer({
           const parsed = JSON.parse(saved);
           if (parsed && Object.keys(parsed).length > 0) return parsed;
         }
+        const template = localStorage.getItem(`equigen_starter_template_${ticker}`);
+        if (template === "banking_residual_income" && MODEL_SHEETS_DATA.HDFCBANK) {
+          return MODEL_SHEETS_DATA.HDFCBANK;
+        }
       } catch (e) {
         console.warn("Could not load saved workbook state", e);
       }

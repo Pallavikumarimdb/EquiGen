@@ -12,7 +12,17 @@ import {
   ChevronUp,
   ShieldCheck,
   Globe,
+  FileSpreadsheet,
+  Layers,
+  Landmark,
+  ShoppingBag,
+  Check,
 } from "lucide-react";
+
+export type StarterTemplateId =
+  | "3_statement_dcf"
+  | "banking_residual_income"
+  | "fmcg_brand_model";
 
 export interface LaunchResearchParams {
   companyName: string;
@@ -22,6 +32,8 @@ export interface LaunchResearchParams {
   sourcePolicy?: "filings_only" | "allow_external_news";
   promptGoal?: string;
   file?: File | null;
+  baseModelFile?: File | null;
+  starterTemplate?: StarterTemplateId;
 }
 
 interface NewResearchModalProps {
@@ -43,6 +55,15 @@ export function NewResearchModal({
   const [sourcePolicy, setSourcePolicy] = useState<"filings_only" | "allow_external_news">("filings_only");
   const [customFocus, setCustomFocus] = useState("");
 
+  // Base Model & Starter Templates
+  const [modelMode, setModelMode] = useState<"template" | "upload">("template");
+  const [starterTemplate, setStarterTemplate] = useState<StarterTemplateId>("3_statement_dcf");
+  const [baseModelFile, setBaseModelFile] = useState<File | null>(null);
+  const [baseModelError, setBaseModelError] = useState<string | null>(null);
+  const [isBaseModelDragActive, setIsBaseModelDragActive] = useState(false);
+  const [isModelSectionOpen, setIsModelSectionOpen] = useState(false);
+  const baseModelInputRef = useRef<HTMLInputElement>(null);
+
   // Optional PDF upload (Annual Report / DRHP)
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -51,6 +72,22 @@ export function NewResearchModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
+
+  const validateAndSetBaseModel = (file: File) => {
+    setBaseModelError(null);
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    if (ext !== "xlsx" && ext !== "xls") {
+      setBaseModelError("Only Microsoft Excel (.xlsx, .xls) files are supported.");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setBaseModelError("Model file exceeds 50 MB limit.");
+      return;
+    }
+    setBaseModelFile(file);
+    setModelMode("upload");
+    setIsModelSectionOpen(true);
+  };
 
   const validateAndSetFile = (file: File) => {
     setUploadError(null);
@@ -76,8 +113,8 @@ export function NewResearchModal({
   /**
    * Submit handler — Autonomous AI Swarm is always the source of truth.
    *
-   * If the user attached an Annual Report / DRHP PDF, it is passed into the unified
-   * research pipeline as supplemental context (enriching financial model, synthesis & chat).
+   * If the user attached an Annual Report / DRHP PDF or base Excel model,
+   * it is passed into the unified research pipeline.
    */
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +124,7 @@ export function NewResearchModal({
       ? `Initiation of coverage on ${targetCompany.trim()}${targetTicker ? ` (${targetTicker.trim()})` : ""} — ${customFocus.trim()}`
       : `Initiation of coverage on ${targetCompany.trim()}${targetTicker ? ` (${targetTicker.trim()})` : ""} — 5-year DCF, peer multiples, and SEBI compliance audit`;
 
-    // Launch unified autonomous research with optional attached PDF filing
+    // Launch unified autonomous research with optional base model and attached PDF filing
     onLaunchResearch({
       companyName: targetCompany.trim(),
       ticker: targetTicker.trim() || undefined,
@@ -96,6 +133,8 @@ export function NewResearchModal({
       sourcePolicy,
       promptGoal: fullGoal,
       file: selectedFile,
+      baseModelFile: modelMode === "upload" ? baseModelFile : null,
+      starterTemplate: modelMode === "template" ? starterTemplate : undefined,
     });
 
     onClose();
@@ -315,6 +354,264 @@ export function NewResearchModal({
             <div className="relative flex items-center gap-3">
               <div className="flex-1 h-px bg-[#2E2B24]" />
               <span className="text-[9px] font-semibold text-[#4A4740] uppercase tracking-widest whitespace-nowrap">
+                financial model &amp; template options
+              </span>
+              <div className="flex-1 h-px bg-[#2E2B24]" />
+            </div>
+
+            {/* ── Section 2: Financial Model & Starter Template (collapsible) ── */}
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setIsModelSectionOpen((v) => !v)}
+                className="w-full flex items-center justify-between px-3.5 py-2.5 bg-[#1C1A17] border border-[#2E2B24] rounded-xl hover:border-[#3E3B34] transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors ${
+                      baseModelFile || modelMode === "template"
+                        ? "bg-amber-500/20"
+                        : "bg-[#262420]"
+                    }`}
+                  >
+                    <FileSpreadsheet
+                      className={`w-3 h-3 ${
+                        baseModelFile ? "text-emerald-400" : "text-amber-400"
+                      }`}
+                    />
+                  </div>
+                  <div className="text-left">
+                    <span className="text-xs font-bold text-white">
+                      Financial Model Workspace Setup
+                    </span>
+                    {baseModelFile && modelMode === "upload" ? (
+                      <span className="ml-2 text-[10px] text-emerald-400 font-semibold">
+                        Custom: {baseModelFile.name} &middot;{" "}
+                        {(baseModelFile.size / 1024 / 1024).toFixed(1)} MB ✓
+                      </span>
+                    ) : (
+                      <span className="ml-2 text-[10px] text-amber-300/80 font-medium">
+                        {starterTemplate === "3_statement_dcf"
+                          ? "Starter: 3-Statement DCF Model"
+                          : starterTemplate === "banking_residual_income"
+                          ? "Starter: Banking & NBFC Model"
+                          : "Starter: FMCG & Consumer Brand Model"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {isModelSectionOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
+                )}
+              </button>
+
+              {isModelSectionOpen && (
+                <div className="p-4 bg-[#1F1D19] border border-[#2E2B24] rounded-2xl space-y-3.5">
+                  {/* Mode switcher tabs */}
+                  <div className="flex bg-[#141311] border border-[#2E2B24] rounded-xl p-1 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setModelMode("template")}
+                      className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        modelMode === "template"
+                          ? "bg-amber-400 text-black shadow-sm"
+                          : "text-[#8C877D] hover:text-white"
+                      }`}
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span>Institutional Starter Templates</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModelMode("upload")}
+                      className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        modelMode === "upload"
+                          ? "bg-amber-400 text-black shadow-sm"
+                          : "text-[#8C877D] hover:text-white"
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload My Base Model (.xlsx)</span>
+                    </button>
+                  </div>
+
+                  {/* Mode 1: Starter Templates */}
+                  {modelMode === "template" && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] text-[#A6A095]">
+                        Select a domain-specific baseline. You can modify cells, create custom folders, or replace with your own file anytime in the workspace.
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {/* 1. 3-Statement DCF */}
+                        <div
+                          onClick={() => setStarterTemplate("3_statement_dcf")}
+                          className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                            starterTemplate === "3_statement_dcf"
+                              ? "bg-amber-400/10 border-amber-400 shadow-sm shadow-amber-500/10"
+                              : "bg-[#181614] border-[#2E2B24] hover:border-[#3E3B34]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400" />
+                              <span className="text-xs font-bold text-white">3-Statement DCF</span>
+                            </div>
+                            {starterTemplate === "3_statement_dcf" && (
+                              <Check className="w-3.5 h-3.5 text-amber-400" />
+                            )}
+                          </div>
+                          <p className="text-[10px] text-[#8C877D] leading-tight">
+                            P&amp;L, Balance Sheet, Cash Flow, CapEx schedules, and Free Cash Flow valuation.
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-amber-300 font-mono">IT &amp; Tech</span>
+                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-amber-300 font-mono">Industrials</span>
+                          </div>
+                        </div>
+
+                        {/* 2. Banking & NBFC */}
+                        <div
+                          onClick={() => setStarterTemplate("banking_residual_income")}
+                          className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                            starterTemplate === "banking_residual_income"
+                              ? "bg-amber-400/10 border-amber-400 shadow-sm shadow-amber-500/10"
+                              : "bg-[#181614] border-[#2E2B24] hover:border-[#3E3B34]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <Landmark className="w-3.5 h-3.5 text-emerald-400" />
+                              <span className="text-xs font-bold text-white">Banking &amp; NBFC</span>
+                            </div>
+                            {starterTemplate === "banking_residual_income" && (
+                              <Check className="w-3.5 h-3.5 text-amber-400" />
+                            )}
+                          </div>
+                          <p className="text-[10px] text-[#8C877D] leading-tight">
+                            NIM, Cost of Funds, Credit Costs, GNPA/NNPA asset quality, and Residual Income.
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-emerald-300 font-mono">Banks</span>
+                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-emerald-300 font-mono">NBFCs</span>
+                          </div>
+                        </div>
+
+                        {/* 3. FMCG & Consumer Brand */}
+                        <div
+                          onClick={() => setStarterTemplate("fmcg_brand_model")}
+                          className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                            starterTemplate === "fmcg_brand_model"
+                              ? "bg-amber-400/10 border-amber-400 shadow-sm shadow-amber-500/10"
+                              : "bg-[#181614] border-[#2E2B24] hover:border-[#3E3B34]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <ShoppingBag className="w-3.5 h-3.5 text-blue-400" />
+                              <span className="text-xs font-bold text-white">FMCG &amp; Retail</span>
+                            </div>
+                            {starterTemplate === "fmcg_brand_model" && (
+                              <Check className="w-3.5 h-3.5 text-amber-400" />
+                            )}
+                          </div>
+                          <p className="text-[10px] text-[#8C877D] leading-tight">
+                            Volume vs Price mix, Gross Margin, Advertising % sales, and Working Capital cycle.
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-blue-300 font-mono">FMCG</span>
+                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-blue-300 font-mono">Consumer</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Mode 2: Upload Base Model (.xlsx) */}
+                  {modelMode === "upload" && (
+                    <div>
+                      <input
+                        ref={baseModelInputRef}
+                        type="file"
+                        accept=".xlsx,.xls"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) validateAndSetBaseModel(e.target.files[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                      <div
+                        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(true); }}
+                        onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(true); }}
+                        onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(false); }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsBaseModelDragActive(false);
+                          if (e.dataTransfer.files?.[0]) validateAndSetBaseModel(e.dataTransfer.files[0]);
+                        }}
+                        onClick={() => baseModelInputRef.current?.click()}
+                        className={`p-5 border-2 border-dashed rounded-xl text-center cursor-pointer transition-all ${
+                          isBaseModelDragActive
+                            ? "border-amber-400 bg-amber-400/5"
+                            : baseModelFile
+                            ? "border-emerald-500/50 bg-emerald-500/5"
+                            : "border-[#2E2B24] hover:border-[#3E3B34] bg-[#181614]"
+                        }`}
+                      >
+                        {baseModelError && (
+                          <div className="mb-3 px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-semibold">
+                            {baseModelError}
+                          </div>
+                        )}
+
+                        {baseModelFile ? (
+                          <div className="flex flex-col items-center">
+                            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-2">
+                              <FileSpreadsheet className="w-5 h-5" />
+                            </div>
+                            <span className="text-xs font-bold text-white">{baseModelFile.name}</span>
+                            <span className="text-[10px] text-emerald-400 mt-0.5 font-medium">
+                              {(baseModelFile.size / 1024 / 1024).toFixed(2)} MB &middot; Ready to initialize in workspace
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setBaseModelFile(null);
+                                setBaseModelError(null);
+                                setModelMode("template");
+                              }}
+                              className="mt-2 text-[10px] text-[#8C877D] hover:text-rose-400 underline underline-offset-2 transition-colors"
+                            >
+                              Remove &amp; revert to starter template
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center">
+                            <div className="w-9 h-9 rounded-xl bg-[#262420] text-emerald-400 flex items-center justify-center mb-2">
+                              <FileSpreadsheet className="w-5 h-5" />
+                            </div>
+                            <span className="text-xs font-bold text-white">
+                              Drop your firm&apos;s base model (.xlsx) here
+                            </span>
+                            <span className="text-[10px] text-[#8C877D] mt-1">
+                              or click to browse &middot; loads directly into in-browser Excel editor
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* ── Divider ── */}
+            <div className="relative flex items-center gap-3">
+              <div className="flex-1 h-px bg-[#2E2B24]" />
+              <span className="text-[9px] font-semibold text-[#4A4740] uppercase tracking-widest whitespace-nowrap">
                 optional pdf enrichment
               </span>
               <div className="flex-1 h-px bg-[#2E2B24]" />
@@ -441,7 +738,9 @@ export function NewResearchModal({
               >
                 <Bot className="w-4 h-4 text-black stroke-[2.5]" />
                 <span>
-                  {selectedFile
+                  {baseModelFile
+                    ? "Deploy Swarm with Base Model"
+                    : selectedFile
                     ? "Deploy Swarm + Parse Document"
                     : "Deploy Autonomous Research Swarm"}
                 </span>

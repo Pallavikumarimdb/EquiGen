@@ -503,6 +503,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     sourcePolicy = "filings_only",
     promptGoal: goalText,
     file,
+    baseModelFile,
+    starterTemplate,
   }: LaunchResearchParams) => {
     setIsNewResearchOpen(false);
     setLoading(true);
@@ -512,6 +514,29 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     const tempPlanId = `plan_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
     const newSessionId = `session_${Date.now()}`;
     const reportFileName = file ? file.name : "Autonomous Research";
+
+    // If user provided a base Excel model or selected a starter template, save to localStorage
+    if (starterTemplate) {
+      try {
+        localStorage.setItem(`equigen_starter_template_${derivedTicker}`, starterTemplate);
+      } catch (e) {
+        console.warn("Could not save starter template preference", e);
+      }
+    }
+
+    if (baseModelFile) {
+      try {
+        localStorage.setItem(`equigen_starter_template_${derivedTicker}`, "custom_upload");
+        import("./dashboard/workspace/excelParser").then(async ({ parseExcelFileToSheets }) => {
+          const parsed = await parseExcelFileToSheets(baseModelFile);
+          if (parsed && Object.keys(parsed).length > 0) {
+            localStorage.setItem(`equigen_workbook_${derivedTicker}`, JSON.stringify(parsed));
+          }
+        }).catch((err) => console.warn("Failed to parse base model in background", err));
+      } catch (e) {
+        console.warn("Could not store custom base model", e);
+      }
+    }
 
     const prevActiveReportId = activeReportId;
     const prevActiveSessionId = activeSessionId;
@@ -550,7 +575,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     setActiveReportStatus("running");
     setActiveViewMode("agent");
 
-    if (file) {
+    if (baseModelFile) {
+      showToast(`Initializing workspace with proprietary base model: ${baseModelFile.name}`, "info");
+    } else if (file) {
       showToast(`Uploading ${file.name} & deploying multi-agent research swarm for ${compName}...`, "info");
     } else {
       showToast(`Deploying multi-agent research swarm for ${compName}...`, "info");

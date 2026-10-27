@@ -42,8 +42,49 @@ const SAMPLE_TABS: CompanyTabDef[] = [
   { ticker: "RELIANCE", name: "Reliance Industries Limited", colorClass: "bg-amber-500" },
 ];
 
+function getStarterTemplateId(ticker: string): string {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem(`equigen_starter_template_${ticker}`);
+      if (saved) return saved;
+    } catch (e) {}
+  }
+  if (ticker === "HDFCBANK" || ticker === "ICICIBANK" || ticker === "SBIN") {
+    return "banking_residual_income";
+  }
+  return "3_statement_dcf";
+}
+
 function buildTree(ticker: string): FileTreeNode[] {
   const hasUpdate = ticker === "INFY";
+  const templateId = getStarterTemplateId(ticker);
+
+  let modelName = `${ticker}_3Statement_DCF.xlsx`;
+  let sheetChildren: FileTreeNode[] = [
+    { id: `${ticker}-v1-pl`, name: "P&L", kind: "sheet" },
+    { id: `${ticker}-v1-bs`, name: "Balance Sheet", kind: "sheet" },
+    { id: `${ticker}-v1-cf`, name: "Cash Flow", kind: "sheet" },
+    { id: `${ticker}-v1-ass`, name: "Assumptions", kind: "sheet" },
+  ];
+
+  if (templateId === "banking_residual_income") {
+    modelName = `${ticker}_Banking_NBFC_Model.xlsx`;
+    sheetChildren = [
+      { id: `${ticker}-v1-pl`, name: "P&L (NII)", kind: "sheet" },
+      { id: `${ticker}-v1-bs`, name: "Balance Sheet", kind: "sheet" },
+      { id: `${ticker}-v1-cf`, name: "Asset Quality & Provisions", kind: "sheet" },
+      { id: `${ticker}-v1-ass`, name: "Assumptions", kind: "sheet" },
+    ];
+  } else if (templateId === "fmcg_brand_model") {
+    modelName = `${ticker}_FMCG_Brand_Model.xlsx`;
+    sheetChildren = [
+      { id: `${ticker}-v1-pl`, name: "P&L", kind: "sheet" },
+      { id: `${ticker}-v1-bs`, name: "Volume vs Pricing", kind: "sheet" },
+      { id: `${ticker}-v1-cf`, name: "Working Capital & OCF", kind: "sheet" },
+      { id: `${ticker}-v1-ass`, name: "Assumptions", kind: "sheet" },
+    ];
+  }
+
   return [
     {
       id: `${ticker}-models`,
@@ -52,15 +93,11 @@ function buildTree(ticker: string): FileTreeNode[] {
       children: [
         {
           id: `${ticker}-v1`,
-          name: `${ticker}_Model_v1.xlsx`,
+          name: modelName,
           kind: "workbook",
           version: "v1",
-          children: [
-            { id: `${ticker}-v1-pl`, name: "P&L", kind: "sheet" },
-            { id: `${ticker}-v1-bs`, name: "Balance Sheet", kind: "sheet" },
-            { id: `${ticker}-v1-cf`, name: "Cash Flow", kind: "sheet" },
-            { id: `${ticker}-v1-ass`, name: "Assumptions", kind: "sheet" },
-          ],
+          isTemplate: templateId !== "custom_upload",
+          children: sheetChildren,
         },
         ...(hasUpdate
           ? [
@@ -145,18 +182,21 @@ function WorkbookTab({
   ticker,
   activeNodeId,
   selectedCellRef,
+  workbookReloadKey,
   onAskAgent,
   onAskCopilot,
 }: {
   ticker: string;
   activeNodeId: string | null;
   selectedCellRef?: string;
+  workbookReloadKey?: number;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
 }) {
   const selectedSheet = parseSheetFromNodeId(activeNodeId);
   return (
     <WorkbookDiffViewer
+      key={`${ticker}_${workbookReloadKey ?? 0}`}
       ticker={ticker}
       selectedSheet={selectedSheet}
       selectedCellRef={selectedCellRef}
@@ -403,6 +443,7 @@ function CompanyWorkspace({
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("workbook");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [workbookReloadKey, setWorkbookReloadKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
     name: string;
@@ -410,14 +451,41 @@ function CompanyWorkspace({
   } | null>(null);
   const [selectedCellTarget, setSelectedCellTarget] = useState<{ cellRef: string; sheet?: string } | null>(null);
   const [customFiles, setCustomFiles] = useState<FileTreeNode[]>([]);
+  const [customFolders, setCustomFolders] = useState<FileTreeNode[]>([]);
+  const [replacedNodes, setReplacedNodes] = useState<Record<string, { name: string; isTemplate: boolean; modified: boolean }>>({});
+  const [deletedNodeIds, setDeletedNodeIds] = useState<Set<string>>(new Set());
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const baseTree = buildTree(ticker);
 
-  // Dynamically merge uploaded files into base file tree
+  // Dynamically merge replacements, custom files, and custom folders into file tree
   const tree = useMemo(() => {
-    if (customFiles.length === 0) return baseTree;
-    return baseTree.map((folder) => {
+    const mapNode = (node: FileTreeNode): FileTreeNode | null => {
+      if (deletedNodeIds.has(node.id)) return null;
+
+      let current = { ...node };
+      if (replacedNodes[node.id]) {
+        current = {
+          ...current,
+          name: replacedNodes[node.id].name,
+          isTemplate: replacedNodes[node.id].isTemplate,
+          modified: replacedNodes[node.id].modified,
+        };
+      }
+
+      if (current.children) {
+        current.children = current.children
+          .map(mapNode)
+          .filter((n): n is FileTreeNode => n !== null);
+      }
+      return current;
+    };
+
+    const mappedBase = baseTree
+      .map(mapNode)
+      .filter((n): n is FileTreeNode => n !== null);
+
+    const withCustomFiles = mappedBase.map((folder) => {
       const additional = customFiles.filter((f) => {
         if (folder.id.endsWith("-filings") && f.kind === "filing") return true;
         if (folder.id.endsWith("-docs") && f.kind === "doc") return true;
@@ -432,7 +500,10 @@ function CompanyWorkspace({
       }
       return folder;
     });
-  }, [baseTree, customFiles]);
+
+    const visibleCustomFolders = customFolders.filter((f) => !deletedNodeIds.has(f.id));
+    return [...withCustomFiles, ...visibleCustomFolders];
+  }, [baseTree, customFiles, customFolders, replacedNodes, deletedNodeIds]);
 
   const handleSelectNode = (node: FileTreeNode) => {
     setActiveNodeId(node.id);
@@ -446,7 +517,55 @@ function CompanyWorkspace({
     }
   };
 
-  const handleSidebarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCreateFolder = (folderName: string) => {
+    const newFolderNode: FileTreeNode = {
+      id: `${ticker}-custom-folder-${Date.now()}`,
+      name: folderName,
+      kind: "folder",
+      isCustom: true,
+      children: [],
+    };
+    setCustomFolders((prev) => [...prev, newFolderNode]);
+  };
+
+  const handleDeleteNode = (nodeId: string) => {
+    setDeletedNodeIds((prev) => new Set([...prev, nodeId]));
+    setCustomFiles((prev) => prev.filter((f) => f.id !== nodeId));
+    setCustomFolders((prev) => prev.filter((f) => f.id !== nodeId));
+  };
+
+  const handleReplaceFile = async (nodeId: string, file: File) => {
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    setReplacedNodes((prev) => ({
+      ...prev,
+      [nodeId]: { name: file.name, isTemplate: false, modified: true },
+    }));
+
+    if (ext === "xlsx" || ext === "xls") {
+      try {
+        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
+        const parsed = await parseExcelFileToSheets(file);
+        if (parsed && Object.keys(parsed).length > 0) {
+          localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
+          setWorkbookReloadKey((k) => k + 1);
+          setActiveNodeId(nodeId);
+          setActiveSubTab("workbook");
+        }
+      } catch (err) {
+        console.error("Failed to parse replacement Excel file:", err);
+      }
+    } else if (ext === "pdf" || ext === "docx" || ext === "doc") {
+      setActiveDocument({
+        id: nodeId,
+        name: file.name,
+        kind: ext === "pdf" ? "filing" : "doc",
+      });
+      setActiveNodeId(nodeId);
+      setActiveSubTab("viewer");
+    }
+  };
+
+  const handleSidebarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -454,12 +573,24 @@ function CompanyWorkspace({
     const newId = `${ticker}-upload-${Date.now()}`;
 
     if (ext === "xlsx" || ext === "xls") {
+      try {
+        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
+        const parsed = await parseExcelFileToSheets(file);
+        if (parsed && Object.keys(parsed).length > 0) {
+          localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
+          setWorkbookReloadKey((k) => k + 1);
+        }
+      } catch (err) {
+        console.error("Failed to parse uploaded Excel file:", err);
+      }
+
       const newWorkbookNode: FileTreeNode = {
         id: newId,
         name: file.name,
         kind: "workbook",
         version: "custom",
         modified: true,
+        isCustom: true,
         children: [{ id: `${newId}-s1`, name: "Sheet1", kind: "sheet" }],
       };
       setCustomFiles((prev) => [...prev, newWorkbookNode]);
@@ -470,6 +601,7 @@ function CompanyWorkspace({
         id: newId,
         name: file.name,
         kind: "filing",
+        isCustom: true,
         updatedAt: new Date().toISOString().split("T")[0],
       };
       setCustomFiles((prev) => [...prev, newFilingNode]);
@@ -481,6 +613,7 @@ function CompanyWorkspace({
         id: newId,
         name: file.name,
         kind: "doc",
+        isCustom: true,
         updatedAt: new Date().toISOString().split("T")[0],
       };
       setCustomFiles((prev) => [...prev, newDocNode]);
@@ -513,6 +646,9 @@ function CompanyWorkspace({
           onSelectNode={handleSelectNode}
           onAddNote={() => setActiveSubTab("notes")}
           onUploadFile={() => uploadInputRef.current?.click()}
+          onCreateFolder={handleCreateFolder}
+          onReplaceFile={handleReplaceFile}
+          onDeleteNode={handleDeleteNode}
         />
       )}
 
@@ -593,6 +729,7 @@ function CompanyWorkspace({
               ticker={ticker}
               activeNodeId={activeNodeId}
               selectedCellRef={selectedCellTarget?.cellRef}
+              workbookReloadKey={workbookReloadKey}
               onAskAgent={(query) => {
                 if (onAskAgent) onAskAgent(query);
                 else if (onNavigateToCopilot) onNavigateToCopilot(query);
