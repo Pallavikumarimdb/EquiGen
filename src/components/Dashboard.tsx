@@ -12,7 +12,6 @@ import { UnifiedReportView } from "./dashboard/views/UnifiedReportView";
 import { StockScreener } from "./dashboard/StockScreener";
 import { AlertToast } from "./dashboard/events/AlertToast";
 import { EventFeedLanes } from "./dashboard/events/EventFeedLanes";
-import { ModelWorkspaceView } from "./dashboard/models/ModelWorkspaceView";
 import {
   DashboardHistoryItem,
   UserSessionProfile,
@@ -31,14 +30,14 @@ import {
 
 interface DashboardProps {
   initialReportId?: string;
-  initialViewMode?: "report" | "agent" | "screener" | "events" | "models" | "workspace";
+  initialViewMode?: "report" | "agent" | "screener" | "events" | "workspace";
 }
 
 export default function Dashboard({ initialReportId, initialViewMode = "report" }: DashboardProps) {
   const router = useRouter();
 
-  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Models vs Workspace)
-  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "models" | "workspace">(initialViewMode);
+  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Workspace)
+  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "workspace">(initialViewMode);
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("split");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
@@ -72,10 +71,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
   // URL Synchronization Helper (shallow SPA update without triggering Next.js route remount)
-  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "models" | "workspace") => {
+  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "workspace") => {
     if (typeof window === "undefined") return;
 
-    if (mode === "screener" || mode === "events" || mode === "models" || mode === "workspace") {
+    if (mode === "screener" || mode === "events" || mode === "workspace") {
       return;
     }
 
@@ -969,7 +968,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     };
   };
 
-  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "models" | "workspace") => {
+  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "workspace") => {
     setActiveViewMode(mode);
     if (activeReportId) {
       syncUrl(activeReportId, mode);
@@ -1083,19 +1082,6 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
                 setActiveViewMode("report");
               }}
             />
-          </main>
-        ) : activeViewMode === "models" ? (
-          /* V3 Model Review & Version Control Environment */
-          <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-slate-950 animate-fadeIn">
-            {(() => {
-              const modelMeta = resolveConsistentTickerAndCompany(ticker, companyName);
-              return (
-                <ModelWorkspaceView
-                  initialTicker={modelMeta.ticker}
-                  initialCompanyName={modelMeta.companyName}
-                />
-              );
-            })()}
           </main>
         ) : activeViewMode === "report" || (!activeReportId && !reportData && history.length === 0) ? (
           /* Unified Report View & Universe Empty State: Complete Equity Research Report Page */

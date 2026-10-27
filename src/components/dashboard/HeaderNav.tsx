@@ -16,7 +16,6 @@ import {
   CreditCard,
   ChevronDown,
   Bell,
-  GitPullRequest,
   LayoutGrid,
 } from "lucide-react";
 import { UserSessionProfile } from "./types";
@@ -27,8 +26,8 @@ import {
 } from "@/lib/compliance/compliance-mode";
 
 interface HeaderNavProps {
-  activeViewMode: "report" | "agent" | "screener" | "events" | "models" | "workspace";
-  onViewModeChange: (mode: "report" | "agent" | "screener" | "events" | "models" | "workspace") => void;
+  activeViewMode: "report" | "agent" | "screener" | "events" | "workspace";
+  onViewModeChange: (mode: "report" | "agent" | "screener" | "events" | "workspace") => void;
   activeCompanyName?: string;
   activeTicker?: string;
   onOpenNewResearch: () => void;
@@ -161,19 +160,6 @@ export function HeaderNav({
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
           </button>
 
-          <button
-            onClick={() => onViewModeChange("models")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "models"
-                ? "bg-[#1A1917] text-white font-bold shadow-xs"
-                : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
-            title="Model Change Review & Version Control (V3)"
-          >
-            <GitPullRequest className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Models (V3)</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          </button>
 
           {/* ── Workspace Tab ───────────────────────────────────────── */}
           <button
