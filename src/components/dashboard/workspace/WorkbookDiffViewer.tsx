@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   FileSpreadsheet,
   GitCompare,
@@ -26,6 +26,7 @@ import {
   Minimize2,
   Bot,
   GitPullRequest,
+  X,
 } from "lucide-react";
 
 export interface CellChangeDetail {
@@ -629,6 +630,401 @@ const MODEL_SHEETS_DATA: Record<
   },
 };
 
+// ─── Company Valuation, Output Deltas & Proposals Metadata ─────────────────
+
+export interface ModelDriverProposal {
+  id: string;
+  targetAddress: string;
+  sheet: string;
+  cellRef: string;
+  metricName: string;
+  baselineValue: string | number;
+  proposedValue: string | number;
+  alternativeValue?: string | number;
+  uncertainty: "low" | "medium" | "high";
+  origin: string;
+  rationale: string;
+  citations: Array<{
+    document: string;
+    page: number;
+    table: string;
+    excerpt: string;
+  }>;
+}
+
+export interface ModelExecutiveOverview {
+  targetPrice: {
+    baseline: number;
+    updated: number;
+    delta: number;
+    deltaPct: number;
+  };
+  outputDeltas: Array<{
+    label: string;
+    baseline: string;
+    updated: string;
+    delta: string;
+    deltaPct: number;
+    isNegative?: boolean;
+  }>;
+  grounding: {
+    filingName: string;
+    filingRef: string;
+    period: string;
+    verdict: string;
+    variancePct: number;
+  };
+  proposals: ModelDriverProposal[];
+  versionHistory: Array<{
+    versionNumber: number;
+    versionId: string;
+    message: string;
+    timestamp: string;
+    reviewer: string;
+    hash: string;
+  }>;
+}
+
+const MODEL_OVERVIEWS: Record<string, ModelExecutiveOverview> = {
+  INFY: {
+    targetPrice: {
+      baseline: 1637.3,
+      updated: 1754.2,
+      delta: 116.9,
+      deltaPct: 7.14,
+    },
+    outputDeltas: [
+      {
+        label: "Revenue FY26E",
+        baseline: "₹1,64,500 Cr",
+        updated: "₹1,58,000 Cr",
+        delta: "-3.95%",
+        deltaPct: -3.95,
+        isNegative: true,
+      },
+      {
+        label: "EBIT FY26E",
+        baseline: "₹35,367 Cr",
+        updated: "₹32,864 Cr",
+        delta: "-7.08%",
+        deltaPct: -7.08,
+        isNegative: true,
+      },
+      {
+        label: "PAT FY26E",
+        baseline: "₹25,288 Cr",
+        updated: "₹23,497 Cr",
+        delta: "-7.08%",
+        deltaPct: -7.08,
+        isNegative: true,
+      },
+      {
+        label: "Target Price (DCF)",
+        baseline: "₹1,637.30",
+        updated: "₹1,754.20",
+        delta: "+7.14%",
+        deltaPct: 7.14,
+        isNegative: false,
+      },
+    ],
+    grounding: {
+      filingName: "INFY_Q2FY26_Results.pdf",
+      filingRef: "BSE-500209-Q2FY26-A",
+      period: "Q2 FY26 (BSE/NSE)",
+      verdict: "Beat (+2.3% Rev)",
+      variancePct: 2.3,
+    },
+    proposals: [
+      {
+        id: "prop_infy_1",
+        targetAddress: "Assumptions!B5",
+        sheet: "Assumptions",
+        cellRef: "B5",
+        metricName: "Constant Currency Rev Growth (FY26E)",
+        baselineValue: "6.2%",
+        proposedValue: "4.1%",
+        alternativeValue: "4.5%",
+        uncertainty: "low",
+        origin: "EXCHANGE_FILING",
+        rationale:
+          "Management revised FY26 constant-currency revenue guidance downward to 3.75%-4.50% post Q2 commentary citing discretionary tech spending delays in North America.",
+        citations: [
+          {
+            document: "INFY_Q2FY26_Results.pdf",
+            page: 4,
+            table: "Table 1.2: Annual Revenue Outlook",
+            excerpt:
+              "FY26 revenue growth guidance revised to 3.75%-4.50% in constant currency from prior 5.0%-7.0%.",
+          },
+        ],
+      },
+      {
+        id: "prop_infy_2",
+        targetAddress: "Assumptions!B6",
+        sheet: "Assumptions",
+        cellRef: "B6",
+        metricName: "Target Operating Margin % (FY26E)",
+        baselineValue: "21.5%",
+        proposedValue: "20.8%",
+        alternativeValue: "21.0%",
+        uncertainty: "medium",
+        origin: "EXCHANGE_FILING",
+        rationale:
+          "Factor in wage hike impact and higher subcontractor retention cost in North America. Guidance range retained at 20.0%-22.0%.",
+        citations: [
+          {
+            document: "INFY_Q2FY26_Results.pdf",
+            page: 7,
+            table: "Table 2.4: Operating Margin Reconciliation",
+            excerpt:
+              "Operating margin guidance retained at 20.0%-22.0%; calibrated to 20.8% factoring compensation adjustments.",
+          },
+        ],
+      },
+      {
+        id: "prop_infy_3",
+        targetAddress: "P&L!C2",
+        sheet: "P&L",
+        cellRef: "C2",
+        metricName: "Revenue from Operations (FY26E)",
+        baselineValue: "₹1,64,500 Cr",
+        proposedValue: "₹1,58,000 Cr",
+        uncertainty: "low",
+        origin: "FORMULA_CASCADE",
+        rationale:
+          "Downstream formula cascade recalculation driven by lowered CC growth guidance on baseline FY25 actuals.",
+        citations: [
+          {
+            document: "INFY_Q2FY26_Results.pdf",
+            page: 3,
+            table: "Table 1.1: Financial Summary",
+            excerpt:
+              "Consolidated revenues for the quarter stood at ₹40,986 Cr (+5.1% YoY).",
+          },
+        ],
+      },
+    ],
+    versionHistory: [
+      {
+        versionNumber: 1,
+        versionId: "v1.0.0-baseline",
+        message: "Baseline initiation model for FY26E based on FY25 Annual Report",
+        timestamp: "2026-06-15T10:00:00Z",
+        reviewer: "Rohan Verma · SEBI RA: INH000041298",
+        hash: "a4f89d02c189b741029c1d044955ab7104b29c98",
+      },
+    ],
+  },
+  RELIANCE: {
+    targetPrice: {
+      baseline: 2880.0,
+      updated: 3045.0,
+      delta: 165.0,
+      deltaPct: 5.73,
+    },
+    outputDeltas: [
+      {
+        label: "Jio ARPU FY26E",
+        baseline: "₹181.70",
+        updated: "₹195.10",
+        delta: "+7.37%",
+        deltaPct: 7.37,
+        isNegative: false,
+      },
+      {
+        label: "Retail EBITDA",
+        baseline: "₹25,400 Cr",
+        updated: "₹27,850 Cr",
+        delta: "+9.65%",
+        deltaPct: 9.65,
+        isNegative: false,
+      },
+      {
+        label: "Consol EBITDA",
+        baseline: "₹1,78,200 Cr",
+        updated: "₹1,86,400 Cr",
+        delta: "+4.60%",
+        deltaPct: 4.6,
+        isNegative: false,
+      },
+      {
+        label: "Consol PAT",
+        baseline: "₹79,020 Cr",
+        updated: "₹83,150 Cr",
+        delta: "+5.23%",
+        deltaPct: 5.23,
+        isNegative: false,
+      },
+    ],
+    grounding: {
+      filingName: "RIL_Q2FY26_Consolidated.pdf",
+      filingRef: "BSE-500325-Q2FY26-A",
+      period: "Q2 FY26 (BSE/NSE)",
+      verdict: "Outperform (+4.8% EBITDA)",
+      variancePct: 4.8,
+    },
+    proposals: [
+      {
+        id: "prop_ril_1",
+        targetAddress: "Assumptions!B2",
+        sheet: "Assumptions",
+        cellRef: "B2",
+        metricName: "Jio Monthly ARPU (₹)",
+        baselineValue: "₹181.70",
+        proposedValue: "₹195.10",
+        uncertainty: "low",
+        origin: "EXCHANGE_FILING",
+        rationale:
+          "Full quarter flow-through of tariff hikes implemented across prepaid and postpaid user tiers, driving +7.37% ARPU expansion.",
+        citations: [
+          {
+            document: "RIL_Q2FY26_Financials.pdf",
+            page: 12,
+            table: "Digital Services Performance",
+            excerpt:
+              "Jio ARPU increased to ₹195.1 per subscriber per month supported by improved tariff mix.",
+          },
+        ],
+      },
+      {
+        id: "prop_ril_2",
+        targetAddress: "Assumptions!B4",
+        sheet: "Assumptions",
+        cellRef: "B4",
+        metricName: "Retail Store Footprint Growth (YoY)",
+        baselineValue: "12.0%",
+        proposedValue: "14.5%",
+        uncertainty: "medium",
+        origin: "EXCHANGE_FILING",
+        rationale:
+          "Aggressive grocery and consumer electronics footprint additions with 450 new store openings during the quarter.",
+        citations: [
+          {
+            document: "RIL_Q2FY26_Financials.pdf",
+            page: 18,
+            table: "Retail Store Footprint",
+            excerpt:
+              "Added 450 stores during the quarter, taking total footprint to 71.5 million sq. ft.",
+          },
+        ],
+      },
+    ],
+    versionHistory: [
+      {
+        versionNumber: 1,
+        versionId: "v1.0.0-baseline",
+        message: "Baseline SOTP valuation model post Q1 FY26 results",
+        timestamp: "2026-07-22T14:30:00Z",
+        reviewer: "Vikram Malhotra · SEBI RA: INH000084321",
+        hash: "e58b12f94a2b9044cc108f9213bc89124401a884",
+      },
+    ],
+  },
+  HDFCBANK: {
+    targetPrice: {
+      baseline: 1720.0,
+      updated: 1795.0,
+      delta: 75.0,
+      deltaPct: 4.36,
+    },
+    outputDeltas: [
+      {
+        label: "Advances Growth FY26E",
+        baseline: "13.5%",
+        updated: "14.8%",
+        delta: "+130 bps",
+        deltaPct: 1.3,
+        isNegative: false,
+      },
+      {
+        label: "Net Interest Margin (NIM)",
+        baseline: "3.52%",
+        updated: "3.65%",
+        delta: "+13 bps",
+        deltaPct: 0.13,
+        isNegative: false,
+      },
+      {
+        label: "Net Interest Income (NII)",
+        baseline: "₹1,12,400 Cr",
+        updated: "₹1,17,200 Cr",
+        delta: "+4.27%",
+        deltaPct: 4.27,
+        isNegative: false,
+      },
+      {
+        label: "PAT FY26E",
+        baseline: "₹66,800 Cr",
+        updated: "₹70,200 Cr",
+        delta: "+5.09%",
+        deltaPct: 5.09,
+        isNegative: false,
+      },
+    ],
+    grounding: {
+      filingName: "HDFCBANK_Q2FY26_Results.pdf",
+      filingRef: "BSE-500180-Q2FY26-A",
+      period: "Q2 FY26 (BSE/NSE)",
+      verdict: "In-line (+1.4% NII)",
+      variancePct: 1.4,
+    },
+    proposals: [
+      {
+        id: "prop_hdfc_1",
+        targetAddress: "Assumptions!B2",
+        sheet: "Assumptions",
+        cellRef: "B2",
+        metricName: "Core Loan Growth % (YoY)",
+        baselineValue: "13.5%",
+        proposedValue: "14.8%",
+        uncertainty: "low",
+        origin: "EXCHANGE_FILING",
+        rationale:
+          "Sustained credit growth across retail loans and commercial banking portfolios with stable credit costs.",
+        citations: [
+          {
+            document: "HDFCBANK_Q2FY26_PressRelease.pdf",
+            page: 2,
+            table: "Advances Breakdown",
+            excerpt: "Gross advances grew 14.8% YoY to ₹25,32,000 Cr as of Sep 30, 2025.",
+          },
+        ],
+      },
+      {
+        id: "prop_hdfc_2",
+        targetAddress: "Assumptions!B3",
+        sheet: "Assumptions",
+        cellRef: "B3",
+        metricName: "Net Interest Margin (NIM)",
+        baselineValue: "3.52%",
+        proposedValue: "3.65%",
+        uncertainty: "medium",
+        origin: "EXCHANGE_FILING",
+        rationale:
+          "Gradual moderation in deposit cost pressure and progressive normalization of loan-to-deposit ratio (LDR).",
+        citations: [
+          {
+            document: "HDFCBANK_Q2FY26_PressRelease.pdf",
+            page: 5,
+            table: "Margin Summary",
+            excerpt: "Core NIM on total assets improved to 3.65% from 3.52% in prior quarter.",
+          },
+        ],
+      },
+    ],
+    versionHistory: [
+      {
+        versionNumber: 1,
+        versionId: "v1.0.0-baseline",
+        message: "Baseline 3-Statement banking model post FY25 merger integration",
+        timestamp: "2026-05-18T09:15:00Z",
+        reviewer: "Meghna Roy · SEBI RA: INH000077219",
+        hash: "c29e81b0a884d09214ef0982bb1478901a1c4320",
+      },
+    ],
+  },
+};
+
 interface WorkbookDiffViewerProps {
   ticker: string;
   selectedSheet?: string;
@@ -647,11 +1043,101 @@ export function WorkbookDiffViewer({
   const companyData = MODEL_SHEETS_DATA[ticker] || MODEL_SHEETS_DATA.INFY;
   const availableSheets = Object.keys(companyData);
 
+  const fallbackOverview: ModelExecutiveOverview = {
+    targetPrice: {
+      baseline: 2400.0,
+      updated: 2490.0,
+      delta: 90.0,
+      deltaPct: 3.75,
+    },
+    outputDeltas: [
+      {
+        label: "Revenue FY26E",
+        baseline: "₹95,000 Cr",
+        updated: "₹98,500 Cr",
+        delta: "+3.68%",
+        deltaPct: 3.68,
+        isNegative: false,
+      },
+      {
+        label: "EBITDA Margin",
+        baseline: "22.5%",
+        updated: "23.2%",
+        delta: "+70 bps",
+        deltaPct: 0.7,
+        isNegative: false,
+      },
+      {
+        label: "EPS FY26E",
+        baseline: "₹64.20",
+        updated: "₹67.80",
+        delta: "+5.61%",
+        deltaPct: 5.61,
+        isNegative: false,
+      },
+      {
+        label: "Target Price",
+        baseline: "₹2,400.00",
+        updated: "₹2,490.00",
+        delta: "+3.75%",
+        deltaPct: 3.75,
+        isNegative: false,
+      },
+    ],
+    grounding: {
+      filingName: `${ticker}_Q2FY26_Report.pdf`,
+      filingRef: `BSE-${ticker}-Q2FY26-A`,
+      period: "Q2 FY26 (BSE/NSE)",
+      verdict: "Verified (+2.1% Beat)",
+      variancePct: 2.1,
+    },
+    proposals: [
+      {
+        id: `prop_${ticker.toLowerCase()}_1`,
+        targetAddress: "Assumptions!B2",
+        sheet: "Assumptions",
+        cellRef: "B2",
+        metricName: `${ticker} Core Volume / ARPU Growth`,
+        baselineValue: "8.5%",
+        proposedValue: "10.2%",
+        uncertainty: "low",
+        origin: "EXCHANGE_FILING",
+        rationale: "Management confirmed accelerating volume uptake during quarterly earnings conference.",
+        citations: [
+          {
+            document: `${ticker}_Earnings_Transcript.pdf`,
+            page: 6,
+            table: "Operational Guidance",
+            excerpt: "Volume growth expected to sustain 10.0%-11.0% through FY26.",
+          },
+        ],
+      },
+    ],
+    versionHistory: [
+      {
+        versionNumber: 1,
+        versionId: "v1.0.0-baseline",
+        message: `Baseline institutional forecast model for ${ticker}`,
+        timestamp: "2026-06-01T11:00:00Z",
+        reviewer: "Institutional Research Team · SEBI RA",
+        hash: "f71e8432a90192837482910bb4819203912048aa",
+      },
+    ],
+  };
+
+  const currentOverview = MODEL_OVERVIEWS[ticker] || fallbackOverview;
+
   const [activeSheet, setActiveSheet] = useState<string>(
     selectedSheet && availableSheets.includes(selectedSheet)
       ? selectedSheet
       : availableSheets[0] || "P&L"
   );
+
+  useEffect(() => {
+    if (selectedSheet && availableSheets.includes(selectedSheet)) {
+      setActiveSheet(selectedSheet);
+    }
+  }, [selectedSheet, availableSheets]);
 
   const [diffMode, setDiffMode] = useState<"diff" | "v2" | "v1">("diff");
   const [viewType, setViewType] = useState<"value" | "formula">("value");
@@ -660,8 +1146,30 @@ export function WorkbookDiffViewer({
   const [isEditingComment, setIsEditingComment] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [copiedCell, setCopiedCell] = useState<string | null>(null);
-  const [acceptedCells, setAcceptedCells] = useState<Record<string, boolean>>({});
-  const [rejectedCells, setRejectedCells] = useState<Record<string, boolean>>({});
+
+  // Proposal review state
+  const [rightPanelTab, setRightPanelTab] = useState<"proposals" | "inspector">("proposals");
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(false);
+  const [proposalDecisions, setProposalDecisions] = useState<
+    Record<string, { status: "pending" | "accepted" | "rejected" | "edited"; editedValue?: string | number }>
+  >({});
+  const [editingPropId, setEditingPropId] = useState<string | null>(null);
+  const [editProposalValue, setEditProposalValue] = useState<string>("");
+
+  // Modals & Version state
+  const [isCommitModalOpen, setIsCommitModalOpen] = useState(false);
+  const [commitMessage, setCommitMessage] = useState(
+    `Ingested Q2 FY26 financial filings & recalibrated operational forecast drivers for ${ticker}`
+  );
+  const [reviewerAttestation, setReviewerAttestation] = useState(
+    "Vikram Malhotra (SEBI RA: INH000084321)"
+  );
+  const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
+  const [activeCitation, setActiveCitation] = useState<any>(
+    currentOverview.proposals[0]?.citations[0] || null
+  );
+  const [commitSuccessBanner, setCommitSuccessBanner] = useState<string | null>(null);
+  const [versionHistoryList, setVersionHistoryList] = useState(currentOverview.versionHistory);
 
   const currentSheetData = companyData[activeSheet] || { rows: [], modifiedCount: 0 };
   const allRows = currentSheetData.rows;
@@ -672,9 +1180,83 @@ export function WorkbookDiffViewer({
 
   const collapsedCount = allRows.filter((r) => !r.isHeader && !r.hasChanged).length;
 
+  // Counts of proposal decisions
+  const acceptedCount = Object.values(proposalDecisions).filter((d) => d.status === "accepted" || d.status === "edited").length;
+  const rejectedCount = Object.values(proposalDecisions).filter((d) => d.status === "rejected").length;
+  const pendingCount = currentOverview.proposals.length - (acceptedCount + rejectedCount);
+
   const handleSheetChange = (sheet: string) => {
     setActiveSheet(sheet);
     if (onSelectSheet) onSelectSheet(sheet);
+  };
+
+  const handleProposalDecision = (
+    propId: string,
+    decision: "accepted" | "rejected" | "edited",
+    editedVal?: string | number
+  ) => {
+    setProposalDecisions((prev) => ({
+      ...prev,
+      [propId]: {
+        status: decision,
+        editedValue: editedVal != null ? editedVal : prev[propId]?.editedValue,
+      },
+    }));
+    setEditingPropId(null);
+  };
+
+  const handleAcceptAll = () => {
+    const updated: Record<string, { status: "pending" | "accepted" | "rejected" | "edited" }> = {};
+    currentOverview.proposals.forEach((p) => {
+      updated[p.id] = { status: "accepted" };
+    });
+    setProposalDecisions(updated);
+  };
+
+  const handleRejectAll = () => {
+    const updated: Record<string, { status: "pending" | "accepted" | "rejected" | "edited" }> = {};
+    currentOverview.proposals.forEach((p) => {
+      updated[p.id] = { status: "rejected" };
+    });
+    setProposalDecisions(updated);
+  };
+
+  const handleJumpToCellFromProposal = (proposal: ModelDriverProposal) => {
+    if (availableSheets.includes(proposal.sheet)) {
+      handleSheetChange(proposal.sheet);
+    }
+    const matchingRow = companyData[proposal.sheet]?.rows.find((r) => r.cellRef === proposal.cellRef);
+    if (matchingRow) {
+      handleCellClick(matchingRow);
+      setRightPanelTab("inspector");
+      setIsRightPanelOpen(true);
+    }
+  };
+
+  const handleCommitConfirm = () => {
+    const newVersionNum = versionHistoryList.length + 1;
+    const newVersionId = `v${newVersionNum}.0.0-q2-recalibrated`;
+    const newHash = Array.from({ length: 40 }, () =>
+      Math.floor(Math.random() * 16).toString(16)
+    ).join("");
+
+    const newRecord = {
+      versionNumber: newVersionNum,
+      versionId: newVersionId,
+      message: commitMessage || `Recalibrated ${ticker} model based on Q2 filing`,
+      timestamp: new Date().toISOString(),
+      reviewer: reviewerAttestation,
+      hash: newHash,
+    };
+
+    setVersionHistoryList([newRecord, ...versionHistoryList]);
+    setIsCommitModalOpen(false);
+    setCommitSuccessBanner(
+      `Committed v${newVersionNum} model (${newHash.substring(0, 10)}...) to SHA-256 Change Log signed by ${reviewerAttestation}.`
+    );
+    setTimeout(() => {
+      setCommitSuccessBanner(null);
+    }, 8000);
   };
 
   const handleCellClick = (row: SheetRow) => {
@@ -682,8 +1264,9 @@ export function WorkbookDiffViewer({
       setSelectedCell(row.changeDetail);
       setCommentText(row.changeDetail.userComment || "");
       setIsEditingComment(false);
+      setRightPanelTab("inspector");
+      setIsRightPanelOpen(true);
     } else if (row.hasChanged) {
-      // Fallback synthetic detail
       const fallback: CellChangeDetail = {
         cellId: `${activeSheet}!${row.cellRef}`,
         metric: row.metric,
@@ -695,105 +1278,107 @@ export function WorkbookDiffViewer({
         delta: row.delta || "",
         isNegative: row.isNegative,
         provenance: {
-          document: `${ticker}_Filing.pdf`,
+          document: currentOverview.grounding.filingName,
           page: 1,
           table: "Executive Summary",
-          filingRef: "EXCHANGE-FILING",
+          filingRef: currentOverview.grounding.filingRef,
           excerpt: `Metric ${row.metric} recalibrated during regular forecast cycle.`,
         },
         reason: "Recalibrated from quarterly financial filing.",
       };
       setSelectedCell(fallback);
       setCommentText("");
+      setRightPanelTab("inspector");
+      setIsRightPanelOpen(true);
     } else {
       setSelectedCell(null);
     }
   };
 
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedCell(id);
-    setTimeout(() => setCopiedCell(null), 2000);
-  };
-
   return (
     <div className="flex-1 flex flex-col h-full bg-[#FAF8F5] overflow-hidden select-none">
-      {/* ─── Top Control Bar (VS Code / Cursor Diff Header) ───────────────────── */}
-      <div className="shrink-0 bg-white border-b border-[#E3DFD5] px-4 py-2.5 flex items-center justify-between gap-4">
-        {/* Left: Version pills */}
-        <div className="flex items-center gap-2">
+      {/* ─── Commitment Success Notification Banner ─────────────────────────── */}
+      {commitSuccessBanner && (
+        <div className="shrink-0 bg-emerald-600 text-white px-4 py-2 flex items-center justify-between text-xs font-semibold shadow-sm transition-all animate-in slide-in-from-top duration-300">
+          <div className="flex items-center gap-2">
+            <Check className="w-4 h-4 text-emerald-200" />
+            <span>{commitSuccessBanner}</span>
+          </div>
+          <button
+            onClick={() => setCommitSuccessBanner(null)}
+            className="text-emerald-200 hover:text-white text-xs font-bold px-2 py-0.5 rounded cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* ─── Top Model Controls & Actions Toolbar ──────────────────────────────── */}
+      <div className="shrink-0 bg-white border-b border-[#E3DFD5] px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto min-w-0 select-none shadow-2xs">
+        {/* Left: Model Version, Active Sheet Dropdown & Diff Mode Switches */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Version Diff Indicator */}
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-[11px] font-mono text-[#4A453E]">
             <span className="w-2 h-2 rounded-full bg-slate-400" />
-            <span className="font-semibold">{ticker}_Model_v1.xlsx</span>
-            <span className="text-[10px] text-[#8C877D]">(Baseline)</span>
-          </div>
-
-          <span className="text-xs text-[#8C877D] font-bold">↔</span>
-
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] font-mono text-indigo-900">
+            <span className="font-semibold">{ticker}_v1</span>
+            <span className="text-xs text-[#8C877D] font-bold">↔</span>
             <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-            <span className="font-bold">{ticker}_Model_v2.xlsx</span>
-            <span className="text-[10px] text-indigo-600 font-semibold">(Updated)</span>
+            <span className="font-bold text-indigo-900">{ticker}_v2</span>
           </div>
 
-          {currentSheetData.modifiedCount > 0 && (
-            <div className="flex items-center gap-2 ml-1">
-              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                {currentSheetData.modifiedCount} cells modified
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  alert("v2 Model changes committed to SHA-256 Change Log!");
-                }}
-                className="flex items-center gap-1.5 text-xs font-bold px-3 py-1 bg-[#1A1917] hover:bg-[#2C2A26] text-white rounded-lg transition-all cursor-pointer shadow-2xs"
-                title="Commit accepted model changes into immutable change log"
-              >
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Commit v2 Model</span>
-              </button>
-            </div>
-          )}
-        </div>
+          {/* Quick Sheet Switcher Dropdown */}
+          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-xs">
+            <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <span className="text-[10px] font-bold text-[#8C877D] uppercase">Sheet:</span>
+            <select
+              value={activeSheet}
+              onChange={(e) => handleSheetChange(e.target.value)}
+              className="bg-transparent font-bold text-xs text-indigo-950 cursor-pointer focus:outline-none"
+              title="Switch worksheet"
+            >
+              {availableSheets.map((s) => (
+                <option key={s} value={s}>
+                  {s} {companyData[s]?.modifiedCount ? `(${companyData[s].modifiedCount} diffs)` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        {/* Right: View & Diff Toggles */}
-        <div className="flex items-center gap-2">
           {/* Diff Mode Switcher */}
           <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
             <button
               onClick={() => setDiffMode("diff")}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
                 diffMode === "diff"
                   ? "bg-white text-[#1A1917] shadow-xs"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
               title="Side-by-side diff view"
             >
-              <GitCompare className="w-3 h-3" />
-              <span>Split Diff</span>
+              <GitCompare className="w-3 h-3 inline mr-1" />
+              Diff
             </button>
             <button
               onClick={() => setDiffMode("v2")}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+              className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
                 diffMode === "v2"
                   ? "bg-white text-[#1A1917] shadow-xs"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
-              title="Show v2 only"
+              title="Show updated v2 only"
             >
-              <Eye className="w-3 h-3" />
-              <span>v2 Only</span>
+              v2
             </button>
             <button
               onClick={() => setDiffMode("v1")}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+              className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
                 diffMode === "v1"
                   ? "bg-white text-[#1A1917] shadow-xs"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
               title="Show baseline v1 only"
             >
-              <span>v1 Only</span>
+              v1
             </button>
           </div>
 
@@ -801,7 +1386,7 @@ export function WorkbookDiffViewer({
           <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
             <button
               onClick={() => setViewType("value")}
-              className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
                 viewType === "value"
                   ? "bg-white text-[#1A1917] shadow-xs"
                   : "text-[#7A7569] hover:text-[#1A1917]"
@@ -811,14 +1396,14 @@ export function WorkbookDiffViewer({
             </button>
             <button
               onClick={() => setViewType("formula")}
-              className={`flex items-center gap-1 px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
                 viewType === "formula"
                   ? "bg-white text-indigo-700 shadow-xs"
                   : "text-[#7A7569] hover:text-[#1A1917]"
               }`}
+              title="Show Excel formulas"
             >
-              <Code2 className="w-3 h-3" />
-              <span>Formulas</span>
+              fx
             </button>
           </div>
 
@@ -827,48 +1412,87 @@ export function WorkbookDiffViewer({
             onClick={() => setFilterChangedOnly(!filterChangedOnly)}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
               filterChangedOnly
-                ? "bg-amber-50 text-amber-900 border-amber-300 shadow-xs"
+                ? "bg-amber-100 text-amber-900 border-amber-300 shadow-xs"
                 : "bg-white text-[#5A554E] border-[#E3DFD5] hover:border-[#1A1917]"
             }`}
-            title="Toggle changed rows only"
+            title="Toggle modified rows only"
           >
             <Filter className="w-3 h-3" />
-            <span>Changed Only</span>
+            <span>Changed</span>
+          </button>
+        </div>
+
+        {/* Right: Actions (Evidence, Export, Proposals Drawer, Commit) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Evidence Pack */}
+          <button
+            onClick={() => setIsEvidenceModalOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
+            title="View Grounded Exchange Filing Evidence Pack"
+          >
+            <FileText className="w-3.5 h-3.5 text-amber-600" />
+            <span>Evidence</span>
+          </button>
+
+          {/* Export */}
+          <button
+            onClick={() => {
+              alert(`Exporting ${ticker}_Model_v2.xlsx with all accepted driver changes...`);
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
+            title="Export Excel Workbook"
+          >
+            <Download className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Export</span>
+          </button>
+
+          {/* Toggle Driver Proposals Drawer */}
+          <button
+            onClick={() => {
+              setIsRightPanelOpen(!isRightPanelOpen);
+              if (!isRightPanelOpen) setRightPanelTab("proposals");
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+              isRightPanelOpen
+                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                : "bg-white hover:bg-indigo-50 text-indigo-900 border-indigo-300 shadow-2xs"
+            }`}
+            title="Toggle Driver Proposals review panel"
+          >
+            <GitPullRequest className="w-3.5 h-3.5" />
+            <span>Proposals</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
+                isRightPanelOpen ? "bg-indigo-700 text-white" : "bg-indigo-100 text-indigo-800"
+              }`}
+            >
+              {currentOverview.proposals.length}
+            </span>
+          </button>
+
+          {/* Commit v2 Model */}
+          <button
+            onClick={() => setIsCommitModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+            title="Digitally sign and commit model version into immutable change log"
+          >
+            <Check className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Commit v2 Model</span>
+            {pendingCount > 0 && (
+              <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-400 text-black">
+                {pendingCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
 
-      {/* ─── Sheet Tabs Bar ───────────────────────────────────────────────────── */}
-      <div className="shrink-0 bg-[#F4F1EA] border-b border-[#E3DFD5] px-4 flex items-center gap-1 overflow-x-auto">
-        {availableSheets.map((sheet) => {
-          const modCount = companyData[sheet]?.modifiedCount || 0;
-          const isActive = activeSheet === sheet;
-          return (
-            <button
-              key={sheet}
-              onClick={() => handleSheetChange(sheet)}
-              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                isActive
-                  ? "border-indigo-600 text-indigo-900 bg-white font-bold"
-                  : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#EAE6DD]"
-              }`}
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#8C877D]" />
-              <span>{sheet}</span>
-              {modCount > 0 && (
-                <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-200 text-amber-900">
-                  {modCount} ✏️
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
       {/* ─── Main Workspace: Split Grid + Docked Inspector ────────────────────── */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left: Spreadsheets Diff Table */}
-        <div className="flex-1 flex flex-col overflow-y-auto">
+        {/* Left: Spreadsheets Diff Table + Bottom Sheet Tabs */}
+        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+          {/* Scrollable Table Area */}
+          <div className="flex-1 overflow-auto">
           {/* Collapsed Rows Banner (if changed-only filter active) */}
           {filterChangedOnly && collapsedCount > 0 && (
             <div className="bg-amber-50/70 border-b border-amber-200 px-4 py-1.5 flex items-center justify-between text-xs text-amber-900 font-medium">
@@ -889,13 +1513,13 @@ export function WorkbookDiffViewer({
             {/* Table Header */}
             <thead className="sticky top-0 bg-[#F4F1EA] border-b border-[#E3DFD5] z-10 shadow-xs">
               <tr className="text-[10px] font-bold text-[#7A7569] uppercase tracking-wider">
-                <th className="w-10 px-2 py-2 text-center border-r border-[#E3DFD5]">#</th>
+                <th className="w-12 px-2 py-2 text-center border-r border-[#E3DFD5]">#</th>
                 <th className="w-16 px-2 py-2 text-center border-r border-[#E3DFD5]">Cell</th>
-                <th className="px-4 py-2 text-left border-r border-[#E3DFD5]">Line Item / Metric</th>
+                <th className="min-w-[280px] px-4 py-2 text-left border-r border-[#E3DFD5]">Line Item / Metric</th>
 
                 {/* Left Side: v1 */}
                 {(diffMode === "diff" || diffMode === "v1") && (
-                  <th className="w-64 px-4 py-2 text-right border-r border-[#E3DFD5] bg-slate-100/60">
+                  <th className="w-40 px-3 py-2 text-right border-r border-[#E3DFD5] bg-slate-100/60">
                     <div className="flex items-center justify-end gap-1.5">
                       <span>Baseline (v1)</span>
                       <span className="text-[9px] px-1 rounded bg-slate-200 text-slate-700 font-mono">v1</span>
@@ -905,7 +1529,7 @@ export function WorkbookDiffViewer({
 
                 {/* Right Side: v2 */}
                 {(diffMode === "diff" || diffMode === "v2") && (
-                  <th className="w-64 px-4 py-2 text-right border-r border-[#E3DFD5] bg-indigo-50/50">
+                  <th className="w-40 px-3 py-2 text-right border-r border-[#E3DFD5] bg-indigo-50/50">
                     <div className="flex items-center justify-end gap-1.5 text-indigo-950">
                       <span>Updated (v2)</span>
                       <span className="text-[9px] px-1 rounded bg-indigo-200 text-indigo-800 font-mono">v2</span>
@@ -978,14 +1602,14 @@ export function WorkbookDiffViewer({
                       <td className="px-4 py-2 border-r border-[#EBE7DF]">
                         <div className="flex items-center justify-between gap-2">
                           <span
-                            className={`font-medium ${
-                              isModified ? "text-[#1A1917] font-semibold" : "text-[#4A453E]"
+                            className={`font-semibold text-xs whitespace-nowrap ${
+                              isModified ? "text-[#1A1917]" : "text-[#4A453E]"
                             }`}
                           >
                             {row.metric}
                           </span>
                           {isModified && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300">
+                            <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
                               DIFF
                             </span>
                           )}
@@ -1065,238 +1689,708 @@ export function WorkbookDiffViewer({
               )}
             </tbody>
           </table>
+          </div>
+
+          {/* ─── Pinned Bottom Sheet Tabs Bar (Universal Excel / Google Sheets Standard) ─── */}
+          <div className="shrink-0 bg-[#ECE8DF] border-t border-[#D5D0C5] px-2 py-1 flex items-center justify-between gap-3 overflow-x-auto select-none shadow-xs">
+            {/* Sheet Tabs */}
+            <div className="flex items-center gap-1 overflow-x-auto py-0.5">
+              {availableSheets.map((sheet) => {
+                const modCount = companyData[sheet]?.modifiedCount || 0;
+                const isActive = activeSheet === sheet;
+                return (
+                  <button
+                    key={sheet}
+                    id={`workbook-sheet-tab-${sheet.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                    onClick={() => handleSheetChange(sheet)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-md transition-all cursor-pointer whitespace-nowrap border-b-2 ${
+                      isActive
+                        ? "bg-white text-indigo-950 font-bold border-indigo-600 shadow-xs"
+                        : "bg-[#F4F1EA] text-[#6A655E] border-transparent hover:bg-white/80 hover:text-[#1A1917]"
+                    }`}
+                  >
+                    <FileSpreadsheet className={`w-3.5 h-3.5 ${isActive ? "text-indigo-600" : "text-[#8C877D]"}`} />
+                    <span>{sheet}</span>
+                    {modCount > 0 && (
+                      <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-200 text-amber-900 border border-amber-300">
+                        {modCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Workbook Metadata Status */}
+            <div className="text-[11px] text-[#7A7569] font-mono pr-2 hidden sm:flex items-center gap-2 shrink-0">
+              <span className="font-semibold text-[#4A453E]">{ticker}_Model_v2.xlsx</span>
+              <span>·</span>
+              <span>{currentSheetData.rows.length} rows</span>
+              {currentSheetData.modifiedCount > 0 && (
+                <>
+                  <span>·</span>
+                  <span className="font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded text-[10px]">
+                    {currentSheetData.modifiedCount} diffs
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* ─── Right: Cell Detail Inspector Panel (Provenance & Reason) ──────── */}
-        <div className="w-84 shrink-0 bg-white border-l border-[#E3DFD5] flex flex-col h-full overflow-y-auto">
-          {selectedCell ? (
-            <div className="p-4 space-y-4">
-              {/* Header */}
-              <div className="flex items-start justify-between pb-3 border-b border-[#F0EDE6]">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-mono font-bold">
-                      {selectedCell.cellId}
-                    </span>
-                    <span className="text-[10px] font-bold text-[#8C877D] uppercase">
-                      Cell Inspector
-                    </span>
-                  </div>
-                  <h4 className="text-xs font-extrabold text-[#1A1917] mt-1">
-                    {selectedCell.metric}
-                  </h4>
-                </div>
+        {/* ─── Right: Dual-Mode Docked Panel (Proposals vs Cell Inspector) ────── */}
+        {isRightPanelOpen && (
+          <div className="w-84 shrink-0 bg-white border-l border-[#E3DFD5] flex flex-col h-full overflow-hidden shadow-lg animate-in slide-in-from-right-2 duration-150">
+            {/* Panel Mode Switcher Tabs + Close Button */}
+            <div className="shrink-0 bg-[#F4F1EA] border-b border-[#E3DFD5] p-1 flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1 flex-1">
                 <button
-                  onClick={() => setSelectedCell(null)}
-                  className="text-xs text-[#8C877D] hover:text-[#1A1917] p-1 rounded hover:bg-[#F4F1EA]"
+                  onClick={() => setRightPanelTab("proposals")}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    rightPanelTab === "proposals"
+                      ? "bg-white text-[#1A1917] shadow-xs"
+                      : "text-[#7A7569] hover:text-[#1A1917]"
+                  }`}
                 >
-                  ✕
-                </button>
-              </div>
-
-              {/* Value Transition Card */}
-              <div className="bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl p-3 space-y-2">
-                <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
-                  Value Transition
-                </span>
-                <div className="flex items-center justify-between gap-2 text-xs font-mono">
-                  <div className="space-y-0.5">
-                    <div className="text-[9px] text-[#8C877D] uppercase">Baseline v1</div>
-                    <div className="text-[#6B6560] line-through">{selectedCell.v1Value}</div>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
-                  <div className="space-y-0.5 text-right">
-                    <div className="text-[9px] text-indigo-600 font-bold uppercase">Updated v2</div>
-                    <div className="text-indigo-900 font-extrabold">{selectedCell.v2Value}</div>
-                  </div>
-                </div>
-                {selectedCell.delta && (
-                  <div className="pt-2 border-t border-[#E3DFD5] flex items-center justify-between text-[11px]">
-                    <span className="text-[#7A7569]">Variance:</span>
-                    <span
-                      className={`font-mono font-extrabold ${
-                        selectedCell.isNegative ? "text-rose-600" : "text-emerald-600"
-                      }`}
-                    >
-                      {selectedCell.delta}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Formula comparison */}
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider flex items-center gap-1">
-                  <Code2 className="w-3 h-3 text-[#7A7569]" />
-                  <span>Formula Logic</span>
-                </span>
-                <div className="p-2.5 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] space-y-1 font-mono text-[10px]">
-                  <div className="text-[#7A7569]">
-                    <span className="text-[#B5B0A6]">v1: </span>
-                    {selectedCell.v1Formula || "Manual input"}
-                  </div>
-                  <div className="text-indigo-950 font-bold">
-                    <span className="text-indigo-500">v2: </span>
-                    {selectedCell.v2Formula || "Manual input"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Exchange Filing Provenance */}
-              <div className="space-y-2">
-                <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                  <span>Filing Provenance</span>
-                </span>
-                <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-emerald-950 text-[11px] truncate">
-                      {selectedCell.provenance.document}
-                    </span>
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-900">
-                      Pg {selectedCell.provenance.page}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-emerald-900 italic leading-relaxed border-l-2 border-emerald-400 pl-2">
-                    "{selectedCell.provenance.excerpt}"
-                  </p>
-                  <div className="text-[9px] text-emerald-700 font-mono">
-                    Ref: {selectedCell.provenance.filingRef} · {selectedCell.provenance.table}
-                  </div>
-                </div>
-              </div>
-
-              {/* Change Reason & Audit Trail */}
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
-                  Driver Change Reason
-                </span>
-                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] text-xs text-[#3A3632] leading-relaxed">
-                  {selectedCell.reason}
-                </div>
-              </div>
-
-              {/* Analyst Inline Note */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
-                    Analyst Annotation
+                  <GitPullRequest className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Proposals</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 font-extrabold">
+                    {currentOverview.proposals.length}
                   </span>
-                  {!isEditingComment && (
-                    <button
-                      onClick={() => setIsEditingComment(true)}
-                      className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Edit3 className="w-2.5 h-2.5" />
-                      <span>{commentText ? "Edit" : "Add Note"}</span>
-                    </button>
+                </button>
+
+                <button
+                  onClick={() => setRightPanelTab("inspector")}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    rightPanelTab === "inspector"
+                      ? "bg-white text-[#1A1917] shadow-xs"
+                      : "text-[#7A7569] hover:text-[#1A1917]"
+                  }`}
+                >
+                  <Info className="w-3.5 h-3.5 text-[#7A7569]" />
+                  <span>Cell Info</span>
+                  {selectedCell && (
+                    <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
                   )}
-                </div>
-
-                {isEditingComment ? (
-                  <div className="space-y-2">
-                    <textarea
-                      value={commentText}
-                      onChange={(e) => setCommentText(e.target.value)}
-                      rows={3}
-                      placeholder="Attach your internal note/thesis for this cell change..."
-                      className="w-full text-xs p-2 rounded-lg bg-white border border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-[#1A1917]"
-                    />
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => setIsEditingComment(false)}
-                        className="px-2 py-1 text-[10px] font-semibold text-[#7A7569] hover:bg-[#F4F1EA] rounded"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        onClick={() => {
-                          selectedCell.userComment = commentText;
-                          setIsEditingComment(false);
-                        }}
-                        className="px-2.5 py-1 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded flex items-center gap-1"
-                      >
-                        <Check className="w-3 h-3" />
-                        <span>Save</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : commentText ? (
-                  <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-[#3A3632] italic">
-                    "{commentText}"
-                  </div>
-                ) : (
-                  <div className="text-[11px] text-[#B5B0A6] italic">
-                    No custom analyst annotation attached.
-                  </div>
-                )}
-              </div>
-
-              {/* Proposal Decision: Accept / Reject */}
-              <div className="pt-2 flex items-center gap-2 border-t border-[#F0EDE6]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAcceptedCells((prev) => ({ ...prev, [selectedCell.cellId]: true }));
-                    setRejectedCells((prev) => ({ ...prev, [selectedCell.cellId]: false }));
-                  }}
-                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer ${
-                    acceptedCells[selectedCell.cellId]
-                      ? "bg-emerald-700 text-white ring-2 ring-emerald-400"
-                      : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                  }`}
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>{acceptedCells[selectedCell.cellId] ? "Accepted ✓" : "Accept Change"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRejectedCells((prev) => ({ ...prev, [selectedCell.cellId]: true }));
-                    setAcceptedCells((prev) => ({ ...prev, [selectedCell.cellId]: false }));
-                  }}
-                  className={`py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    rejectedCells[selectedCell.cellId]
-                      ? "bg-rose-100 border border-rose-300 text-rose-800 font-bold"
-                      : "bg-white border border-[#DDD9CE] hover:bg-rose-50 hover:border-rose-300 text-[#59554A] hover:text-rose-700"
-                  }`}
-                >
-                  <span>{rejectedCells[selectedCell.cellId] ? "Rejected ✕" : "Reject"}</span>
                 </button>
               </div>
 
-              {/* Action Button: Ask Agent */}
               <button
-                onClick={() => {
-                  const query = `Why did ${selectedCell.metric} change from ${selectedCell.v1Value} to ${selectedCell.v2Value} in ${selectedCell.cellId}?`;
-                  if (onAskAgent) {
-                    onAskAgent(query);
-                  } else if (onAskCopilot) {
-                    onAskCopilot(query);
-                  }
-                }}
-                className="w-full py-2 px-3 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+                onClick={() => setIsRightPanelOpen(false)}
+                className="p-1 rounded-md text-[#8C877D] hover:text-[#1A1917] hover:bg-white transition-all cursor-pointer"
+                title="Close drawer"
               >
-                <Bot className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Ask Agent About This Cell</span>
+                <X className="w-4 h-4" />
               </button>
             </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#8C877D] space-y-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#F4F1EA] flex items-center justify-center text-[#7A7569]">
-                <Info className="w-5 h-5" />
+
+          {/* Panel Content Body */}
+          <div className="flex-1 overflow-y-auto">
+            {rightPanelTab === "proposals" ? (
+              /* ── Review Proposals Tab ───────────────────────────────────── */
+              <div className="p-4 space-y-4">
+                {/* Header & Quick Actions */}
+                <div className="flex items-center justify-between pb-3 border-b border-[#F0EDE6]">
+                  <div>
+                    <h3 className="text-xs font-extrabold text-[#1A1917]">
+                      Proposed Forecast Drivers
+                    </h3>
+                    <p className="text-[11px] text-[#7A7569] mt-0.5">
+                      Grounding confirmed forecast changes from exchange filings.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={handleAcceptAll}
+                      className="px-2 py-1 text-[10px] font-bold rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 transition-colors cursor-pointer"
+                      title="Accept all driver proposals"
+                    >
+                      Accept All
+                    </button>
+                    <button
+                      onClick={handleRejectAll}
+                      className="px-2 py-1 text-[10px] font-bold rounded bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 transition-colors cursor-pointer"
+                      title="Reject all driver proposals"
+                    >
+                      Reject All
+                    </button>
+                  </div>
+                </div>
+
+                {/* Proposals Cards List */}
+                <div className="space-y-3">
+                  {currentOverview.proposals.map((prop) => {
+                    const state = proposalDecisions[prop.id]?.status || "pending";
+                    const isAccepted = state === "accepted";
+                    const isRejected = state === "rejected";
+                    const isEdited = state === "edited";
+                    const effectiveValue =
+                      isEdited && proposalDecisions[prop.id]?.editedValue != null
+                        ? proposalDecisions[prop.id].editedValue
+                        : prop.proposedValue;
+
+                    return (
+                      <div
+                        key={prop.id}
+                        onClick={() => handleJumpToCellFromProposal(prop)}
+                        className={`rounded-xl border p-3.5 space-y-2.5 transition-all cursor-pointer ${
+                          isAccepted
+                            ? "bg-emerald-50/50 border-emerald-300 ring-1 ring-emerald-400/40"
+                            : isRejected
+                            ? "bg-rose-50/20 border-rose-200 opacity-70"
+                            : isEdited
+                            ? "bg-amber-50/40 border-amber-300"
+                            : "bg-[#FAF8F5] border-[#E3DFD5] hover:border-[#1A1917]"
+                        }`}
+                      >
+                        {/* Header: Cell Badge + Metric + Uncertainty */}
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-[#EAE6DD] text-[#3A3632] font-mono text-[10px] font-bold border border-[#DDD9CE]">
+                              {prop.targetAddress}
+                            </span>
+                            <span className="font-bold text-xs text-[#1A1917] truncate max-w-[150px]">
+                              {prop.metricName}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
+                              prop.uncertainty === "low"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {prop.uncertainty}
+                          </span>
+                        </div>
+
+                        {/* Value Diff Transition */}
+                        <div className="grid grid-cols-2 gap-2 p-2 rounded-lg bg-white border border-[#E3DFD5] font-mono text-xs">
+                          <div>
+                            <span className="text-[9px] uppercase font-sans font-bold text-[#8C877D] block">
+                              Baseline
+                            </span>
+                            <span className="text-[#8C877D] line-through">
+                              {prop.baselineValue}
+                            </span>
+                          </div>
+
+                          <div>
+                            <span className="text-[9px] uppercase font-sans font-bold text-indigo-700 block">
+                              Proposed
+                            </span>
+                            {editingPropId === prop.id ? (
+                              <div
+                                className="flex items-center gap-1 mt-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <input
+                                  type="text"
+                                  value={editProposalValue}
+                                  onChange={(e) => setEditProposalValue(e.target.value)}
+                                  className="w-16 px-1.5 py-0.5 rounded border border-amber-400 text-xs font-mono text-[#1A1917]"
+                                />
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleProposalDecision(prop.id, "edited", editProposalValue);
+                                  }}
+                                  className="px-1.5 py-0.5 rounded bg-amber-500 text-white font-bold text-[10px]"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditingPropId(null);
+                                  }}
+                                  className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px]"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-indigo-950 text-sm">
+                                  {effectiveValue}
+                                </span>
+                                {isEdited && (
+                                  <span className="text-[9px] text-amber-700 font-sans font-semibold">
+                                    (Edited)
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Rationale Excerpt */}
+                        <p className="text-[11px] text-[#4A453E] leading-relaxed line-clamp-3">
+                          {prop.rationale}
+                        </p>
+
+                        {/* Source Citation Pill */}
+                        {prop.citations[0] && (
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveCitation(prop.citations[0]);
+                              setIsEvidenceModalOpen(true);
+                            }}
+                            className="flex items-center gap-1.5 text-[10px] text-indigo-700 hover:text-indigo-900 font-semibold cursor-pointer"
+                          >
+                            <FileText className="w-3 h-3 text-indigo-500" />
+                            <span>
+                              {prop.citations[0].document} (p. {prop.citations[0].page}) ↗
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Decision Action Buttons */}
+                        <div
+                          className="pt-2 border-t border-[#EAE6DD] flex items-center justify-between gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            onClick={() => {
+                              setEditingPropId(prop.id);
+                              setEditProposalValue(String(effectiveValue));
+                            }}
+                            className="px-2 py-1 rounded-md text-[11px] font-semibold bg-white hover:bg-[#F4F1EA] text-[#5A554E] border border-[#DDD9CE] flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Edit proposed forecast value"
+                          >
+                            <Edit3 className="w-3 h-3 text-amber-600" />
+                            <span>Edit</span>
+                          </button>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleProposalDecision(prop.id, "rejected")}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
+                                isRejected
+                                  ? "bg-rose-600 text-white shadow-2xs"
+                                  : "bg-white hover:bg-rose-50 text-rose-700 border border-[#DDD9CE] hover:border-rose-300"
+                              }`}
+                            >
+                              <X className="w-3 h-3" />
+                              <span>{isRejected ? "Rejected ✕" : "Reject"}</span>
+                            </button>
+
+                            <button
+                              onClick={() => handleProposalDecision(prop.id, "accepted")}
+                              className={`px-3 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                                isAccepted
+                                  ? "bg-emerald-600 text-white shadow-2xs"
+                                  : "bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 hover:border-emerald-600"
+                              }`}
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>{isAccepted ? "Accepted ✓" : "Accept"}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="space-y-1">
-                <p className="text-xs font-bold text-[#1A1917]">Cell Inspector</p>
-                <p className="text-[11px] text-[#7A7569] leading-relaxed">
-                  Click on any cell in the table to inspect its formula, filing provenance,
-                  audit trail, and why it was modified.
-                </p>
+            ) : (
+              /* ── Cell Inspector Tab ─────────────────────────────────────── */
+              <div className="p-4 space-y-4">
+                {selectedCell ? (
+                  <>
+                    {/* Header */}
+                    <div className="flex items-start justify-between pb-3 border-b border-[#F0EDE6]">
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-mono font-bold">
+                            {selectedCell.cellId}
+                          </span>
+                          <span className="text-[10px] font-bold text-[#8C877D] uppercase">
+                            Cell Inspector
+                          </span>
+                        </div>
+                        <h4 className="text-xs font-extrabold text-[#1A1917] mt-1">
+                          {selectedCell.metric}
+                        </h4>
+                      </div>
+                      <button
+                        onClick={() => setSelectedCell(null)}
+                        className="text-xs text-[#8C877D] hover:text-[#1A1917] p-1 rounded hover:bg-[#F4F1EA]"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {/* Value Transition Card */}
+                    <div className="bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl p-3 space-y-2">
+                      <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
+                        Value Transition
+                      </span>
+                      <div className="flex items-center justify-between gap-2 text-xs font-mono">
+                        <div className="space-y-0.5">
+                          <div className="text-[9px] text-[#8C877D] uppercase">Baseline v1</div>
+                          <div className="text-[#6B6560] line-through">{selectedCell.v1Value}</div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
+                        <div className="space-y-0.5 text-right">
+                          <div className="text-[9px] text-indigo-600 font-bold uppercase">
+                            Updated v2
+                          </div>
+                          <div className="text-indigo-900 font-extrabold">{selectedCell.v2Value}</div>
+                        </div>
+                      </div>
+                      {selectedCell.delta && (
+                        <div className="pt-2 border-t border-[#E3DFD5] flex items-center justify-between text-[11px]">
+                          <span className="text-[#7A7569]">Variance:</span>
+                          <span
+                            className={`font-mono font-extrabold ${
+                              selectedCell.isNegative ? "text-rose-600" : "text-emerald-600"
+                            }`}
+                          >
+                            {selectedCell.delta}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Formula comparison */}
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider flex items-center gap-1">
+                        <Code2 className="w-3 h-3 text-[#7A7569]" />
+                        <span>Formula Logic</span>
+                      </span>
+                      <div className="p-2.5 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] space-y-1 font-mono text-[10px]">
+                        <div className="text-[#7A7569]">
+                          <span className="text-[#B5B0A6]">v1: </span>
+                          {selectedCell.v1Formula || "Manual input"}
+                        </div>
+                        <div className="text-indigo-950 font-bold">
+                          <span className="text-indigo-500">v2: </span>
+                          {selectedCell.v2Formula || "Manual input"}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Exchange Filing Provenance */}
+                    <div className="space-y-2">
+                      <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                        <span>Filing Provenance</span>
+                      </span>
+                      <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-emerald-950 text-[11px] truncate">
+                            {selectedCell.provenance.document}
+                          </span>
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-900">
+                            Pg {selectedCell.provenance.page}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-emerald-900 italic leading-relaxed border-l-2 border-emerald-400 pl-2">
+                          "{selectedCell.provenance.excerpt}"
+                        </p>
+                        <div className="text-[9px] text-emerald-700 font-mono">
+                          Ref: {selectedCell.provenance.filingRef} · {selectedCell.provenance.table}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Change Reason & Audit Trail */}
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
+                        Driver Change Reason
+                      </span>
+                      <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] text-xs text-[#3A3632] leading-relaxed">
+                        {selectedCell.reason}
+                      </div>
+                    </div>
+
+                    {/* Analyst Inline Note */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
+                          Analyst Annotation
+                        </span>
+                        {!isEditingComment && (
+                          <button
+                            onClick={() => setIsEditingComment(true)}
+                            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-2.5 h-2.5" />
+                            <span>{commentText ? "Edit" : "Add Note"}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {isEditingComment ? (
+                        <div className="space-y-2">
+                          <textarea
+                            value={commentText}
+                            onChange={(e) => setCommentText(e.target.value)}
+                            rows={3}
+                            placeholder="Attach internal thesis/note for this cell change..."
+                            className="w-full text-xs p-2 rounded-lg bg-white border border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-[#1A1917]"
+                          />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setIsEditingComment(false)}
+                              className="px-2 py-1 text-[10px] font-semibold text-[#7A7569] hover:bg-[#F4F1EA] rounded"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              onClick={() => {
+                                selectedCell.userComment = commentText;
+                                setIsEditingComment(false);
+                              }}
+                              className="px-2.5 py-1 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded flex items-center gap-1"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Save</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : commentText ? (
+                        <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-[#3A3632] italic">
+                          "{commentText}"
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-[#B5B0A6] italic">
+                          No custom analyst annotation attached.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Ask Agent CTA */}
+                    <button
+                      onClick={() => {
+                        const query = `Why did ${selectedCell.metric} change from ${selectedCell.v1Value} to ${selectedCell.v2Value} in ${selectedCell.cellId}?`;
+                        if (onAskAgent) {
+                          onAskAgent(query);
+                        } else if (onAskCopilot) {
+                          onAskCopilot(query);
+                        }
+                      }}
+                      className="w-full py-2 px-3 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+                    >
+                      <Bot className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Ask Agent About This Cell</span>
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#8C877D] space-y-3 mt-12">
+                    <div className="w-10 h-10 rounded-2xl bg-[#F4F1EA] flex items-center justify-center text-[#7A7569]">
+                      <Info className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-[#1A1917]">Cell Inspector</p>
+                      <p className="text-[11px] text-[#7A7569] leading-relaxed">
+                        Click on any cell in the table to inspect its formula, filing provenance,
+                        audit trail, and why it was modified.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+
+      {/* ─── COMMIT MODEL VERSION MODAL ─────────────────────────────────────── */}
+      {isCommitModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white border border-[#E3DFD5] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-2 border-b border-[#F0EDE6]">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                  <Check className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#1A1917]">
+                    Commit Model Version (v2)
+                  </h3>
+                  <p className="text-[11px] text-[#7A7569]">
+                    SEBI RA Certified SHA-256 Cryptographic Model Commit
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsCommitModalOpen(false)}
+                className="text-[#8C877D] hover:text-[#1A1917] p-1 rounded hover:bg-[#F4F1EA] cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl p-3 space-y-2 text-xs">
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-[#7A7569]">Company:</span>
+                <span className="font-extrabold text-[#1A1917]">{ticker}</span>
+              </div>
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-[#7A7569]">Proposal Decisions:</span>
+                <span className="font-bold text-emerald-700">
+                  {acceptedCount} Accepted · {rejectedCount} Rejected · {pendingCount} Pending
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-[#7A7569]">Target Price Impact:</span>
+                <span className="font-mono font-bold text-emerald-700">
+                  ₹{currentOverview.targetPrice.baseline.toLocaleString()} → ₹
+                  {currentOverview.targetPrice.updated.toLocaleString()} (+
+                  {currentOverview.targetPrice.deltaPct.toFixed(2)}%)
+                </span>
               </div>
             </div>
-          )}
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-bold text-[#1A1917] block mb-1">
+                  Commit Summary Message
+                </label>
+                <input
+                  type="text"
+                  value={commitMessage}
+                  onChange={(e) => setCommitMessage(e.target.value)}
+                  placeholder="e.g. Ingested Q2 financial filings & revised growth assumptions"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DDD9CE] focus:border-indigo-600 focus:outline-none text-xs text-[#1A1917]"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-[#1A1917] block mb-1">
+                  SEBI Research Analyst Attestation
+                </label>
+                <input
+                  type="text"
+                  value={reviewerAttestation}
+                  onChange={(e) => setReviewerAttestation(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DDD9CE] focus:border-indigo-600 focus:outline-none text-xs text-[#1A1917] font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[10px] text-slate-600 font-mono flex items-center justify-between">
+              <span>SHA-256 PREVIEW:</span>
+              <span className="font-bold text-slate-800">
+                8f2a1b9c4d3e...e409 (SIGNED)
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F0EDE6]">
+              <button
+                type="button"
+                onClick={() => setIsCommitModalOpen(false)}
+                className="px-3 py-2 text-xs font-semibold text-[#7A7569] hover:bg-[#F4F1EA] rounded-lg cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCommitConfirm}
+                className="px-4 py-2 text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white rounded-lg flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Confirm & Sign Version</span>
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* ─── EVIDENCE PACK MODAL ────────────────────────────────────────────── */}
+      {isEvidenceModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white border border-[#E3DFD5] rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-2 border-b border-[#F0EDE6]">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#1A1917]">
+                    Exchange Filing Evidence Pack
+                  </h3>
+                  <p className="text-[11px] text-[#7A7569]">
+                    Official grounded citations from BSE/NSE corporate disclosures
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsEvidenceModalOpen(false)}
+                className="text-[#8C877D] hover:text-[#1A1917] p-1 rounded hover:bg-[#F4F1EA] cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Filing Summary Card */}
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-emerald-950">
+                  {currentOverview.grounding.filingName}
+                </span>
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900 uppercase">
+                  {currentOverview.grounding.verdict}
+                </span>
+              </div>
+              <div className="text-[11px] text-emerald-800 flex items-center gap-3">
+                <span>Period: <strong>{currentOverview.grounding.period}</strong></span>
+                <span>·</span>
+                <span>Ref: <strong>{currentOverview.grounding.filingRef}</strong></span>
+              </div>
+            </div>
+
+            {/* Citations List */}
+            <div className="space-y-3 max-h-72 overflow-y-auto">
+              <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider block">
+                Source Document Citations ({currentOverview.proposals.length} items)
+              </span>
+
+              {currentOverview.proposals.map((prop, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-1.5 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#1A1917]">
+                      {prop.metricName} ({prop.targetAddress})
+                    </span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-200 text-slate-800">
+                      Pg {prop.citations[0]?.page || 1}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-[#4A453E] italic bg-white p-2 rounded-lg border border-[#EBE7DF]">
+                    "{prop.citations[0]?.excerpt || prop.rationale}"
+                  </p>
+
+                  <div className="text-[10px] text-[#7A7569] flex justify-between">
+                    <span>{prop.citations[0]?.table || "Financial Statements"}</span>
+                    <span className="text-emerald-700 font-semibold font-mono">
+                      Delta: {prop.baselineValue} → {prop.proposedValue}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F0EDE6]">
+              <button
+                type="button"
+                onClick={() => setIsEvidenceModalOpen(false)}
+                className="px-4 py-2 text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white rounded-lg cursor-pointer"
+              >
+                Close Evidence Pack
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+

@@ -13,6 +13,8 @@ import {
   ArrowUpRight,
   Trash2,
   Check,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import {
   WorkspaceFileSidebar,
@@ -393,6 +395,7 @@ function CompanyWorkspace({
 }) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("workbook");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const tree = buildTree(ticker);
 
   const handleSelectNode = (node: FileTreeNode) => {
@@ -409,38 +412,58 @@ function CompanyWorkspace({
 
   return (
     <div className="flex-1 flex overflow-hidden">
-      {/* Left: file explorer */}
-      <WorkspaceFileSidebar
-        ticker={ticker}
-        companyName={name}
-        tree={tree}
-        activeNodeId={activeNodeId}
-        onSelectNode={handleSelectNode}
-        onAddNote={() => setActiveSubTab("notes")}
-        onUploadFile={() => {}}
-      />
+      {/* Left: file explorer (Collapsible) */}
+      {isSidebarOpen && (
+        <WorkspaceFileSidebar
+          ticker={ticker}
+          companyName={name}
+          tree={tree}
+          activeNodeId={activeNodeId}
+          onSelectNode={handleSelectNode}
+          onAddNote={() => setActiveSubTab("notes")}
+          onUploadFile={() => {}}
+        />
+      )}
 
       {/* Right: sub-tab content */}
       <div className="flex-1 flex flex-col overflow-hidden bg-[#FAF8F5]">
-        {/* Sub-tab bar */}
-        <div className="shrink-0 flex items-center gap-0.5 px-4 pt-3 pb-0 border-b border-[#E3DFD5] bg-white">
-          {SUB_TABS.map((tab) => (
+        {/* Sub-tab bar with Sidebar Toggle */}
+        <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white">
+          <div className="flex items-center gap-0.5">
             <button
-              key={tab.id}
-              id={`workspace-subtab-${ticker.toLowerCase()}-${tab.id}`}
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                activeSubTab === tab.id
-                  ? "border-[#1A1917] text-[#1A1917] bg-[#FAF8F5]"
-                  : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
-              }`}
+              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+              className="mr-2 p-1.5 rounded-lg text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] transition-all cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
+              title={isSidebarOpen ? "Collapse sidebar (expand workspace)" : "Show sidebar"}
             >
-              {tab.label}
-              {tab.id === "changelog" && ticker === "INFY" && (
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+              {isSidebarOpen ? (
+                <PanelLeftClose className="w-4 h-4 text-[#7A7569]" />
+              ) : (
+                <PanelLeftOpen className="w-4 h-4 text-indigo-600" />
               )}
             </button>
-          ))}
+
+            {SUB_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                id={`workspace-subtab-${ticker.toLowerCase()}-${tab.id}`}
+                onClick={() => setActiveSubTab(tab.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                  activeSubTab === tab.id
+                    ? "border-[#1A1917] text-[#1A1917] bg-[#FAF8F5]"
+                    : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
+                }`}
+              >
+                {tab.label}
+                {tab.id === "changelog" && ticker === "INFY" && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="text-[11px] text-[#8C877D] font-mono pr-2 hidden sm:block">
+            {ticker} · {activeSubTab.toUpperCase()}
+          </div>
         </div>
 
         {/* Tab content */}
