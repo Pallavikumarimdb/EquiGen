@@ -1,0 +1,24 @@
+{
+  "name": "@equigen/evidence-pack",
+  "version": "1.0.0",
+  "description": "Immutable audit trail, tenant governance, and verifiable compliance evidence pack generator for EquiGen V3",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@equigen/model-engine": "workspace:*",
+    "@equigen/results-pipeline": "workspace:*",
+    "@equigen/proposal-agent": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "typescript": "^5.5.2",
+    "vitest": "^5.0.2"
+  },
+  "author": "EquiGen",
+  "license": "UNLICENSED"
+}

@@ -196,6 +196,28 @@ importers:
 
   packages/critical-alerts-engine: {}
 
+  packages/evidence-pack:
+    dependencies:
+      '@equigen/model-engine':
+        specifier: workspace:*
+        version: link:../model-engine
+      '@equigen/proposal-agent':
+        specifier: workspace:*
+        version: link:../proposal-agent
+      '@equigen/results-pipeline':
+        specifier: workspace:*
+        version: link:../results-pipeline
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.9
+        version: 20.19.43
+      typescript:
+        specifier: ^5.5.2
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
+
   packages/model-engine:
     dependencies:
       exceljs:
