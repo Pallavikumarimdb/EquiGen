@@ -21,6 +21,7 @@ import {
   type FileTreeNode,
 } from "../workspace/WorkspaceFileSidebar";
 import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
+import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 
@@ -282,88 +283,10 @@ function WorkbookTab({
   );
 }
 
-// ─── Change Log sub-tab stub ──────────────────────────────────────────────────
+// ─── Change Log sub-tab (SEBI RA Hash-Chained Timeline) ────────────────────────
 
 function ChangeLogTab({ ticker }: { ticker: string }) {
-  const isInfy = ticker === "INFY";
-  const events = isInfy
-    ? [
-        {
-          id: "cl1",
-          date: "Oct 25, 2025",
-          label: "Q2FY26 Results Update",
-          trigger: "BSE Filing (Q2FY26 Results)",
-          method: "AI Proposed → Analyst Reviewed → Committed",
-          changes: [
-            { cell: "Rev FY26E", from: "1,64,500", to: "1,58,000", delta: "–4.0%", reason: "Revenue miss vs street est." },
-            { cell: "EBITDA Margin", from: "27.5%", to: "26.1%", delta: "–140bps", reason: "Op. deleverage on lower rev" },
-            { cell: "PAT FY26E", from: "24,200", to: "23,400", delta: "–3.3%", reason: "Follows lower revenue" },
-          ],
-        },
-        {
-          id: "cl2",
-          date: "Jul 15, 2025",
-          label: "Q1FY26 Results Update",
-          trigger: "Manual Upload (analyst)",
-          method: "Manual",
-          changes: [
-            { cell: "Rev FY26E", from: "1,60,000", to: "1,64,500", delta: "+2.8%", reason: "Slight beat on IT services" },
-          ],
-        },
-      ]
-    : [];
-
-  return (
-    <div className="flex-1 overflow-y-auto p-5 space-y-4">
-      {events.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-full gap-3 text-center">
-          <GitCommit className="w-8 h-8 text-[#B5B0A6]" />
-          <p className="text-sm font-bold text-[#1A1917]">No Changes Yet</p>
-          <p className="text-xs text-[#7A7569]">Model changes will appear here as an immutable, hash-chained audit trail.</p>
-        </div>
-      ) : (
-        events.map((ev) => (
-          <div key={ev.id} className="bg-white border border-[#E3DFD5] rounded-2xl overflow-hidden">
-            {/* Event header */}
-            <div className="px-4 py-3 border-b border-[#F0EDE6] flex items-start gap-3">
-              <div className="w-2 h-2 rounded-full bg-indigo-500 mt-1 shrink-0" />
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-extrabold text-[#1A1917]">{ev.date} — {ev.label}</div>
-                <div className="text-[10px] text-[#7A7569] mt-0.5">Trigger: {ev.trigger}</div>
-                <div className="text-[10px] text-[#7A7569]">By: {ev.method}</div>
-              </div>
-            </div>
-
-            {/* Changed cells table */}
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-[#FAF8F5]">
-                  {["Cell", "Before", "After", "Δ", "Reason"].map((h) => (
-                    <th key={h} className="px-4 py-2 text-left text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {ev.changes.map((ch) => (
-                  <tr key={ch.cell} className="border-b border-[#FAF8F5] last:border-0 hover:bg-[#FAF8F5] transition-colors">
-                    <td className="px-4 py-2.5 font-semibold text-[#1A1917]">{ch.cell}</td>
-                    <td className="px-4 py-2.5 font-mono text-[#6B6560] tabular-nums">{ch.from}</td>
-                    <td className="px-4 py-2.5 font-mono font-bold text-[#1A1917] tabular-nums">{ch.to}</td>
-                    <td className={`px-4 py-2.5 font-mono font-bold tabular-nums ${ch.delta.startsWith("–") || ch.delta.startsWith("-") ? "text-rose-600" : "text-emerald-600"}`}>
-                      {ch.delta}
-                    </td>
-                    <td className="px-4 py-2.5 text-[11px] text-[#7A7569]">{ch.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))
-      )}
-    </div>
-  );
+  return <ChangeLogTimeline ticker={ticker} />;
 }
 
 // ─── Notes sub-tab stub ───────────────────────────────────────────────────────
