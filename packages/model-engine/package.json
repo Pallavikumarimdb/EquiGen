@@ -1,0 +1,22 @@
+{
+  "name": "@equigen/model-engine",
+  "version": "1.0.0",
+  "description": "Deterministic spreadsheet calculation engine, formula DAG, and reviewable model version store for EquiGen V3",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "typescript": "^5.5.2",
+    "vitest": "^5.0.2"
+  },
+  "author": "EquiGen",
+  "license": "UNLICENSED"
+}
