@@ -27,8 +27,8 @@ import {
 } from "@/lib/compliance/compliance-mode";
 
 interface HeaderNavProps {
-  activeViewMode: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot";
-  onViewModeChange: (mode: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot") => void;
+  activeViewMode: "report" | "agent" | "screener" | "events" | "models" | "workspace";
+  onViewModeChange: (mode: "report" | "agent" | "screener" | "events" | "models" | "workspace") => void;
   activeCompanyName?: string;
   activeTicker?: string;
   onOpenNewResearch: () => void;
@@ -175,7 +175,7 @@ export function HeaderNav({
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
           </button>
 
-          {/* ── NEW: Workspace Tab ───────────────────────────────────── */}
+          {/* ── Workspace Tab ───────────────────────────────────────── */}
           <button
             onClick={() => onViewModeChange("workspace")}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
@@ -188,24 +188,6 @@ export function HeaderNav({
             <LayoutGrid className="w-3.5 h-3.5 text-violet-500" />
             <span>Workspace</span>
             <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
-          </button>
-
-          {/* ── NEW: Copilot Tab ─────────────────────────────────────── */}
-          <button
-            onClick={() => onViewModeChange("copilot")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "copilot"
-                ? "bg-[#1A1917] text-white font-bold shadow-xs"
-                : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
-            title="AI Copilot — context-aware research assistant"
-          >
-            <Sparkles
-              className={`w-3.5 h-3.5 ${
-                activeViewMode === "copilot" ? "text-amber-400 fill-amber-400" : "text-amber-500"
-              }`}
-            />
-            <span>Copilot</span>
           </button>
         </div>
       </div>

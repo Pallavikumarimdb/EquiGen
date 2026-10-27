@@ -7,7 +7,6 @@ import { CoverageSidebar } from "./dashboard/CoverageSidebar";
 import { NewResearchModal, type LaunchResearchParams } from "./dashboard/NewResearchModal";
 import { AgentChatView } from "./dashboard/views/AgentChatView";
 import { WorkspaceView } from "./dashboard/views/WorkspaceView";
-import { CopilotView } from "./dashboard/views/CopilotView";
 import { SignoffModal } from "./dashboard/SignoffModal";
 import { UnifiedReportView } from "./dashboard/views/UnifiedReportView";
 import { StockScreener } from "./dashboard/StockScreener";
@@ -32,18 +31,19 @@ import {
 
 interface DashboardProps {
   initialReportId?: string;
-  initialViewMode?: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot";
+  initialViewMode?: "report" | "agent" | "screener" | "events" | "models" | "workspace";
 }
 
 export default function Dashboard({ initialReportId, initialViewMode = "report" }: DashboardProps) {
   const router = useRouter();
 
-  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Models)
-  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot">(initialViewMode);
+  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Models vs Workspace)
+  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "models" | "workspace">(initialViewMode);
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("split");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
   const [isSignoffOpen, setIsSignoffOpen] = useState(false);
+  const [pendingAgentPrompt, setPendingAgentPrompt] = useState<string | null>(null);
 
   // Data & Session States
   const [user, setUser] = useState<UserSessionProfile | null>(null);
@@ -72,10 +72,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
   // URL Synchronization Helper (shallow SPA update without triggering Next.js route remount)
-  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot") => {
+  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "models" | "workspace") => {
     if (typeof window === "undefined") return;
 
-    if (mode === "screener" || mode === "events" || mode === "models" || mode === "workspace" || mode === "copilot") {
+    if (mode === "screener" || mode === "events" || mode === "models" || mode === "workspace") {
       return;
     }
 
@@ -969,7 +969,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     };
   };
 
-  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot") => {
+  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "models" | "workspace") => {
     setActiveViewMode(mode);
     if (activeReportId) {
       syncUrl(activeReportId, mode);
@@ -1061,9 +1061,11 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
                   setActiveTicker(ev.ticker);
                   setActiveViewMode("workspace");
                 }}
-                onAskCopilot={(ev) => {
+                onAskAgent={(ev) => {
+                  setCompanyName(ev.ticker ? `${ev.ticker} Ltd.` : companyName);
                   setActiveTicker(ev.ticker);
-                  setActiveViewMode("copilot");
+                  setPendingAgentPrompt(`What does this announcement mean for our financial model and thesis: "${ev.headline}"?`);
+                  setActiveViewMode("agent");
                 }}
               />
             </div>
@@ -1073,21 +1075,13 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
             <WorkspaceView
               onOpenNewResearch={() => setIsNewResearchOpen(true)}
-              onNavigateToCopilot={(prompt) => {
-                setActiveViewMode("copilot");
+              onAskAgent={(prompt) => {
+                if (prompt) setPendingAgentPrompt(prompt);
+                setActiveViewMode("agent");
               }}
               onOpenReportTab={() => {
                 setActiveViewMode("report");
               }}
-            />
-          </main>
-        ) : activeViewMode === "copilot" ? (
-          /* AI Copilot — dedicated full-width research assistant tab */
-          <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
-            <CopilotView
-              companyName={companyName}
-              ticker={ticker}
-              onGoToApiKeys={() => router.push("/settings?tab=keys")}
             />
           </main>
         ) : activeViewMode === "models" ? (
@@ -1179,6 +1173,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               reviewerName={reviewerName}
               sebiRegNo={sebiRegNo}
               approvedAt={approvedAt}
+              pendingPrompt={pendingAgentPrompt}
+              onClearPendingPrompt={() => setPendingAgentPrompt(null)}
             />
           </main>
         )}

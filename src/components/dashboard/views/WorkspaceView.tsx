@@ -269,10 +269,12 @@ function parseSheetFromNodeId(nodeId: string | null): string | undefined {
 function WorkbookTab({
   ticker,
   activeNodeId,
+  onAskAgent,
   onAskCopilot,
 }: {
   ticker: string;
   activeNodeId: string | null;
+  onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
 }) {
   const selectedSheet = parseSheetFromNodeId(activeNodeId);
@@ -280,6 +282,7 @@ function WorkbookTab({
     <WorkbookDiffViewer
       ticker={ticker}
       selectedSheet={selectedSheet}
+      onAskAgent={onAskAgent}
       onAskCopilot={onAskCopilot}
     />
   );
@@ -509,11 +512,13 @@ function ReportTab({
 function CompanyWorkspace({
   ticker,
   name,
+  onAskAgent,
   onNavigateToCopilot,
   onOpenReportTab,
 }: {
   ticker: string;
   name: string;
+  onAskAgent?: (prompt?: string) => void;
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
 }) {
@@ -576,8 +581,9 @@ function CompanyWorkspace({
             <WorkbookTab
               ticker={ticker}
               activeNodeId={activeNodeId}
-              onAskCopilot={(query) => {
-                if (onNavigateToCopilot) onNavigateToCopilot(query);
+              onAskAgent={(query) => {
+                if (onAskAgent) onAskAgent(query);
+                else if (onNavigateToCopilot) onNavigateToCopilot(query);
               }}
             />
           )}
@@ -594,11 +600,17 @@ function CompanyWorkspace({
 
 interface WorkspaceViewProps {
   onOpenNewResearch?: () => void;
+  onAskAgent?: (prompt?: string) => void;
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
 }
 
-export function WorkspaceView({ onOpenNewResearch, onNavigateToCopilot, onOpenReportTab }: WorkspaceViewProps) {
+export function WorkspaceView({
+  onOpenNewResearch,
+  onAskAgent,
+  onNavigateToCopilot,
+  onOpenReportTab,
+}: WorkspaceViewProps) {
   const [activeTabTicker, setActiveTabTicker] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<CompanyTabDef[]>([SAMPLE_TABS[0]]);
 
@@ -671,6 +683,7 @@ export function WorkspaceView({ onOpenNewResearch, onNavigateToCopilot, onOpenRe
           key={activeDef.ticker}
           ticker={activeDef.ticker}
           name={activeDef.name}
+          onAskAgent={onAskAgent}
           onNavigateToCopilot={onNavigateToCopilot}
           onOpenReportTab={onOpenReportTab}
         />

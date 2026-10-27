@@ -24,6 +24,7 @@ import {
   Info,
   Maximize2,
   Minimize2,
+  Bot,
 } from "lucide-react";
 
 export interface CellChangeDetail {
@@ -631,6 +632,7 @@ interface WorkbookDiffViewerProps {
   ticker: string;
   selectedSheet?: string;
   onSelectSheet?: (sheet: string) => void;
+  onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
 }
 
@@ -638,6 +640,7 @@ export function WorkbookDiffViewer({
   ticker,
   selectedSheet,
   onSelectSheet,
+  onAskAgent,
   onAskCopilot,
 }: WorkbookDiffViewerProps) {
   const companyData = MODEL_SHEETS_DATA[ticker] || MODEL_SHEETS_DATA.INFY;
@@ -1213,19 +1216,20 @@ export function WorkbookDiffViewer({
                 )}
               </div>
 
-              {/* Action Button: Ask Copilot */}
+              {/* Action Button: Ask Agent */}
               <button
                 onClick={() => {
-                  if (onAskCopilot) {
-                    onAskCopilot(
-                      `Why did ${selectedCell.metric} change from ${selectedCell.v1Value} to ${selectedCell.v2Value} in ${selectedCell.cellId}?`
-                    );
+                  const query = `Why did ${selectedCell.metric} change from ${selectedCell.v1Value} to ${selectedCell.v2Value} in ${selectedCell.cellId}?`;
+                  if (onAskAgent) {
+                    onAskAgent(query);
+                  } else if (onAskCopilot) {
+                    onAskCopilot(query);
                   }
                 }}
-                className="w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+                className="w-full py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
               >
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Ask Copilot About This Cell</span>
+                <Bot className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Ask Agent About This Cell</span>
               </button>
             </div>
           ) : (

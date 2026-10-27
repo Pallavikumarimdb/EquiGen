@@ -62,6 +62,8 @@ interface AgentChatViewProps {
   reviewerName?: string | null;
   sebiRegNo?: string | null;
   approvedAt?: string | null;
+  pendingPrompt?: string | null;
+  onClearPendingPrompt?: () => void;
 }
 
 export function AgentChatView({
@@ -84,6 +86,8 @@ export function AgentChatView({
   reviewerName,
   sebiRegNo,
   approvedAt,
+  pendingPrompt,
+  onClearPendingPrompt,
 }: AgentChatViewProps) {
   const {
     activeThread: messages,
@@ -137,6 +141,18 @@ export function AgentChatView({
       setStudioView("split");
     }
   }, [initialStudioTab]);
+
+  useEffect(() => {
+    if (pendingPrompt && pendingPrompt.trim()) {
+      setInput(pendingPrompt);
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+      }
+      if (onClearPendingPrompt) {
+        onClearPendingPrompt();
+      }
+    }
+  }, [pendingPrompt, onClearPendingPrompt]);
 
   const [previousReportSnapshot, setPreviousReportSnapshot] = useState<EquityResearchData | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);

@@ -16,6 +16,7 @@ import {
   Loader2,
   FileSpreadsheet,
   Sparkles,
+  Bot,
 } from "lucide-react";
 import type { CriticalCategory } from "@/lib/events/types";
 import { scoreEventRelevance } from "@/lib/events/relevance-scoring";
@@ -41,12 +42,14 @@ export interface FeedEventItem {
 interface EventFeedLanesProps {
   initialEvents?: FeedEventItem[];
   onUpdateModel?: (event: { ticker: string; companyName: string; headline: string }) => void;
+  onAskAgent?: (event: { ticker: string; headline: string }) => void;
   onAskCopilot?: (event: { ticker: string; headline: string }) => void;
 }
 
 export function EventFeedLanes({
   initialEvents = [],
   onUpdateModel,
+  onAskAgent,
   onAskCopilot,
 }: EventFeedLanesProps) {
   const [activeLane, setActiveLane] = useState<"priority" | "digest">("priority");
@@ -277,19 +280,18 @@ export function EventFeedLanes({
                           Update Model
                         </button>
                       )}
-                      {onAskCopilot && (
+                      {(onAskAgent || onAskCopilot) && (
                         <button
-                          onClick={() =>
-                            onAskCopilot({
-                              ticker: ev.ticker,
-                              headline: ev.headline,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors cursor-pointer"
-                          title="Ask Copilot about this event"
+                          onClick={() => {
+                            const payload = { ticker: ev.ticker, headline: ev.headline };
+                            if (onAskAgent) onAskAgent(payload);
+                            else if (onAskCopilot) onAskCopilot(payload);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-md transition-colors cursor-pointer"
+                          title="Ask AI Research Agent about this announcement"
                         >
-                          <Sparkles className="h-3 w-3 text-amber-500" />
-                          Copilot
+                          <Bot className="h-3 w-3 text-amber-600" />
+                          <span>Ask Agent</span>
                         </button>
                       )}
                       <button
