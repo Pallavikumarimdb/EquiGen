@@ -1016,8 +1016,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     }
 
     return {
-      ticker: "RELIANCE",
-      companyName: "Reliance Industries Limited",
+      ticker: "",
+      companyName: "",
     };
   };
 
@@ -1131,8 +1131,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           /* V3 Model Workspace — company tabs, file explorer, workbook diff */
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
             <WorkspaceView
-              initialTicker={resolvedTicker}
-              initialCompanyName={resolvedCompany}
+              initialTicker={resolvedTicker || undefined}
+              initialCompanyName={resolvedCompany || undefined}
               coverageHistory={history}
               onOpenNewResearch={() => setIsNewResearchOpen(true)}
               onSelectCompany={(tickerSelected, nameSelected) => {
