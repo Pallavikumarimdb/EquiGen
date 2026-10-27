@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { parseExcelFileToSheets } from "./excelParser";
 import { getCompanyProfile } from "@/lib/companies/companyRegistry";
+import { InteractiveExcelGrid } from "./InteractiveExcelGrid";
 
 export interface CellChangeDetail {
   cellId: string;
@@ -1305,6 +1306,8 @@ function getModelOverview(ticker: string): ModelExecutiveOverview {
 
 interface WorkbookDiffViewerProps {
   ticker: string;
+  companyName?: string;
+  onOpenCitation?: (filingRef: string, page: number) => void;
   selectedSheet?: string;
   selectedCellRef?: string;
   onSelectSheet?: (sheet: string) => void;
@@ -1314,12 +1317,17 @@ interface WorkbookDiffViewerProps {
 
 export function WorkbookDiffViewer({
   ticker,
+  companyName: propCompanyName,
+  onOpenCitation,
   selectedSheet,
   selectedCellRef,
   onSelectSheet,
   onAskAgent,
   onAskCopilot,
 }: WorkbookDiffViewerProps) {
+  const companyProfile = getCompanyProfile(ticker);
+  const companyName = propCompanyName || companyProfile.name;
+
   // Dynamic workbook sheets with persistence and real file loading
   const [sheetsData, setSheetsData] = useState<Record<string, SheetData>>(() => {
     return getInitialSheetsData(ticker);
@@ -1343,6 +1351,9 @@ export function WorkbookDiffViewer({
       setActiveSheet(selectedSheet);
     }
   }, [selectedSheet, availableSheets]);
+
+  // Primary Workspace View: "excel_grid" (real multi-column modeling) vs "diff_review" (side-by-side reconciliation PR review)
+  const [workbookMode, setWorkbookMode] = useState<"excel_grid" | "diff_review">("excel_grid");
 
   const [diffMode, setDiffMode] = useState<"diff" | "v2" | "v1">("diff");
   const [viewType, setViewType] = useState<"value" | "formula">("value");
@@ -1702,111 +1713,151 @@ export function WorkbookDiffViewer({
 
       {/* ─── Top Model Controls & Actions Toolbar ──────────────────────────────── */}
       <div className="shrink-0 bg-white border-b border-[#E3DFD5] px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto min-w-0 select-none shadow-2xs">
-        {/* Left: Model Version, Active Sheet Dropdown & Diff Mode Switches */}
+        {/* Left: Primary View Switcher & View-Specific Controls */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Version Diff Indicator */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-[11px] font-mono text-[#4A453E]">
-            <span className="w-2 h-2 rounded-full bg-slate-400" />
-            <span className="font-semibold">{ticker}_v1</span>
-            <span className="text-xs text-[#8C877D] font-bold">↔</span>
-            <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-            <span className="font-bold text-indigo-900">{ticker}_v2</span>
-          </div>
-
-          {/* Quick Sheet Switcher Dropdown */}
-          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-xs">
-            <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-            <span className="text-[10px] font-bold text-[#8C877D] uppercase">Sheet:</span>
-            <select
-              value={activeSheet}
-              onChange={(e) => handleSheetChange(e.target.value)}
-              className="bg-transparent font-bold text-xs text-indigo-950 cursor-pointer focus:outline-none"
-              title="Switch worksheet"
-            >
-              {availableSheets.map((s) => (
-                <option key={s} value={s}>
-                  {s} {sheetsData[s]?.modifiedCount ? `(${sheetsData[s].modifiedCount} diffs)` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Diff Mode Switcher */}
-          <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
+          {/* Primary View Switcher: Real Excel Grid vs AI Diff Review */}
+          <div className="flex items-center bg-[#ECE8DF] p-0.5 rounded-lg border border-[#D5D0C5] shrink-0">
             <button
-              onClick={() => setDiffMode("diff")}
-              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                diffMode === "diff"
-                  ? "bg-white text-[#1A1917] shadow-xs"
-                  : "text-[#7A7569] hover:text-[#1A1917]"
+              id="workbook-mode-excel-grid"
+              onClick={() => setWorkbookMode("excel_grid")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                workbookMode === "excel_grid"
+                  ? "bg-[#107C41] text-white shadow-xs"
+                  : "text-[#5A554E] hover:text-[#1A1917]"
               }`}
-              title="Side-by-side diff view"
+              title="Full interactive Microsoft Excel spreadsheet modeling environment"
             >
-              <GitCompare className="w-3 h-3 inline mr-1" />
-              Diff
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Interactive Excel Grid</span>
             </button>
             <button
-              onClick={() => setDiffMode("v2")}
-              className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                diffMode === "v2"
-                  ? "bg-white text-[#1A1917] shadow-xs"
-                  : "text-[#7A7569] hover:text-[#1A1917]"
+              id="workbook-mode-diff-review"
+              onClick={() => setWorkbookMode("diff_review")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                workbookMode === "diff_review"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-[#5A554E] hover:text-[#1A1917]"
               }`}
-              title="Show updated v2 only"
+              title="Side-by-side reconciliation comparison and audit sign-off"
             >
-              v2
-            </button>
-            <button
-              onClick={() => setDiffMode("v1")}
-              className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                diffMode === "v1"
-                  ? "bg-white text-[#1A1917] shadow-xs"
-                  : "text-[#7A7569] hover:text-[#1A1917]"
-              }`}
-              title="Show baseline v1 only"
-            >
-              v1
+              <GitCompare className="w-3.5 h-3.5" />
+              <span>AI Diff Review</span>
+              {pendingCount > 0 && (
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400 text-black font-extrabold">
+                  {pendingCount}
+                </span>
+              )}
             </button>
           </div>
 
-          {/* Value vs Formula Toggle */}
-          <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
-            <button
-              onClick={() => setViewType("value")}
-              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                viewType === "value"
-                  ? "bg-white text-[#1A1917] shadow-xs"
-                  : "text-[#7A7569] hover:text-[#1A1917]"
-              }`}
-            >
-              Values
-            </button>
-            <button
-              onClick={() => setViewType("formula")}
-              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                viewType === "formula"
-                  ? "bg-white text-indigo-700 shadow-xs"
-                  : "text-[#7A7569] hover:text-[#1A1917]"
-              }`}
-              title="Show Excel formulas"
-            >
-              fx
-            </button>
-          </div>
+          {/* Diff review specific controls only visible when in diff_review mode */}
+          {workbookMode === "diff_review" ? (
+            <>
+              {/* Version Diff Indicator */}
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-[11px] font-mono text-[#4A453E]">
+                <span className="w-2 h-2 rounded-full bg-slate-400" />
+                <span className="font-semibold">{ticker}_v1</span>
+                <span className="text-xs text-[#8C877D] font-bold">↔</span>
+                <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+                <span className="font-bold text-indigo-900">{ticker}_v2</span>
+              </div>
 
-          {/* Filter Changed Rows Only */}
-          <button
-            onClick={() => setFilterChangedOnly(!filterChangedOnly)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-              filterChangedOnly
-                ? "bg-amber-100 text-amber-900 border-amber-300 shadow-xs"
-                : "bg-white text-[#5A554E] border-[#E3DFD5] hover:border-[#1A1917]"
-            }`}
-            title="Toggle modified rows only"
-          >
-            <Filter className="w-3 h-3" />
-            <span>Changed</span>
-          </button>
+              {/* Quick Sheet Switcher Dropdown */}
+              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-xs">
+                <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="text-[10px] font-bold text-[#8C877D] uppercase">Sheet:</span>
+                <select
+                  value={activeSheet}
+                  onChange={(e) => handleSheetChange(e.target.value)}
+                  className="bg-transparent font-bold text-xs text-indigo-950 cursor-pointer focus:outline-none"
+                  title="Switch worksheet"
+                >
+                  {availableSheets.map((s) => (
+                    <option key={s} value={s}>
+                      {s} {sheetsData[s]?.modifiedCount ? `(${sheetsData[s].modifiedCount} diffs)` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Diff Mode Switcher */}
+              <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
+                <button
+                  onClick={() => setDiffMode("diff")}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                    diffMode === "diff"
+                      ? "bg-white text-[#1A1917] shadow-xs"
+                      : "text-[#7A7569] hover:text-[#1A1917]"
+                  }`}
+                  title="Side-by-side diff view"
+                >
+                  <GitCompare className="w-3 h-3 inline mr-1" />
+                  Diff
+                </button>
+                <button
+                  onClick={() => setDiffMode("v2")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                    diffMode === "v2"
+                      ? "bg-white text-[#1A1917] shadow-xs"
+                      : "text-[#7A7569] hover:text-[#1A1917]"
+                  }`}
+                  title="Show updated v2 only"
+                >
+                  v2
+                </button>
+                <button
+                  onClick={() => setDiffMode("v1")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                    diffMode === "v1"
+                      ? "bg-white text-[#1A1917] shadow-xs"
+                      : "text-[#7A7569] hover:text-[#1A1917]"
+                  }`}
+                  title="Show baseline v1 only"
+                >
+                  v1
+                </button>
+              </div>
+
+              {/* Value vs Formula Toggle */}
+              <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
+                <button
+                  onClick={() => setViewType("value")}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                    viewType === "value"
+                      ? "bg-white text-[#1A1917] shadow-xs"
+                      : "text-[#7A7569] hover:text-[#1A1917]"
+                  }`}
+                >
+                  Values
+                </button>
+                <button
+                  onClick={() => setViewType("formula")}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                    viewType === "formula"
+                      ? "bg-white text-indigo-700 shadow-xs"
+                      : "text-[#7A7569] hover:text-[#1A1917]"
+                  }`}
+                  title="Show Excel formulas"
+                >
+                  fx
+                </button>
+              </div>
+
+              {/* Filter Changed Rows Only */}
+              <button
+                onClick={() => setFilterChangedOnly(!filterChangedOnly)}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                  filterChangedOnly
+                    ? "bg-amber-100 text-amber-900 border-amber-300 shadow-xs"
+                    : "bg-white text-[#5A554E] border-[#E3DFD5] hover:border-[#1A1917]"
+                }`}
+                title="Toggle modified rows only"
+              >
+                <Filter className="w-3 h-3" />
+                <span>Changed</span>
+              </button>
+            </>
+          ) : null}
         </div>
 
         {/* Right: Actions (Evidence, Export, Proposals Drawer, Commit) */}
@@ -1889,8 +1940,16 @@ export function WorkbookDiffViewer({
         </div>
       </div>
 
-      {/* ─── Main Workspace: Split Grid + Docked Inspector ────────────────────── */}
-      <div className="flex-1 flex overflow-hidden">
+      {/* ─── Main Workspace: Interactive Excel Grid OR AI Diff Review ─────────── */}
+      {workbookMode === "excel_grid" ? (
+        <InteractiveExcelGrid
+          ticker={ticker}
+          companyName={companyName}
+          onOpenCitation={onOpenCitation}
+          onCommitModel={() => setIsCommitModalOpen(true)}
+        />
+      ) : (
+        <div className="flex-1 flex overflow-hidden">
         {/* Left: Spreadsheets Diff Table + Bottom Sheet Tabs */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
           {/* ─── Excel Formula Bar (fx) ─────────────────────────────────── */}
@@ -2748,6 +2807,7 @@ export function WorkbookDiffViewer({
         </div>
       )}
     </div>
+  )}
 
       {/* ─── COMMIT MODEL VERSION MODAL ─────────────────────────────────────── */}
       {isCommitModalOpen && (
