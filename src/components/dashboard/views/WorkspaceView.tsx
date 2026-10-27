@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   LayoutGrid,
-  Sparkles,
   BarChart3,
   ChevronRight,
   ChevronDown,
@@ -960,17 +959,19 @@ interface WorkspaceViewProps {
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
   onSelectCompany?: (ticker: string, companyName: string) => void;
+  onOpenScreener?: () => void;
   initialTicker?: string;
   initialCompanyName?: string;
   coverageHistory?: WorkspaceCoverageItem[];
 }
 
 export function WorkspaceView({
-  onOpenNewResearch,
+  onOpenNewResearch: _onOpenNewResearch,
   onAskAgent,
   onNavigateToCopilot,
   onOpenReportTab,
   onSelectCompany,
+  onOpenScreener,
   initialTicker,
   initialCompanyName,
   coverageHistory,
@@ -1136,17 +1137,6 @@ export function WorkspaceView({
             )}
           </div>
         )}
-
-        {/* Unified Launch Research Trigger */}
-        <button
-          id="workspace-launch-research"
-          onClick={onOpenNewResearch}
-          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#1A1917] hover:bg-[#FAF8F5] rounded-md transition-all cursor-pointer whitespace-nowrap"
-          title="Launch autonomous research on a new equity"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-          <span>Launch Research</span>
-        </button>
       </div>
 
       {/* ── Content ──────────────────────────────────────────────────────── */}
@@ -1202,20 +1192,23 @@ export function WorkspaceView({
                 </button>
               ))
             ) : (
-              <div className="text-center p-6 bg-white border border-[#E3DFD5] rounded-2xl text-xs text-[#7A7569]">
-                No companies currently in your coverage universe.
+              <div className="w-full max-w-md p-6 bg-white border border-[#E3DFD5] rounded-2xl text-center space-y-3 shadow-xs">
+                <p className="text-xs text-[#7A7569] leading-relaxed">
+                  Your coverage universe is currently empty. Use the top navigation or Stock Screener to discover equities and launch autonomous research.
+                </p>
+                {onOpenScreener && (
+                  <button
+                    onClick={onOpenScreener}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Browse Stock Screener</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-white/60" />
+                  </button>
+                )}
               </div>
             )}
           </div>
-
-          <button
-            id="workspace-add-new-company"
-            onClick={onOpenNewResearch}
-            className="flex items-center gap-2 px-5 py-2.5 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            Launch Research on New Equity
-          </button>
         </div>
       )}
     </div>

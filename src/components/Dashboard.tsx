@@ -1146,6 +1146,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               onOpenReportTab={() => {
                 setActiveViewMode("report");
               }}
+              onOpenScreener={() => {
+                setActiveViewMode("screener");
+              }}
             />
           </main>
         ) : activeViewMode === "report" || (!activeReportId && !reportData && history.length === 0) ? (
