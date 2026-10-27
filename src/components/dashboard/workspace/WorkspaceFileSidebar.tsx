@@ -401,12 +401,12 @@ export function WorkspaceFileSidebar({
         ))}
       </div>
 
-      {/* ── Footer Actions (+ Upload, + Folder, + Note) ────────────────────── */}
+      {/* ── Footer Actions (+ Upload, + Folder) ────────────────────── */}
       <div className="shrink-0 p-2 border-t border-[#2E2B27] flex gap-1.5">
         <button
           id={`sidebar-upload-${ticker.toLowerCase()}`}
           onClick={onUploadFile}
-          className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
           title="Upload Excel, PDF, or Word file"
         >
           <Plus className="w-3 h-3" />
@@ -415,20 +415,11 @@ export function WorkspaceFileSidebar({
         <button
           id={`sidebar-folder-${ticker.toLowerCase()}`}
           onClick={handleStartCreateFolder}
-          className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
           title="Create New Folder"
         >
           <FolderPlus className="w-3 h-3 text-amber-400" />
           Folder
-        </button>
-        <button
-          id={`sidebar-note-${ticker.toLowerCase()}`}
-          onClick={onAddNote}
-          className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
-          title="Add Research Note"
-        >
-          <StickyNote className="w-3 h-3 text-amber-400" />
-          Note
         </button>
       </div>
     </aside>
