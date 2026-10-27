@@ -6,6 +6,8 @@ import { HeaderNav } from "./dashboard/HeaderNav";
 import { CoverageSidebar } from "./dashboard/CoverageSidebar";
 import { NewResearchModal, type LaunchResearchParams } from "./dashboard/NewResearchModal";
 import { AgentChatView } from "./dashboard/views/AgentChatView";
+import { WorkspaceView } from "./dashboard/views/WorkspaceView";
+import { CopilotView } from "./dashboard/views/CopilotView";
 import { SignoffModal } from "./dashboard/SignoffModal";
 import { UnifiedReportView } from "./dashboard/views/UnifiedReportView";
 import { StockScreener } from "./dashboard/StockScreener";
@@ -30,14 +32,14 @@ import {
 
 interface DashboardProps {
   initialReportId?: string;
-  initialViewMode?: "report" | "agent" | "screener" | "events" | "models";
+  initialViewMode?: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot";
 }
 
 export default function Dashboard({ initialReportId, initialViewMode = "report" }: DashboardProps) {
   const router = useRouter();
 
   // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Models)
-  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "models">(initialViewMode);
+  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot">(initialViewMode);
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("split");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
@@ -69,10 +71,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
   // URL Synchronization Helper (shallow SPA update without triggering Next.js route remount)
-  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "models") => {
+  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot") => {
     if (typeof window === "undefined") return;
 
-    if (mode === "screener" || mode === "events" || mode === "models") {
+    if (mode === "screener" || mode === "events" || mode === "models" || mode === "workspace" || mode === "copilot") {
       return;
     }
 
@@ -966,7 +968,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     };
   };
 
-  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "models") => {
+  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "models" | "workspace" | "copilot") => {
     setActiveViewMode(mode);
     if (activeReportId) {
       syncUrl(activeReportId, mode);
@@ -1049,6 +1051,22 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
             <div className="max-w-7xl w-full mx-auto">
               <EventFeedLanes />
             </div>
+          </main>
+        ) : activeViewMode === "workspace" ? (
+          /* V3 Model Workspace — company tabs, file explorer, workbook diff */
+          <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
+            <WorkspaceView
+              onOpenNewResearch={() => setIsNewResearchOpen(true)}
+            />
+          </main>
+        ) : activeViewMode === "copilot" ? (
+          /* AI Copilot — dedicated full-width research assistant tab */
+          <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
+            <CopilotView
+              companyName={companyName}
+              ticker={ticker}
+              onGoToApiKeys={() => router.push("/settings?tab=keys")}
+            />
           </main>
         ) : activeViewMode === "models" ? (
           /* V3 Model Review & Version Control Environment */
