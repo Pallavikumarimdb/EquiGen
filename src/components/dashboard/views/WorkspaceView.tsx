@@ -7,11 +7,7 @@ import {
   Sparkles,
   BarChart3,
   ChevronRight,
-  TrendingUp,
-  TrendingDown,
   Activity,
-  Clock,
-  AlertTriangle,
   FileSpreadsheet,
   GitCommit,
   ArrowUpRight,
@@ -119,141 +115,14 @@ function buildTree(ticker: string): FileTreeNode[] {
 
 // ─── Sub-tab types ────────────────────────────────────────────────────────────
 
-type SubTab = "overview" | "workbook" | "changelog" | "report" | "notes";
+type SubTab = "workbook" | "changelog" | "report" | "notes";
 
 const SUB_TABS: { id: SubTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
   { id: "workbook", label: "Workbook" },
   { id: "changelog", label: "Change Log" },
-  { id: "report", label: "Report" },
+  { id: "report", label: "Living Report" },
   { id: "notes", label: "Notes" },
 ];
-
-// ─── Overview sub-tab ─────────────────────────────────────────────────────────
-
-function OverviewTab({ ticker }: { ticker: string }) {
-  const isInfy = ticker === "INFY";
-  return (
-    <div className="flex-1 overflow-y-auto p-5 space-y-5">
-      {/* Valuation card */}
-      <div className="grid grid-cols-4 gap-3">
-        {[
-          { label: "CMP", value: isInfy ? "₹1,450" : "₹1,682", sub: "NSE", icon: Activity, color: "text-[#1A1917]" },
-          { label: "Target Price", value: isInfy ? "₹1,680" : "₹2,050", sub: "+15.9%", icon: TrendingUp, color: "text-emerald-600" },
-          { label: "Upside", value: isInfy ? "+15.9%" : "+21.9%", sub: "to TP", icon: ArrowUpRight, color: "text-emerald-600" },
-          { label: "Rating", value: isInfy ? "BUY" : "BUY", sub: "SEBI RA View", icon: BarChart3, color: "text-indigo-600" },
-        ].map(({ label, value, sub, icon: Icon, color }) => (
-          <div key={label} className="bg-white border border-[#E3DFD5] rounded-2xl p-4 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">{label}</span>
-              <Icon className={`w-3.5 h-3.5 ${color}`} />
-            </div>
-            <div className={`text-lg font-extrabold ${color} tracking-tight`}>{value}</div>
-            <div className="text-[10px] text-[#8C877D]">{sub}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Key drivers table */}
-      <div className="bg-white border border-[#E3DFD5] rounded-2xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-[#F0EDE6] flex items-center justify-between">
-          <span className="text-xs font-extrabold text-[#1A1917]">Key Financial Drivers</span>
-          <span className="text-[10px] text-[#8C877D]">₹ Crore</span>
-        </div>
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-[#F0EDE6]">
-              {["Metric", "FY24A", "FY25A", "FY26E", "FY27E"].map((h) => (
-                <th key={h} className="px-4 py-2 text-left font-bold text-[#8C877D] text-[10px] uppercase tracking-wider">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {(isInfy
-              ? [
-                  ["Revenue", "1,53,670", "1,61,000", "1,58,000", "1,74,200"],
-                  ["EBITDA Margin", "24.8%", "26.5%", "26.1%", "27.0%"],
-                  ["PAT", "22,110", "24,100", "23,400", "26,800"],
-                  ["EPS", "52.4", "57.1", "55.5", "63.5"],
-                ]
-              : [
-                  ["Net Interest Income", "85,380", "1,01,920", "1,17,200", "1,32,800"],
-                  ["NIM", "3.40%", "3.55%", "3.62%", "3.68%"],
-                  ["PAT", "44,110", "60,810", "70,200", "81,400"],
-                  ["EPS", "57.8", "79.6", "91.8", "106.5"],
-                ]
-            ).map(([metric, ...vals]) => (
-              <tr key={metric} className="border-b border-[#FAF8F5] hover:bg-[#FAF8F5] transition-colors">
-                <td className="px-4 py-2.5 font-semibold text-[#1A1917]">{metric}</td>
-                {vals.map((v, i) => (
-                  <td
-                    key={i}
-                    className={`px-4 py-2.5 font-mono tabular-nums ${
-                      i >= 2 ? "text-indigo-700 font-bold" : "text-[#3A3632]"
-                    }`}
-                  >
-                    {v}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Status row */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Last update */}
-        <div className="bg-white border border-[#E3DFD5] rounded-2xl p-4 space-y-2">
-          <div className="flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5 text-[#8C877D]" />
-            <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">Last Model Update</span>
-          </div>
-          {isInfy ? (
-            <>
-              <div className="text-xs font-bold text-[#1A1917]">Oct 25, 2025 — Q2FY26 Results</div>
-              <div className="text-[11px] text-[#7A7569]">3 cells changed · AI Proposed · Analyst Committed</div>
-              <div className="flex items-center gap-1.5 mt-1">
-                <TrendingDown className="w-3 h-3 text-rose-500" />
-                <span className="text-[11px] text-rose-600 font-semibold">Revenue –4.0%, EBITDA –140bps</span>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="text-xs font-bold text-[#1A1917]">Jun 12, 2025 — Q4FY25 Results</div>
-              <div className="text-[11px] text-[#7A7569]">5 cells changed · Manual update</div>
-            </>
-          )}
-        </div>
-
-        {/* Latest event trigger */}
-        <div className="bg-white border border-[#E3DFD5] rounded-2xl p-4 space-y-2">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-            <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">Latest Trigger</span>
-          </div>
-          {isInfy ? (
-            <>
-              <div className="text-xs font-bold text-[#1A1917]">Q2FY26 Results — BSE Filing</div>
-              <div className="text-[11px] text-[#7A7569]">Filed Oct 15, 2025 · 10 days ago</div>
-              <button className="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer">
-                <FileSpreadsheet className="w-3 h-3" />
-                Update Model from Filing
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="text-xs font-bold text-[#1A1917]">Q1FY26 Results — BSE Filing</div>
-              <div className="text-[11px] text-[#7A7569]">Filed Jul 19, 2025 · 3 months ago</div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function parseSheetFromNodeId(nodeId: string | null): string | undefined {
   if (!nodeId) return undefined;
@@ -522,7 +391,7 @@ function CompanyWorkspace({
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
 }) {
-  const [activeSubTab, setActiveSubTab] = useState<SubTab>("overview");
+  const [activeSubTab, setActiveSubTab] = useState<SubTab>("workbook");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const tree = buildTree(ticker);
 
@@ -576,7 +445,6 @@ function CompanyWorkspace({
 
         {/* Tab content */}
         <div className="flex-1 flex overflow-hidden">
-          {activeSubTab === "overview" && <OverviewTab ticker={ticker} />}
           {activeSubTab === "workbook" && (
             <WorkbookTab
               ticker={ticker}
