@@ -55,6 +55,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [activeReportId, setActiveReportId] = useState<string | null>(initialReportId || null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>("");
+  const [activeTicker, setActiveTicker] = useState<string>("");
   const [reportData, setReportData] = useState<EquityResearchData | null>(null);
   const [reportPdfBase64, setReportPdfBase64] = useState<string | null>(null);
   const [activeReportStatus, setActiveReportStatus] = useState<string>("draft");
@@ -906,7 +907,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     }
   };
 
-  const ticker = reportData?.company?.ticker || undefined;
+  const ticker = activeTicker || reportData?.company?.ticker || undefined;
 
   const resolveConsistentTickerAndCompany = (rawTicker?: string, rawCompanyName?: string) => {
     const cleanTicker = (rawTicker || "").trim().toUpperCase();
@@ -1043,13 +1044,28 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-white animate-fadeIn">
             <StockScreener
               onLaunchResearch={handleLaunchResearchFromScreener}
+              onOpenInWorkspace={(comp) => {
+                setCompanyName(comp.name);
+                setActiveTicker(comp.ticker);
+                setActiveViewMode("workspace");
+              }}
             />
           </main>
         ) : activeViewMode === "events" ? (
           /* Live Disclosures & Corporate Filings Feed */
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-y-auto p-4 sm:p-6 bg-[#FAF8F5] animate-fadeIn">
             <div className="max-w-7xl w-full mx-auto">
-              <EventFeedLanes />
+              <EventFeedLanes
+                onUpdateModel={(ev) => {
+                  setCompanyName(ev.companyName);
+                  setActiveTicker(ev.ticker);
+                  setActiveViewMode("workspace");
+                }}
+                onAskCopilot={(ev) => {
+                  setActiveTicker(ev.ticker);
+                  setActiveViewMode("copilot");
+                }}
+              />
             </div>
           </main>
         ) : activeViewMode === "workspace" ? (
