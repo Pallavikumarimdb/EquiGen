@@ -1112,6 +1112,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
                 isDownloadingPdf={isDownloadingPdf}
                 isDownloadingExcel={isDownloadingExcel}
                 isDownloadingDocx={isDownloadingDocx}
+                onOpenWorkspace={() => {
+                  if (ticker) setActiveTicker(ticker);
+                  setActiveViewMode("workspace");
+                }}
                 onOpenAgentStudio={(tab) => {
                   setAgentStudioTab(tab || "excel");
                   setActiveViewMode("agent");
@@ -1175,6 +1179,11 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               approvedAt={approvedAt}
               pendingPrompt={pendingAgentPrompt}
               onClearPendingPrompt={() => setPendingAgentPrompt(null)}
+              onOpenWorkspace={(t) => {
+                const target = t || ticker;
+                if (target) setActiveTicker(target);
+                setActiveViewMode("workspace");
+              }}
             />
           </main>
         )}
