@@ -15,6 +15,8 @@ import {
   FileSpreadsheet,
   GitCommit,
   ArrowUpRight,
+  Trash2,
+  Check,
 } from "lucide-react";
 import {
   WorkspaceFileSidebar,
@@ -289,64 +291,179 @@ function ChangeLogTab({ ticker }: { ticker: string }) {
   return <ChangeLogTimeline ticker={ticker} />;
 }
 
-// ─── Notes sub-tab stub ───────────────────────────────────────────────────────
+// ─── Notes sub-tab (Interactive Researcher Scratchpad) ─────────────────────────
+
+interface NoteEntry {
+  id: string;
+  title: string;
+  date: string;
+  content: string;
+  tags: string[];
+}
 
 function NotesTab({ ticker }: { ticker: string }) {
   const isInfy = ticker === "INFY";
+  const [notes, setNotes] = useState<NoteEntry[]>(
+    isInfy
+      ? [
+          {
+            id: "n1",
+            title: "Q2 Concall Notes",
+            date: "Oct 15, 2025",
+            content:
+              "Management guided for cautious recovery in H2FY26. Attrition stable at 12.9%. Deal wins at $2.4B TCV for the quarter — sequential improvement. Large deal pipeline robust. Margin headwinds from wage hike cycle expected to ease by Q4FY26.",
+            tags: ["#concall", "#q2fy26", "#margins"],
+          },
+          {
+            id: "n2",
+            title: "Mgmt Meeting Oct '25",
+            date: "Oct 20, 2025",
+            content:
+              "CFO confident on medium-term margin trajectory. AI-led productivity gains being monetised from FY27E. Cloud migration wave still significant backlog. Refer to @Assumptions!B6 for calibrated margin assumption.",
+            tags: ["#mgmt-meet", "#margins", "#ai"],
+          },
+        ]
+      : [
+          {
+            id: "n-default",
+            title: `${ticker} Initial Thesis Note`,
+            date: "Oct 2025",
+            content: `Core research thesis for ${ticker}. Focus on multi-quarter return on equity compounding and balance sheet resilience.`,
+            tags: ["#thesis", "#fundamentals"],
+          },
+        ]
+  );
+
+  const [newTitle, setNewTitle] = useState("");
+  const [newContent, setNewContent] = useState("");
+  const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
+
+  const allTags = Array.from(new Set(notes.flatMap((n) => n.tags)));
+
+  const handleAddNote = () => {
+    if (!newContent.trim()) return;
+    const detectedTags = (newContent.match(/#[a-zA-Z0-9_-]+/g) || ["#thesis"]);
+    const newEntry: NoteEntry = {
+      id: `note_${Date.now()}`,
+      title: newTitle.trim() || `${ticker} Research Note`,
+      date: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }),
+      content: newContent.trim(),
+      tags: detectedTags,
+    };
+    setNotes((prev) => [newEntry, ...prev]);
+    setNewTitle("");
+    setNewContent("");
+  };
+
+  const handleDeleteNote = (id: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+  };
+
+  const filteredNotes = selectedTagFilter
+    ? notes.filter((n) => n.tags.includes(selectedTagFilter))
+    : notes;
+
   return (
     <div className="flex-1 flex flex-col p-5 gap-4 overflow-y-auto">
-      {isInfy && (
-        <div className="space-y-3">
-          <div className="bg-white border border-[#E3DFD5] rounded-2xl p-4">
+      {/* Tag filter bar */}
+      {allTags.length > 0 && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider mr-1">
+            Tags:
+          </span>
+          <button
+            onClick={() => setSelectedTagFilter(null)}
+            className={`text-[9px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+              selectedTagFilter === null
+                ? "bg-[#1A1917] text-white border-[#1A1917]"
+                : "bg-white text-[#7A7569] border-[#E3DFD5] hover:border-[#1A1917]"
+            }`}
+          >
+            All Notes ({notes.length})
+          </button>
+          {allTags.map((tag) => (
+            <button
+              key={tag}
+              onClick={() => setSelectedTagFilter(selectedTagFilter === tag ? null : tag)}
+              className={`text-[9px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                selectedTagFilter === tag
+                  ? "bg-indigo-600 text-white border-indigo-600"
+                  : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:border-indigo-400"
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Existing Notes List */}
+      <div className="space-y-3">
+        {filteredNotes.map((n) => (
+          <div key={n.id} className="bg-white border border-[#E3DFD5] rounded-2xl p-4 shadow-xs hover:border-[#1A1917] transition-all group">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-extrabold text-[#1A1917]">Q2 Concall Notes</span>
-              <span className="text-[10px] text-[#8C877D]">Oct 15, 2025</span>
+              <span className="text-xs font-extrabold text-[#1A1917]">{n.title}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-[#8C877D]">{n.date}</span>
+                <button
+                  onClick={() => handleDeleteNote(n.id)}
+                  className="opacity-0 group-hover:opacity-100 text-[#8C877D] hover:text-rose-600 transition-opacity p-0.5 rounded"
+                  title="Delete Note"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
             </div>
-            <p className="text-xs text-[#3A3632] leading-relaxed">
-              Management guided for cautious recovery in H2FY26. Attrition stable at 12.9%.
-              Deal wins at $2.4B TCV for the quarter — sequential improvement. Large deal pipeline robust.
-              Margin headwinds from wage hike cycle expected to ease by Q4FY26.
-            </p>
+            <p className="text-xs text-[#3A3632] leading-relaxed whitespace-pre-wrap">{n.content}</p>
             <div className="flex gap-1.5 mt-2.5">
-              {["#concall", "#q2fy26", "#margins"].map((t) => (
-                <span key={t} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 border border-indigo-200">
+              {n.tags.map((t) => (
+                <span
+                  key={t}
+                  className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200"
+                >
                   {t}
                 </span>
               ))}
             </div>
           </div>
+        ))}
+      </div>
 
-          <div className="bg-white border border-[#E3DFD5] rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-extrabold text-[#1A1917]">Mgmt Meeting Oct '25</span>
-              <span className="text-[10px] text-[#8C877D]">Oct 20, 2025</span>
-            </div>
-            <p className="text-xs text-[#3A3632] leading-relaxed">
-              CFO confident on medium-term margin trajectory. AI-led productivity gains being
-              monetised from FY27E. Cloud migration wave still significant backlog.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* New note input */}
-      <div className="bg-white border border-dashed border-[#D0CBC0] rounded-2xl p-4 flex flex-col gap-2">
+      {/* New note input card */}
+      <div className="bg-white border border-dashed border-[#D0CBC0] rounded-2xl p-4 flex flex-col gap-2.5 shadow-2xs">
+        <input
+          type="text"
+          value={newTitle}
+          onChange={(e) => setNewTitle(e.target.value)}
+          placeholder={`Note Title (e.g. Q2 Concall Takeaways, Thesis Re-calibration)...`}
+          className="text-xs font-bold text-[#1A1917] placeholder-[#B5B0A6] bg-transparent focus:outline-none"
+        />
         <textarea
           id={`notes-input-${ticker.toLowerCase()}`}
-          rows={4}
+          value={newContent}
+          onChange={(e) => setNewContent(e.target.value)}
+          rows={3}
           className="w-full resize-none text-xs text-[#1A1917] placeholder-[#B5B0A6] bg-transparent focus:outline-none leading-relaxed"
-          placeholder={`Add a note for ${ticker}... (supports markdown, @cell references, #tags)`}
+          placeholder={`Add your thesis note for ${ticker}... (supports markdown, @Assumptions!B5 references, #tags)`}
         />
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between pt-1 border-t border-[#F0EDE6]">
           <div className="flex gap-1.5">
-            {["#thesis", "#mgmt-meet", "#concall"].map((t) => (
-              <button key={t} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#F4F1EA] text-[#7A7569] border border-[#E3DFD5] hover:border-[#1A1917] transition-all cursor-pointer">
+            {["#thesis", "#mgmt-meet", "#concall", "#margins"].map((t) => (
+              <button
+                key={t}
+                onClick={() => setNewContent((prev) => (prev ? `${prev} ${t}` : t))}
+                className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#F4F1EA] text-[#7A7569] border border-[#E3DFD5] hover:border-[#1A1917] transition-all cursor-pointer"
+              >
                 {t}
               </button>
             ))}
           </div>
-          <button className="px-3 py-1.5 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-[10px] font-bold rounded-lg transition-all cursor-pointer">
-            Save Note
+          <button
+            onClick={handleAddNote}
+            className="px-3.5 py-1.5 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1"
+          >
+            <Check className="w-3 h-3" />
+            <span>Save Note</span>
           </button>
         </div>
       </div>
@@ -354,21 +471,34 @@ function NotesTab({ ticker }: { ticker: string }) {
   );
 }
 
-// ─── Report sub-tab stub ──────────────────────────────────────────────────────
+// ─── Report sub-tab ───────────────────────────────────────────────────────────
 
-function ReportTab({ ticker }: { ticker: string }) {
+function ReportTab({
+  ticker,
+  onOpenReportTab,
+}: {
+  ticker: string;
+  onOpenReportTab?: () => void;
+}) {
   return (
     <div className="flex-1 flex items-center justify-center bg-[#FAF8F5] p-6">
-      <div className="text-center max-w-sm space-y-3 bg-white border border-[#E3DFD5] rounded-3xl p-8 shadow-sm">
+      <div className="text-center max-w-sm space-y-3.5 bg-white border border-[#E3DFD5] rounded-3xl p-8 shadow-sm">
         <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto">
           <BarChart3 className="w-6 h-6" />
         </div>
-        <h3 className="text-sm font-extrabold text-[#1A1917]">{ticker} Research Note</h3>
+        <h3 className="text-sm font-extrabold text-[#1A1917]">{ticker} Research Note & Report</h3>
         <p className="text-xs text-[#7A7569] leading-relaxed">
-          The living draft equity research report for {ticker} is available in the{" "}
-          <strong>Report</strong> tab in the top nav. Switch to{" "}
-          <span className="font-bold text-[#1A1917]">Report</span> to view and edit.
+          The living draft institutional equity research report for {ticker} is generated and updated in real-time.
         </p>
+        {onOpenReportTab && (
+          <button
+            onClick={onOpenReportTab}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+          >
+            <span>Open Living Draft Report</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-amber-400" />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -380,10 +510,12 @@ function CompanyWorkspace({
   ticker,
   name,
   onNavigateToCopilot,
+  onOpenReportTab,
 }: {
   ticker: string;
   name: string;
   onNavigateToCopilot?: (prompt?: string) => void;
+  onOpenReportTab?: () => void;
 }) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("overview");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
@@ -450,7 +582,7 @@ function CompanyWorkspace({
             />
           )}
           {activeSubTab === "changelog" && <ChangeLogTab ticker={ticker} />}
-          {activeSubTab === "report" && <ReportTab ticker={ticker} />}
+          {activeSubTab === "report" && <ReportTab ticker={ticker} onOpenReportTab={onOpenReportTab} />}
           {activeSubTab === "notes" && <NotesTab ticker={ticker} />}
         </div>
       </div>
@@ -463,9 +595,10 @@ function CompanyWorkspace({
 interface WorkspaceViewProps {
   onOpenNewResearch?: () => void;
   onNavigateToCopilot?: (prompt?: string) => void;
+  onOpenReportTab?: () => void;
 }
 
-export function WorkspaceView({ onOpenNewResearch, onNavigateToCopilot }: WorkspaceViewProps) {
+export function WorkspaceView({ onOpenNewResearch, onNavigateToCopilot, onOpenReportTab }: WorkspaceViewProps) {
   const [activeTabTicker, setActiveTabTicker] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<CompanyTabDef[]>([SAMPLE_TABS[0]]);
 
@@ -539,6 +672,7 @@ export function WorkspaceView({ onOpenNewResearch, onNavigateToCopilot }: Worksp
           ticker={activeDef.ticker}
           name={activeDef.name}
           onNavigateToCopilot={onNavigateToCopilot}
+          onOpenReportTab={onOpenReportTab}
         />
       ) : (
         /* Empty state */

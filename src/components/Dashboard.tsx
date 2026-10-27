@@ -1076,6 +1076,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               onNavigateToCopilot={(prompt) => {
                 setActiveViewMode("copilot");
               }}
+              onOpenReportTab={() => {
+                setActiveViewMode("report");
+              }}
             />
           </main>
         ) : activeViewMode === "copilot" ? (
