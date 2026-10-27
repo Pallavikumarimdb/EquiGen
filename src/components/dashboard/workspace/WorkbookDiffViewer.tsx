@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   FileSpreadsheet,
   GitCompare,
@@ -15,6 +15,9 @@ import {
   ArrowRight,
   Sparkles,
   Download,
+  Upload,
+  RotateCcw,
+  Save,
   ShieldCheck,
   FileText,
   Edit3,
@@ -63,6 +66,11 @@ export interface SheetRow {
   delta?: string;
   isNegative?: boolean;
   changeDetail?: CellChangeDetail;
+}
+
+export interface SheetData {
+  rows: SheetRow[];
+  modifiedCount: number;
 }
 
 // Model datasets per company
@@ -1028,6 +1036,7 @@ const MODEL_OVERVIEWS: Record<string, ModelExecutiveOverview> = {
 interface WorkbookDiffViewerProps {
   ticker: string;
   selectedSheet?: string;
+  selectedCellRef?: string;
   onSelectSheet?: (sheet: string) => void;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
@@ -1036,12 +1045,28 @@ interface WorkbookDiffViewerProps {
 export function WorkbookDiffViewer({
   ticker,
   selectedSheet,
+  selectedCellRef,
   onSelectSheet,
   onAskAgent,
   onAskCopilot,
 }: WorkbookDiffViewerProps) {
-  const companyData = MODEL_SHEETS_DATA[ticker] || MODEL_SHEETS_DATA.INFY;
-  const availableSheets = Object.keys(companyData);
+  // Dynamic workbook sheets with persistence and real file loading
+  const [sheetsData, setSheetsData] = useState<Record<string, SheetData>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(`equigen_workbook_${ticker}`);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Object.keys(parsed).length > 0) return parsed;
+        }
+      } catch (e) {
+        console.warn("Could not load saved workbook state", e);
+      }
+    }
+    return MODEL_SHEETS_DATA[ticker] || MODEL_SHEETS_DATA.INFY;
+  });
+
+  const availableSheets = Object.keys(sheetsData);
 
   const fallbackOverview: ModelExecutiveOverview = {
     targetPrice: {
@@ -1147,6 +1172,23 @@ export function WorkbookDiffViewer({
   const [commentText, setCommentText] = useState("");
   const [copiedCell, setCopiedCell] = useState<string | null>(null);
 
+  // Cell selection & inline editing state (real Excel editing)
+  const [selectedCellCoord, setSelectedCellCoord] = useState<{
+    rowIdx: number;
+    colKey: "v1" | "v2";
+    cellRef: string;
+    metric: string;
+  } | null>(null);
+
+  const [editingCell, setEditingCell] = useState<{
+    rowIdx: number;
+    colKey: "v1" | "v2";
+    value: string;
+  } | null>(null);
+
+  const [formulaBarValue, setFormulaBarValue] = useState<string>("");
+  const excelInputRef = useRef<HTMLInputElement | null>(null);
+
   // Proposal review state
   const [rightPanelTab, setRightPanelTab] = useState<"proposals" | "inspector">("proposals");
   const [isRightPanelOpen, setIsRightPanelOpen] = useState(false);
@@ -1171,8 +1213,26 @@ export function WorkbookDiffViewer({
   const [commitSuccessBanner, setCommitSuccessBanner] = useState<string | null>(null);
   const [versionHistoryList, setVersionHistoryList] = useState(currentOverview.versionHistory);
 
-  const currentSheetData = companyData[activeSheet] || { rows: [], modifiedCount: 0 };
+  const currentSheetData = sheetsData[activeSheet] || { rows: [], modifiedCount: 0 };
   const allRows = currentSheetData.rows;
+
+  // Sync selectedCellRef if passed via prop (e.g. from Document Viewer)
+  useEffect(() => {
+    if (selectedCellRef) {
+      const cleanRef = selectedCellRef.includes("!") ? selectedCellRef.split("!")[1] : selectedCellRef;
+      const foundIdx = allRows.findIndex((r) => r.cellRef === cleanRef);
+      if (foundIdx !== -1) {
+        const foundRow = allRows[foundIdx];
+        setSelectedCellCoord({
+          rowIdx: foundIdx,
+          colKey: "v2",
+          cellRef: foundRow.cellRef,
+          metric: foundRow.metric,
+        });
+        setFormulaBarValue(viewType === "formula" ? foundRow.v2Formula || "" : foundRow.v2 || "");
+      }
+    }
+  }, [selectedCellRef, allRows, viewType]);
 
   const displayedRows = filterChangedOnly
     ? allRows.filter((r) => r.isHeader || r.hasChanged)
@@ -1187,7 +1247,199 @@ export function WorkbookDiffViewer({
 
   const handleSheetChange = (sheet: string) => {
     setActiveSheet(sheet);
+    setSelectedCellCoord(null);
+    setEditingCell(null);
+    setFormulaBarValue("");
     if (onSelectSheet) onSelectSheet(sheet);
+  };
+
+  // Real cell editing & formula update
+  const handleUpdateCell = (rowIdx: number, colKey: "v1" | "v2", newValue: string) => {
+    setSheetsData((prev) => {
+      const currentSheet = prev[activeSheet];
+      if (!currentSheet) return prev;
+      const updatedRows = [...currentSheet.rows];
+      const targetRow = { ...updatedRows[rowIdx] };
+
+      const isFormula = newValue.startsWith("=");
+      if (colKey === "v2") {
+        if (isFormula) {
+          targetRow.v2Formula = newValue;
+          targetRow.v2 = newValue;
+        } else {
+          targetRow.v2 = newValue;
+        }
+        targetRow.hasChanged = true;
+
+        // Auto recalculate delta if numeric
+        const num1 = parseFloat(String(targetRow.v1).replace(/[^0-9.-]+/g, ""));
+        const num2 = parseFloat(String(targetRow.v2).replace(/[^0-9.-]+/g, ""));
+        if (!isNaN(num1) && !isNaN(num2) && num1 !== 0) {
+          const diffPct = ((num2 - num1) / Math.abs(num1)) * 100;
+          targetRow.delta = `${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(1)}%`;
+          targetRow.isNegative = diffPct < 0;
+        }
+      } else {
+        if (isFormula) {
+          targetRow.v1Formula = newValue;
+        } else {
+          targetRow.v1 = newValue;
+        }
+      }
+
+      updatedRows[rowIdx] = targetRow;
+      const modifiedCount = updatedRows.filter((r) => r.hasChanged).length;
+
+      const updated = {
+        ...prev,
+        [activeSheet]: {
+          ...currentSheet,
+          rows: updatedRows,
+          modifiedCount,
+        },
+      };
+
+      try {
+        localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(updated));
+      } catch (err) {
+        console.warn("Failed to persist to localStorage", err);
+      }
+
+      return updated;
+    });
+
+    setEditingCell(null);
+  };
+
+  // Real Microsoft Excel (.xlsx) file upload
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      const arrayBuffer = await file.arrayBuffer();
+      await wb.xlsx.load(arrayBuffer);
+
+      const parsedSheets: Record<string, SheetData> = {};
+
+      wb.eachSheet((worksheet, sheetId) => {
+        const sheetRows: SheetRow[] = [];
+        let rIdx = 1;
+
+        worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+          const vals = row.values as any[];
+          const metricVal = vals[1] || vals[2] || `Row ${rowNumber}`;
+          const v1Val = vals[2] != null ? String(vals[2]) : "—";
+          const v2Val = vals[3] != null ? String(vals[3]) : v1Val;
+
+          const isHeader =
+            rowNumber === 1 ||
+            String(metricVal).toUpperCase().includes("STATEMENT") ||
+            String(metricVal).toUpperCase().includes("ASSUMPTIONS");
+
+          sheetRows.push({
+            rowNum: rIdx++,
+            cellRef: `B${rowNumber}`,
+            metric: String(metricVal),
+            v1: v1Val,
+            v2: v2Val,
+            v1Formula: `=A${rowNumber}`,
+            v2Formula: `=A${rowNumber}`,
+            isHeader,
+            hasChanged: false,
+          });
+        });
+
+        if (sheetRows.length > 0) {
+          parsedSheets[worksheet.name] = {
+            rows: sheetRows,
+            modifiedCount: 0,
+          };
+        }
+      });
+
+      if (Object.keys(parsedSheets).length > 0) {
+        setSheetsData(parsedSheets);
+        const first = Object.keys(parsedSheets)[0];
+        setActiveSheet(first);
+        setCommitSuccessBanner(
+          `Successfully imported "${file.name}" (${Object.keys(parsedSheets).length} worksheets loaded)`
+        );
+        try {
+          localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsedSheets));
+        } catch (e) {}
+      } else {
+        alert("No readable worksheets found in this Excel file.");
+      }
+    } catch (err) {
+      console.error("Excel upload failed:", err);
+      alert("Failed to parse Excel file. Please ensure it is a valid .xlsx file.");
+    } finally {
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  // Real Microsoft Excel (.xlsx) file export with formulas and styling
+  const handleExportExcel = async () => {
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "EquiGen Research Platform";
+      wb.created = new Date();
+
+      Object.entries(sheetsData).forEach(([sheetName, sheetContent]) => {
+        const ws = wb.addWorksheet(sheetName);
+
+        // Header row
+        ws.addRow(["#", "Cell", "Line Item / Metric", "Baseline (v1)", "Updated (v2)", "Delta"]);
+        ws.getRow(1).font = { bold: true };
+        ws.getRow(1).fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FFF4F1EA" },
+        };
+
+        sheetContent.rows.forEach((r: SheetRow) => {
+          const row = ws.addRow([
+            r.rowNum,
+            r.cellRef,
+            r.metric,
+            viewType === "formula" ? r.v1Formula : r.v1,
+            viewType === "formula" ? r.v2Formula : r.v2,
+            r.delta || "",
+          ]);
+
+          if (r.isHeader) {
+            row.font = { bold: true };
+            row.fill = {
+              type: "pattern",
+              pattern: "solid",
+              fgColor: { argb: "FFF8F6F0" },
+            };
+          } else if (r.hasChanged) {
+            row.getCell(5).font = { bold: true, color: { argb: "FF3730A3" } };
+          }
+        });
+      });
+
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${ticker}_Financial_Model_v2.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Excel export error:", err);
+      alert("Failed to export Excel workbook. Check console for details.");
+    }
   };
 
   const handleProposalDecision = (
@@ -1225,7 +1477,7 @@ export function WorkbookDiffViewer({
     if (availableSheets.includes(proposal.sheet)) {
       handleSheetChange(proposal.sheet);
     }
-    const matchingRow = companyData[proposal.sheet]?.rows.find((r) => r.cellRef === proposal.cellRef);
+    const matchingRow = sheetsData[proposal.sheet]?.rows.find((r: SheetRow) => r.cellRef === proposal.cellRef);
     if (matchingRow) {
       handleCellClick(matchingRow);
       setRightPanelTab("inspector");
@@ -1338,7 +1590,7 @@ export function WorkbookDiffViewer({
             >
               {availableSheets.map((s) => (
                 <option key={s} value={s}>
-                  {s} {companyData[s]?.modifiedCount ? `(${companyData[s].modifiedCount} diffs)` : ""}
+                  {s} {sheetsData[s]?.modifiedCount ? `(${sheetsData[s].modifiedCount} diffs)` : ""}
                 </option>
               ))}
             </select>
@@ -1434,13 +1686,28 @@ export function WorkbookDiffViewer({
             <span>Evidence</span>
           </button>
 
-          {/* Export */}
+          {/* Real Microsoft Excel (.xlsx) Upload */}
+          <input
+            type="file"
+            ref={excelInputRef}
+            onChange={handleFileUpload}
+            accept=".xlsx,.xls"
+            className="hidden"
+          />
           <button
-            onClick={() => {
-              alert(`Exporting ${ticker}_Model_v2.xlsx with all accepted driver changes...`);
-            }}
+            onClick={() => excelInputRef.current?.click()}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
-            title="Export Excel Workbook"
+            title="Upload and work on real Microsoft Excel (.xlsx) file"
+          >
+            <Upload className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">Upload Excel</span>
+          </button>
+
+          {/* Real Microsoft Excel (.xlsx) Export */}
+          <button
+            onClick={handleExportExcel}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
+            title="Download real Microsoft Excel (.xlsx) model file"
           >
             <Download className="w-3.5 h-3.5 text-indigo-600" />
             <span>Export</span>
@@ -1491,6 +1758,63 @@ export function WorkbookDiffViewer({
       <div className="flex-1 flex overflow-hidden">
         {/* Left: Spreadsheets Diff Table + Bottom Sheet Tabs */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+          {/* ─── Excel Formula Bar (fx) ─────────────────────────────────── */}
+          <div className="shrink-0 bg-[#FAF8F5] border-b border-[#E3DFD5] px-3 py-1.5 flex items-center gap-2 text-xs select-none">
+            {/* Cell Coordinate Box */}
+            <div className="w-16 px-2 py-0.5 bg-white border border-[#D5D0C5] rounded text-center font-mono font-bold text-indigo-950 text-xs shadow-2xs">
+              {selectedCellCoord?.cellRef || "—"}
+            </div>
+
+            {/* fx Symbol */}
+            <div className="font-serif italic font-bold text-[#7A7569] px-1 text-sm select-none">
+              fx
+            </div>
+
+            {/* Formula / Value Input */}
+            <div className="flex-1 relative">
+              <input
+                type="text"
+                value={formulaBarValue}
+                onChange={(e) => {
+                  setFormulaBarValue(e.target.value);
+                  if (selectedCellCoord) {
+                    handleUpdateCell(selectedCellCoord.rowIdx, selectedCellCoord.colKey, e.target.value);
+                  }
+                }}
+                placeholder={
+                  selectedCellCoord
+                    ? `Edit ${selectedCellCoord.cellRef} value or formula (e.g. 10.2% or =B4*1.1)...`
+                    : "Click any cell to view, edit, or enter formulas (like Excel)"
+                }
+                disabled={!selectedCellCoord}
+                className="w-full px-2.5 py-0.5 bg-white border border-[#D5D0C5] rounded text-xs font-mono text-[#1A1917] focus:border-indigo-600 focus:outline-none shadow-2xs disabled:bg-slate-100/60 disabled:text-slate-400"
+              />
+            </div>
+
+            {/* Reset Edits button if any modified */}
+            {currentSheetData.modifiedCount > 0 && (
+              <button
+                onClick={() => {
+                  if (confirm("Reset all edits on this worksheet back to default baseline?")) {
+                    const fresh = MODEL_SHEETS_DATA[ticker] || MODEL_SHEETS_DATA.INFY;
+                    setSheetsData((prev) => ({
+                      ...prev,
+                      [activeSheet]: fresh[activeSheet] || prev[activeSheet],
+                    }));
+                    try {
+                      localStorage.removeItem(`equigen_workbook_${ticker}`);
+                    } catch (e) {}
+                  }
+                }}
+                className="flex items-center gap-1 text-[10px] text-amber-800 hover:text-amber-950 font-semibold cursor-pointer shrink-0 border border-amber-300 rounded px-2 py-0.5 bg-amber-50"
+                title="Reset edits on active worksheet"
+              >
+                <RotateCcw className="w-3 h-3 text-amber-700" />
+                <span>Reset Edits</span>
+              </button>
+            )}
+          </div>
+
           {/* Scrollable Table Area */}
           <div className="flex-1 overflow-auto">
           {/* Collapsed Rows Banner (if changed-only filter active) */}
@@ -1553,7 +1877,7 @@ export function WorkbookDiffViewer({
                   </td>
                 </tr>
               ) : (
-                displayedRows.map((row) => {
+                displayedRows.map((row: SheetRow) => {
                   if (row.isHeader) {
                     return (
                       <tr key={row.rowNum} className="bg-[#EAE6DD]/70 border-b border-[#E3DFD5]">
@@ -1616,10 +1940,58 @@ export function WorkbookDiffViewer({
                         </div>
                       </td>
 
-                      {/* Left: v1 Value / Formula */}
+                      {/* Left: v1 Value / Formula (Editable) */}
                       {(diffMode === "diff" || diffMode === "v1") && (
-                        <td className="px-4 py-2 text-right font-mono tabular-nums border-r border-[#EBE7DF] bg-slate-50/40">
-                          {viewType === "value" ? (
+                        <td
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rIdx = allRows.indexOf(row);
+                            setSelectedCellCoord({
+                              rowIdx: rIdx,
+                              colKey: "v1",
+                              cellRef: row.cellRef,
+                              metric: row.metric,
+                            });
+                            setFormulaBarValue(viewType === "formula" ? row.v1Formula || "" : String(row.v1 ?? ""));
+                            handleCellClick(row);
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            const rIdx = allRows.indexOf(row);
+                            setSelectedCellCoord({
+                              rowIdx: rIdx,
+                              colKey: "v1",
+                              cellRef: row.cellRef,
+                              metric: row.metric,
+                            });
+                            setEditingCell({
+                              rowIdx: rIdx,
+                              colKey: "v1",
+                              value: viewType === "formula" ? row.v1Formula || "" : String(row.v1 ?? ""),
+                            });
+                          }}
+                          className={`px-3 py-1.5 text-right font-mono tabular-nums border-r border-[#EBE7DF] cursor-cell transition-all ${
+                            selectedCellCoord?.rowIdx === allRows.indexOf(row) && selectedCellCoord?.colKey === "v1"
+                              ? "ring-2 ring-slate-600 ring-inset bg-slate-100"
+                              : "bg-slate-50/40 hover:bg-slate-100/50"
+                          }`}
+                        >
+                          {editingCell?.rowIdx === allRows.indexOf(row) && editingCell?.colKey === "v1" ? (
+                            <input
+                              autoFocus
+                              type="text"
+                              value={editingCell.value}
+                              onChange={(e) =>
+                                setEditingCell({ ...editingCell, value: e.target.value })
+                              }
+                              onBlur={() => handleUpdateCell(allRows.indexOf(row), "v1", editingCell.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") handleUpdateCell(allRows.indexOf(row), "v1", editingCell.value);
+                                if (e.key === "Escape") setEditingCell(null);
+                              }}
+                              className="w-full px-1.5 py-0.5 bg-white border border-slate-600 rounded text-xs font-mono font-bold text-slate-900 focus:outline-none shadow-xs text-right"
+                            />
+                          ) : viewType === "value" ? (
                             <span
                               className={`${
                                 isModified ? "line-through text-[#8C877D]" : "text-[#3A3632]"
@@ -1635,10 +2007,58 @@ export function WorkbookDiffViewer({
                         </td>
                       )}
 
-                      {/* Right: v2 Value / Formula */}
+                      {/* Right: v2 Value / Formula (Editable) */}
                       {(diffMode === "diff" || diffMode === "v2") && (
-                        <td className="px-4 py-2 text-right font-mono tabular-nums border-r border-[#EBE7DF] bg-indigo-50/20">
-                          {viewType === "value" ? (
+                        <td
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rIdx = allRows.indexOf(row);
+                            setSelectedCellCoord({
+                              rowIdx: rIdx,
+                              colKey: "v2",
+                              cellRef: row.cellRef,
+                              metric: row.metric,
+                            });
+                            setFormulaBarValue(viewType === "formula" ? row.v2Formula || "" : String(row.v2 ?? ""));
+                            handleCellClick(row);
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            const rIdx = allRows.indexOf(row);
+                            setSelectedCellCoord({
+                              rowIdx: rIdx,
+                              colKey: "v2",
+                              cellRef: row.cellRef,
+                              metric: row.metric,
+                            });
+                            setEditingCell({
+                              rowIdx: rIdx,
+                              colKey: "v2",
+                              value: viewType === "formula" ? row.v2Formula || "" : String(row.v2 ?? ""),
+                            });
+                          }}
+                          className={`px-3 py-1.5 text-right font-mono tabular-nums border-r border-[#EBE7DF] cursor-cell transition-all ${
+                            selectedCellCoord?.rowIdx === allRows.indexOf(row) && selectedCellCoord?.colKey === "v2"
+                              ? "ring-2 ring-indigo-600 ring-inset bg-indigo-50/70"
+                              : "bg-indigo-50/20 hover:bg-indigo-100/40"
+                          }`}
+                        >
+                          {editingCell?.rowIdx === allRows.indexOf(row) && editingCell?.colKey === "v2" ? (
+                            <input
+                              autoFocus
+                              type="text"
+                              value={editingCell.value}
+                              onChange={(e) =>
+                                setEditingCell({ ...editingCell, value: e.target.value })
+                              }
+                              onBlur={() => handleUpdateCell(allRows.indexOf(row), "v2", editingCell.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") handleUpdateCell(allRows.indexOf(row), "v2", editingCell.value);
+                                if (e.key === "Escape") setEditingCell(null);
+                              }}
+                              className="w-full px-1.5 py-0.5 bg-white border border-indigo-600 rounded text-xs font-mono font-bold text-indigo-950 focus:outline-none shadow-xs text-right"
+                            />
+                          ) : viewType === "value" ? (
                             <span
                               className={`font-semibold ${
                                 isModified
@@ -1696,7 +2116,7 @@ export function WorkbookDiffViewer({
             {/* Sheet Tabs */}
             <div className="flex items-center gap-1 overflow-x-auto py-0.5">
               {availableSheets.map((sheet) => {
-                const modCount = companyData[sheet]?.modifiedCount || 0;
+                const modCount = sheetsData[sheet]?.modifiedCount || 0;
                 const isActive = activeSheet === sheet;
                 return (
                   <button

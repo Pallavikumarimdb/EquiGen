@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   LayoutGrid,
   PlusCircle,
@@ -9,6 +9,9 @@ import {
   ChevronRight,
   Activity,
   FileSpreadsheet,
+  FileText,
+  Upload,
+  X,
   GitCommit,
   ArrowUpRight,
   Trash2,
@@ -22,6 +25,7 @@ import {
 } from "../workspace/WorkspaceFileSidebar";
 import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
 import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
+import { WorkspaceDocumentViewer } from "../workspace/WorkspaceDocumentViewer";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 
@@ -117,7 +121,7 @@ function buildTree(ticker: string): FileTreeNode[] {
 
 // ─── Sub-tab types ────────────────────────────────────────────────────────────
 
-type SubTab = "workbook" | "changelog" | "report" | "notes";
+type SubTab = "workbook" | "changelog" | "report" | "notes" | "viewer";
 
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: "workbook", label: "Workbook" },
@@ -140,11 +144,13 @@ function parseSheetFromNodeId(nodeId: string | null): string | undefined {
 function WorkbookTab({
   ticker,
   activeNodeId,
+  selectedCellRef,
   onAskAgent,
   onAskCopilot,
 }: {
   ticker: string;
   activeNodeId: string | null;
+  selectedCellRef?: string;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
 }) {
@@ -153,6 +159,7 @@ function WorkbookTab({
     <WorkbookDiffViewer
       ticker={ticker}
       selectedSheet={selectedSheet}
+      selectedCellRef={selectedCellRef}
       onAskAgent={onAskAgent}
       onAskCopilot={onAskCopilot}
     />
@@ -396,22 +403,106 @@ function CompanyWorkspace({
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("workbook");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const tree = buildTree(ticker);
+  const [activeDocument, setActiveDocument] = useState<{
+    id: string;
+    name: string;
+    kind: "filing" | "doc";
+  } | null>(null);
+  const [selectedCellTarget, setSelectedCellTarget] = useState<{ cellRef: string; sheet?: string } | null>(null);
+  const [customFiles, setCustomFiles] = useState<FileTreeNode[]>([]);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  const baseTree = buildTree(ticker);
+
+  // Dynamically merge uploaded files into base file tree
+  const tree = useMemo(() => {
+    if (customFiles.length === 0) return baseTree;
+    return baseTree.map((folder) => {
+      const additional = customFiles.filter((f) => {
+        if (folder.id.endsWith("-filings") && f.kind === "filing") return true;
+        if (folder.id.endsWith("-docs") && f.kind === "doc") return true;
+        if (folder.id.endsWith("-models") && f.kind === "workbook") return true;
+        return false;
+      });
+      if (additional.length > 0) {
+        return {
+          ...folder,
+          children: [...(folder.children || []), ...additional],
+        };
+      }
+      return folder;
+    });
+  }, [baseTree, customFiles]);
 
   const handleSelectNode = (node: FileTreeNode) => {
     setActiveNodeId(node.id);
-    // Clicking a sheet/workbook auto-navigates to workbook tab
     if (node.kind === "sheet" || node.kind === "workbook") {
       setActiveSubTab("workbook");
-    } else if (node.kind === "doc") {
-      setActiveSubTab("report");
+    } else if (node.kind === "filing" || node.kind === "doc") {
+      setActiveDocument({ id: node.id, name: node.name, kind: node.kind });
+      setActiveSubTab("viewer");
     } else if (node.kind === "note") {
       setActiveSubTab("notes");
     }
   };
 
+  const handleSidebarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    const newId = `${ticker}-upload-${Date.now()}`;
+
+    if (ext === "xlsx" || ext === "xls") {
+      const newWorkbookNode: FileTreeNode = {
+        id: newId,
+        name: file.name,
+        kind: "workbook",
+        version: "custom",
+        modified: true,
+        children: [{ id: `${newId}-s1`, name: "Sheet1", kind: "sheet" }],
+      };
+      setCustomFiles((prev) => [...prev, newWorkbookNode]);
+      setActiveNodeId(newId);
+      setActiveSubTab("workbook");
+    } else if (ext === "pdf") {
+      const newFilingNode: FileTreeNode = {
+        id: newId,
+        name: file.name,
+        kind: "filing",
+        updatedAt: new Date().toISOString().split("T")[0],
+      };
+      setCustomFiles((prev) => [...prev, newFilingNode]);
+      setActiveNodeId(newId);
+      setActiveDocument({ id: newId, name: file.name, kind: "filing" });
+      setActiveSubTab("viewer");
+    } else if (ext === "docx" || ext === "doc") {
+      const newDocNode: FileTreeNode = {
+        id: newId,
+        name: file.name,
+        kind: "doc",
+        updatedAt: new Date().toISOString().split("T")[0],
+      };
+      setCustomFiles((prev) => [...prev, newDocNode]);
+      setActiveNodeId(newId);
+      setActiveDocument({ id: newId, name: file.name, kind: "doc" });
+      setActiveSubTab("viewer");
+    }
+
+    if (e.target) e.target.value = "";
+  };
+
   return (
     <div className="flex-1 flex overflow-hidden">
+      {/* Hidden file upload input triggered by sidebar Upload button */}
+      <input
+        type="file"
+        ref={uploadInputRef}
+        onChange={handleSidebarUpload}
+        accept=".xlsx,.xls,.pdf,.docx,.doc"
+        className="hidden"
+      />
+
       {/* Left: file explorer (Collapsible) */}
       {isSidebarOpen && (
         <WorkspaceFileSidebar
@@ -421,7 +512,7 @@ function CompanyWorkspace({
           activeNodeId={activeNodeId}
           onSelectNode={handleSelectNode}
           onAddNote={() => setActiveSubTab("notes")}
-          onUploadFile={() => {}}
+          onUploadFile={() => uploadInputRef.current?.click()}
         />
       )}
 
@@ -459,6 +550,35 @@ function CompanyWorkspace({
                 )}
               </button>
             ))}
+
+            {/* Active Document Viewer Tab (shown when a PDF or DOCX is opened) */}
+            {activeDocument && (
+              <button
+                id={`workspace-subtab-${ticker.toLowerCase()}-doc`}
+                onClick={() => setActiveSubTab("viewer")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                  activeSubTab === "viewer"
+                    ? "border-indigo-600 text-indigo-950 bg-[#FAF8F5] font-bold"
+                    : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="truncate max-w-[140px]">{activeDocument.name}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveDocument(null);
+                    if (activeSubTab === "viewer") setActiveSubTab("workbook");
+                  }}
+                  className="ml-1 text-[#8C877D] hover:text-black font-bold text-xs"
+                  title="Close Document"
+                >
+                  ×
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="text-[11px] text-[#8C877D] font-mono pr-2 hidden sm:block">
@@ -472,9 +592,25 @@ function CompanyWorkspace({
             <WorkbookTab
               ticker={ticker}
               activeNodeId={activeNodeId}
+              selectedCellRef={selectedCellTarget?.cellRef}
               onAskAgent={(query) => {
                 if (onAskAgent) onAskAgent(query);
                 else if (onNavigateToCopilot) onNavigateToCopilot(query);
+              }}
+            />
+          )}
+          {activeSubTab === "viewer" && activeDocument && (
+            <WorkspaceDocumentViewer
+              ticker={ticker}
+              documentId={activeDocument.id}
+              documentName={activeDocument.name}
+              onClose={() => {
+                setActiveDocument(null);
+                setActiveSubTab("workbook");
+              }}
+              onNavigateToCell={(cellRef, sheet) => {
+                setSelectedCellTarget({ cellRef, sheet });
+                setActiveSubTab("workbook");
               }}
             />
           )}
