@@ -1001,6 +1001,20 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
       };
     }
 
+    if (history.length > 0 && history[0].companyName) {
+      const first = history[0];
+      const hTicker = (first.reportData?.company?.ticker || first.companyName).trim().toUpperCase();
+      for (const entry of Object.values(TICKER_MAP)) {
+        if (hTicker === entry.ticker || first.companyName.toLowerCase().includes(entry.name.toLowerCase())) {
+          return { ticker: entry.ticker, companyName: first.companyName || entry.name };
+        }
+      }
+      return {
+        ticker: (first.reportData?.company?.ticker || first.companyName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10)) || "TICKER",
+        companyName: first.companyName,
+      };
+    }
+
     return {
       ticker: "RELIANCE",
       companyName: "Reliance Industries Limited",
@@ -1119,6 +1133,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
             <WorkspaceView
               initialTicker={resolvedTicker}
               initialCompanyName={resolvedCompany}
+              coverageHistory={history}
               onOpenNewResearch={() => setIsNewResearchOpen(true)}
               onSelectCompany={(tickerSelected, nameSelected) => {
                 setActiveTicker(tickerSelected);

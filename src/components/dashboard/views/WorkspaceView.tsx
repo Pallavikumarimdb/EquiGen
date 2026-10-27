@@ -3,10 +3,11 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   LayoutGrid,
-  PlusCircle,
   Sparkles,
   BarChart3,
   ChevronRight,
+  ChevronDown,
+  FolderPlus,
   FileText,
   ArrowUpRight,
   Trash2,
@@ -32,12 +33,21 @@ interface CompanyTabDef {
   badge?: string;
 }
 
-const SAMPLE_TABS: CompanyTabDef[] = [
-  { ticker: "INFY", name: "Infosys Limited", colorClass: "bg-indigo-500", badge: "Q2 Update" },
-  { ticker: "RELIANCE", name: "Reliance Industries Limited", colorClass: "bg-amber-500", badge: "Q2 Update" },
-  { ticker: "HDFCBANK", name: "HDFC Bank Limited", colorClass: "bg-emerald-500", badge: "Q2 Update" },
-  { ticker: "TCS", name: "Tata Consultancy Services Limited", colorClass: "bg-blue-500", badge: "Q2 Update" },
+const COLOR_CYCLE = [
+  "bg-amber-500",
+  "bg-blue-500",
+  "bg-indigo-500",
+  "bg-emerald-500",
+  "bg-rose-500",
+  "bg-purple-500",
+  "bg-teal-500",
 ];
+
+function getTickerColor(ticker: string): string {
+  let hash = 0;
+  for (let i = 0; i < ticker.length; i++) hash = (hash << 5) - hash + ticker.charCodeAt(i);
+  return COLOR_CYCLE[Math.abs(hash) % COLOR_CYCLE.length];
+}
 
 function getStarterTemplateId(ticker: string): string {
   if (typeof window !== "undefined") {
@@ -863,6 +873,18 @@ function CompanyWorkspace({
 
 // ─── Top-level WorkspaceView ──────────────────────────────────────────────────
 
+export interface WorkspaceCoverageItem {
+  id: string;
+  companyName: string;
+  reportData?: {
+    company?: {
+      ticker?: string;
+      name?: string;
+    };
+  } | null;
+  status?: string;
+}
+
 interface WorkspaceViewProps {
   onOpenNewResearch?: () => void;
   onAskAgent?: (prompt?: string) => void;
@@ -871,6 +893,7 @@ interface WorkspaceViewProps {
   onSelectCompany?: (ticker: string, companyName: string) => void;
   initialTicker?: string;
   initialCompanyName?: string;
+  coverageHistory?: WorkspaceCoverageItem[];
 }
 
 export function WorkspaceView({
@@ -881,26 +904,74 @@ export function WorkspaceView({
   onSelectCompany,
   initialTicker,
   initialCompanyName,
+  coverageHistory,
 }: WorkspaceViewProps) {
-  const [activeTabTicker, setActiveTabTicker] = useState<string | null>(null);
-  const [openTabs, setOpenTabs] = useState<CompanyTabDef[]>([SAMPLE_TABS[0]]);
+  const [activeTabTicker, setActiveTabTicker] = useState<string | null>(initialTicker || null);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
 
+  // Derive real coverage tabs dynamically from the Coverage Universe
+  const coverageTabs: CompanyTabDef[] = useMemo(() => {
+    if (!coverageHistory || coverageHistory.length === 0) return [];
+    const seen = new Set<string>();
+    const list: CompanyTabDef[] = [];
+
+    coverageHistory.forEach((item) => {
+      const rawTicker = (item.reportData?.company?.ticker || item.companyName || "").trim().toUpperCase();
+      const ticker = rawTicker.replace(/[^a-zA-Z0-9]/g, "").slice(0, 10) || "TICKER";
+      if (!seen.has(ticker)) {
+        seen.add(ticker);
+        list.push({
+          ticker,
+          name: item.companyName || `${ticker} Ltd.`,
+          colorClass: getTickerColor(ticker),
+          badge: item.status === "running" ? "Running" : "Coverage",
+        });
+      }
+    });
+
+    return list;
+  }, [coverageHistory]);
+
+  const [openTabs, setOpenTabs] = useState<CompanyTabDef[]>(() => {
+    if (initialTicker) {
+      return [{
+        ticker: initialTicker,
+        name: initialCompanyName || `${initialTicker} Ltd.`,
+        badge: "Active",
+        colorClass: getTickerColor(initialTicker),
+      }];
+    }
+    return [];
+  });
+
+  // Whenever initialTicker updates, ensure it is active and present in openTabs
   useEffect(() => {
     if (initialTicker) {
       setOpenTabs((prev) => {
         const existing = prev.find((t) => t.ticker === initialTicker);
         if (existing) return prev;
-        const newTab: CompanyTabDef = {
+        const matchingCoverage = coverageTabs.find((t) => t.ticker === initialTicker);
+        const newTab: CompanyTabDef = matchingCoverage || {
           ticker: initialTicker,
           name: initialCompanyName || `${initialTicker} Ltd.`,
           badge: "Active",
-          colorClass: "bg-blue-500",
+          colorClass: getTickerColor(initialTicker),
         };
         return [newTab, ...prev];
       });
       setActiveTabTicker(initialTicker);
     }
-  }, [initialTicker, initialCompanyName]);
+  }, [initialTicker, initialCompanyName, coverageTabs]);
+
+  // If no tab is active but coverage has items, open the first coverage company
+  useEffect(() => {
+    if (!activeTabTicker && openTabs.length === 0 && coverageTabs.length > 0) {
+      const first = coverageTabs[0];
+      setOpenTabs([first]);
+      setActiveTabTicker(first.ticker);
+      onSelectCompany?.(first.ticker, first.name);
+    }
+  }, [activeTabTicker, openTabs.length, coverageTabs, onSelectCompany]);
 
   const openTab = (def: CompanyTabDef) => {
     if (!openTabs.find((t) => t.ticker === def.ticker)) {
@@ -922,12 +993,13 @@ export function WorkspaceView({
     }
   };
 
+  const unopenedCoverageTabs = coverageTabs.filter((ct) => !openTabs.some((ot) => ot.ticker === ct.ticker));
   const activeDef = openTabs.find((t) => t.ticker === activeTabTicker) ?? null;
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#FAF8F5] overflow-hidden">
       {/* ── Company Tab Bar ────────────────────────────────────────────── */}
-      <div className="shrink-0 flex items-center gap-0.5 px-3 pt-2.5 pb-0 border-b border-[#E3DFD5] bg-white overflow-x-auto">
+      <div className="shrink-0 flex items-center gap-1 px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white overflow-x-auto">
         {openTabs.map((tab) => (
           <button
             key={tab.ticker}
@@ -962,14 +1034,51 @@ export function WorkspaceView({
           </button>
         ))}
 
-        {/* Add company */}
+        {/* If there are unopened coverage companies, offer an Open Model picker */}
+        {unopenedCoverageTabs.length > 0 && (
+          <div className="relative">
+            <button
+              onClick={() => setIsPickerOpen(!isPickerOpen)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] rounded-md transition-all cursor-pointer whitespace-nowrap"
+              title="Open another model from your coverage universe"
+            >
+              <FolderPlus className="w-3.5 h-3.5 text-[#8C877D]" />
+              <span>Open Model</span>
+              <ChevronDown className="w-3 h-3 text-[#A8A296]" />
+            </button>
+            {isPickerOpen && (
+              <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#E3DFD5] rounded-xl shadow-lg z-50 py-1.5 animate-fadeIn">
+                <div className="px-3 py-1 text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
+                  Coverage Universe
+                </div>
+                {unopenedCoverageTabs.map((ct) => (
+                  <button
+                    key={ct.ticker}
+                    onClick={() => {
+                      openTab(ct);
+                      setIsPickerOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-[#FAF8F5] text-xs font-semibold text-[#1A1917] cursor-pointer"
+                  >
+                    <span className={`w-2 h-2 rounded-full ${ct.colorClass}`} />
+                    <span className="font-bold">{ct.ticker}</span>
+                    <span className="text-[11px] text-[#7A7569] truncate font-normal">{ct.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Unified Launch Research Trigger */}
         <button
-          id="workspace-add-company"
+          id="workspace-launch-research"
           onClick={onOpenNewResearch}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#8C877D] hover:text-[#1A1917] hover:bg-[#F4F1EA] rounded-t-lg transition-all cursor-pointer whitespace-nowrap"
+          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#1A1917] hover:bg-[#FAF8F5] rounded-md transition-all cursor-pointer whitespace-nowrap"
+          title="Launch autonomous research on a new equity"
         >
-          <PlusCircle className="w-3.5 h-3.5" />
-          Add Company
+          <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+          <span>Launch Research</span>
         </button>
       </div>
 
@@ -992,8 +1101,7 @@ export function WorkspaceView({
             </div>
             <h2 className="text-xl font-extrabold text-[#1A1917] tracking-tight">Model Workspace</h2>
             <p className="text-sm text-[#7A7569] leading-relaxed">
-              Open a company to view and compare financial models, track every driver change,
-              and connect insights directly to your research.
+              Open a company from your coverage universe to view interactive 3-statement models, DCF valuations, and filings.
             </p>
           </div>
 
@@ -1001,30 +1109,36 @@ export function WorkspaceView({
             <p className="text-[10px] font-bold text-[#8C877D] uppercase tracking-widest mb-3">
               Open from Coverage Universe
             </p>
-            {SAMPLE_TABS.map((tab) => (
-              <button
-                key={tab.ticker}
-                id={`workspace-open-${tab.ticker.toLowerCase()}`}
-                onClick={() => openTab(tab)}
-                className="w-full flex items-center gap-3 px-4 py-3 bg-white border border-[#E3DFD5] rounded-xl hover:border-[#1A1917] hover:shadow-sm transition-all text-left cursor-pointer group"
-              >
-                <span className="w-8 h-8 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] flex items-center justify-center">
-                  <BarChart3 className="w-4 h-4 text-[#1A1917]" />
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-bold text-[#1A1917] flex items-center gap-2">
-                    {tab.ticker}
-                    {tab.badge && (
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
-                        {tab.badge}
-                      </span>
-                    )}
+            {coverageTabs.length > 0 ? (
+              coverageTabs.map((tab) => (
+                <button
+                  key={tab.ticker}
+                  id={`workspace-open-${tab.ticker.toLowerCase()}`}
+                  onClick={() => openTab(tab)}
+                  className="w-full flex items-center gap-3 px-4 py-3 bg-white border border-[#E3DFD5] rounded-xl hover:border-[#1A1917] hover:shadow-sm transition-all text-left cursor-pointer group"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] flex items-center justify-center">
+                    <BarChart3 className="w-4 h-4 text-[#1A1917]" />
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-bold text-[#1A1917] flex items-center gap-2">
+                      {tab.ticker}
+                      {tab.badge && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                          {tab.badge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#7A7569] truncate">{tab.name}</div>
                   </div>
-                  <div className="text-[11px] text-[#7A7569] truncate">{tab.name}</div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-[#B5B0A6] group-hover:text-[#1A1917] transition-colors" />
-              </button>
-            ))}
+                  <ChevronRight className="w-4 h-4 text-[#B5B0A6] group-hover:text-[#1A1917] transition-colors" />
+                </button>
+              ))
+            ) : (
+              <div className="text-center p-6 bg-white border border-[#E3DFD5] rounded-2xl text-xs text-[#7A7569]">
+                No companies currently in your coverage universe.
+              </div>
+            )}
           </div>
 
           <button
@@ -1033,7 +1147,7 @@ export function WorkspaceView({
             className="flex items-center gap-2 px-5 py-2.5 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            Add New Company
+            Launch Research on New Equity
           </button>
         </div>
       )}
