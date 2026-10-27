@@ -11,6 +11,7 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
       "@equigen/model-engine": path.resolve(__dirname, "./packages/model-engine/src"),
       "@equigen/results-pipeline": path.resolve(__dirname, "./packages/results-pipeline/src"),
+      "@equigen/proposal-agent": path.resolve(__dirname, "./packages/proposal-agent/src"),
     },
     // Centralized unit tests in tests/unit/ and packages
     include: [
