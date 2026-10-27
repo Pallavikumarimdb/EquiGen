@@ -995,6 +995,11 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     };
   };
 
+  const { ticker: resolvedTicker, companyName: resolvedCompany } = resolveConsistentTickerAndCompany(
+    activeTicker || reportData?.company?.ticker,
+    reportData?.company?.name
+  );
+
   const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "workspace") => {
     setActiveViewMode(mode);
     if (activeReportId) {
@@ -1100,6 +1105,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           /* V3 Model Workspace — company tabs, file explorer, workbook diff */
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
             <WorkspaceView
+              initialTicker={resolvedTicker}
+              initialCompanyName={resolvedCompany}
               onOpenNewResearch={() => setIsNewResearchOpen(true)}
               onAskAgent={(prompt) => {
                 if (prompt) setPendingAgentPrompt(prompt);

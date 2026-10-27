@@ -77,7 +77,7 @@ describe("EquiGen V3: @equigen/results-pipeline Core Test Suite", () => {
   it("AC-6: Attaches complete source citations to every single extracted figure", () => {
     const event = ResultsFilingExtractor.extractFromFiling(sampleRelianceFiling);
 
-    for (const [key, field] of Object.entries(event.fields)) {
+    for (const field of Object.values(event.fields)) {
       expect(field.citation).toBeDefined();
       expect(field.citation.document).toBe("NSE_RELIANCE_Financial_Results_Sep2025.pdf");
       expect(field.citation.page).toBe(3);

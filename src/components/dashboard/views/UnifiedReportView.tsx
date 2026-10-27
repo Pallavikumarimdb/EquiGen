@@ -28,7 +28,6 @@ import { WorkingCapitalCard } from "../shared/WorkingCapitalCard";
 import { SotpBreakdownCard } from "../shared/SotpBreakdownCard";
 import { CriticalAlertBanner, type AlertBannerEvent } from "../events/CriticalAlertBanner";
 import { CompanyEventsTimeline, type TimelineEvent } from "../events/CompanyEventsTimeline";
-import { FileText } from "lucide-react";
 import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 import {
   getStoredComplianceMode,

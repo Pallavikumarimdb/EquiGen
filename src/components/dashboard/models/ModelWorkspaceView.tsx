@@ -11,12 +11,7 @@ import {
   ShieldCheck,
   History,
   FileText,
-  AlertTriangle,
-  RotateCcw,
   Sparkles,
-  ExternalLink,
-  ChevronRight,
-  HelpCircle,
   Copy,
   ChevronDown,
 } from "lucide-react";
@@ -28,6 +23,75 @@ export const AVAILABLE_MODELS = [
   { ticker: "INFY", name: "Infosys Limited" },
   { ticker: "HDFCBANK", name: "HDFC Bank Limited" },
 ];
+
+interface ProposalCitation {
+  document: string;
+  page?: number;
+  table?: string;
+  row?: string;
+  column?: string;
+  excerpt?: string;
+}
+
+interface ProposalItem {
+  id: string;
+  metricName: string;
+  targetAddress: string;
+  baselineValue: number | string;
+  newValue: number | string;
+  oldValue?: number | string;
+  userEditedValue?: number | string;
+  alternativeValue?: number | string;
+  status: "pending" | "accepted" | "rejected" | "edited";
+  uncertainty?: string;
+  rationale?: string;
+  origin?: string;
+  citations?: ProposalCitation[];
+}
+
+interface DeltaItem {
+  oldValue?: number;
+  newValue: number;
+  delta: number;
+  deltaPct: number;
+}
+
+interface ReconciliationVariance {
+  field: string;
+  label: string;
+  actual: number;
+  estimate: number;
+  delta: number;
+  variancePct: number;
+  arithmeticProof?: string;
+}
+
+interface ReconciliationData {
+  overallVerdict?: string;
+  variances?: Record<string, ReconciliationVariance>;
+}
+
+interface VersionItem {
+  versionId: string;
+  versionNumber: number;
+  timestamp: string;
+  message: string;
+}
+
+interface ActiveBranchData {
+  id?: string;
+  proposals?: ProposalItem[];
+  combinedImpact?: {
+    combinedDeltas?: Record<string, DeltaItem>;
+  };
+}
+
+interface AuditRecordItem {
+  id?: string;
+  action?: string;
+  recordHash?: string;
+  [key: string]: unknown;
+}
 
 interface ModelWorkspaceViewProps {
   initialTicker?: string;
@@ -46,10 +110,10 @@ export function ModelWorkspaceView({
   const [companyName, setCompanyName] = useState(initialCompanyName);
   const [fileName, setFileName] = useState("");
   const [originalHash, setOriginalHash] = useState("");
-  const [activeBranch, setActiveBranch] = useState<any>(null);
-  const [versions, setVersions] = useState<any[]>([]);
-  const [reconciliation, setReconciliation] = useState<any>(null);
-  const [auditRecords, setAuditRecords] = useState<any[]>([]);
+  const [activeBranch, setActiveBranch] = useState<ActiveBranchData | null>(null);
+  const [versions, setVersions] = useState<VersionItem[]>([]);
+  const [reconciliation, setReconciliation] = useState<ReconciliationData | null>(null);
+  const [auditRecords, setAuditRecords] = useState<AuditRecordItem[]>([]);
 
   // Editing state
   const [editingPropId, setEditingPropId] = useState<string | null>(null);
@@ -62,7 +126,7 @@ export function ModelWorkspaceView({
 
   // Evidence Pack Modal / View
   const [evidenceMarkdown, setEvidenceMarkdown] = useState<string | null>(null);
-  const [selectedCitation, setSelectedCitation] = useState<any>(null);
+  const [selectedCitation, setSelectedCitation] = useState<ProposalCitation | null>(null);
   const [copiedHash, setCopiedHash] = useState(false);
   const [isModelSwitcherOpen, setIsModelSwitcherOpen] = useState(false);
 
@@ -257,6 +321,7 @@ export function ModelWorkspaceView({
     setCompanyName(initialCompanyName);
     setFileName(`${initialTicker.toLowerCase()}_model.xlsx`);
     initializeModel(undefined, initialTicker, initialCompanyName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTicker, initialCompanyName]);
 
   const proposals = activeBranch?.proposals || [];
@@ -267,7 +332,13 @@ export function ModelWorkspaceView({
     Object.entries(impact?.combinedDeltas || {}).find(([k]) => k.includes("Target Price"))?.[1];
 
   return (
-    <div className={`flex flex-col ${embedded ? "h-full flex-1 min-h-0" : "h-[calc(100vh-4rem)]"} bg-slate-950 text-slate-100 font-sans overflow-hidden`}>
+    <div className={`relative flex flex-col ${embedded ? "h-full flex-1 min-h-0" : "h-[calc(100vh-4rem)]"} bg-slate-950 text-slate-100 font-sans overflow-hidden`}>
+      {loading && (
+        <div className="absolute top-2 right-4 text-xs font-mono text-amber-400 flex items-center gap-1.5 bg-black/60 px-2.5 py-1 rounded-full z-10 shadow-sm border border-amber-400/30">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
+          <span>Syncing model...</span>
+        </div>
+      )}
       {/* 1. Institutional Top Bar */}
       <header className="px-5 py-3 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex items-center justify-between z-10 shrink-0">
         <div className="flex items-center space-x-3">
@@ -382,7 +453,7 @@ export function ModelWorkspaceView({
 
           <button
             onClick={() => setIsCommitModalOpen(true)}
-            disabled={!proposals.some((p: any) => p.status === "accepted" || p.status === "edited")}
+            disabled={!proposals.some((p: ProposalItem) => p.status === "accepted" || p.status === "edited")}
             className="text-xs font-bold px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:hover:bg-emerald-600 text-white flex items-center space-x-1.5 shadow-lg shadow-emerald-900/30 transition-all"
           >
             <Check className="w-3.5 h-3.5" />
@@ -412,7 +483,7 @@ export function ModelWorkspaceView({
                 </div>
 
                 <div className="space-y-2 text-xs">
-                  {Object.values(reconciliation.variances || {}).map((v: any) => (
+                  {Object.values(reconciliation.variances || {}).map((v: ReconciliationVariance) => (
                     <div key={v.field} className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
                       <div className="flex justify-between items-center mb-1">
                         <span className="font-medium text-slate-300">{v.label}</span>
@@ -458,10 +529,10 @@ export function ModelWorkspaceView({
               <span>Immutable Chain Log</span>
             </h3>
             <div className="space-y-1 text-[11px] text-slate-400 font-mono max-h-36 overflow-y-auto">
-              {auditRecords.slice(-4).reverse().map((rec) => (
-                <div key={rec.id} className="p-1.5 rounded bg-slate-900/60 border border-slate-800 flex justify-between">
-                  <span className="text-slate-300">{rec.action}</span>
-                  <span className="text-slate-500">{rec.recordHash.substring(0, 8)}...</span>
+              {auditRecords.slice(-4).reverse().map((rec, i) => (
+                <div key={rec.id || `audit-${i}`} className="p-1.5 rounded bg-slate-900/60 border border-slate-800 flex justify-between">
+                  <span className="text-slate-300">{rec.action || "action"}</span>
+                  <span className="text-slate-500">{rec.recordHash ? `${rec.recordHash.substring(0, 8)}...` : "—"}</span>
                 </div>
               ))}
             </div>
@@ -491,7 +562,7 @@ export function ModelWorkspaceView({
             </div>
           ) : (
             <div className="space-y-4">
-              {proposals.map((prop: any) => {
+              {proposals.map((prop: ProposalItem) => {
                 const isAccepted = prop.status === "accepted";
                 const isRejected = prop.status === "rejected";
                 const isEdited = prop.status === "edited";
@@ -706,7 +777,7 @@ export function ModelWorkspaceView({
                 Model Output Deltas
               </h3>
               <div className="space-y-1.5 text-xs font-mono">
-                {Object.entries(impact.combinedDeltas).map(([label, d]: [string, any]) => (
+                {Object.entries(impact.combinedDeltas).map(([label, d]: [string, DeltaItem]) => (
                   <div key={label} className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 flex justify-between items-center">
                     <span className="text-slate-300 font-sans">{label}</span>
                     <div className="text-right">
@@ -729,7 +800,7 @@ export function ModelWorkspaceView({
             </h3>
 
             <div className="space-y-2 max-h-48 overflow-y-auto text-xs">
-              {versions.map((v: any, idx: number) => (
+              {versions.map((v: VersionItem, _idx: number) => (
                 <div key={v.versionId} className="p-2.5 rounded-lg bg-slate-900/50 border border-slate-800/80 space-y-1">
                   <div className="flex justify-between items-center">
                     <span className="font-bold text-white">v{v.versionNumber} ({v.versionId})</span>

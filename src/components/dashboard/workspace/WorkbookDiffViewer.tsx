@@ -4,33 +4,24 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   FileSpreadsheet,
   GitCompare,
-  Eye,
   Code2,
   Filter,
-  Layers,
-  ChevronDown,
-  ChevronRight,
   TrendingDown,
   TrendingUp,
   ArrowRight,
-  Sparkles,
   Download,
   Upload,
   RotateCcw,
-  Save,
   ShieldCheck,
   FileText,
   Edit3,
   Check,
-  MessageSquare,
-  ExternalLink,
   Info,
-  Maximize2,
-  Minimize2,
   Bot,
   GitPullRequest,
   X,
 } from "lucide-react";
+import { parseExcelFileToSheets } from "./excelParser";
 
 export interface CellChangeDetail {
   cellId: string;
@@ -1174,7 +1165,6 @@ export function WorkbookDiffViewer({
   const [selectedCell, setSelectedCell] = useState<CellChangeDetail | null>(null);
   const [isEditingComment, setIsEditingComment] = useState(false);
   const [commentText, setCommentText] = useState("");
-  const [copiedCell, setCopiedCell] = useState<string | null>(null);
 
   // Cell selection & inline editing state (real Excel editing)
   const [selectedCellCoord, setSelectedCellCoord] = useState<{
@@ -1211,9 +1201,6 @@ export function WorkbookDiffViewer({
     "Vikram Malhotra (SEBI RA: INH000084321)"
   );
   const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
-  const [activeCitation, setActiveCitation] = useState<any>(
-    currentOverview.proposals[0]?.citations[0] || null
-  );
   const [commitSuccessBanner, setCommitSuccessBanner] = useState<string | null>(null);
   const [versionHistoryList, setVersionHistoryList] = useState(currentOverview.versionHistory);
 
@@ -1321,48 +1308,7 @@ export function WorkbookDiffViewer({
     if (!file) return;
 
     try {
-      const ExcelJS = (await import("exceljs")).default;
-      const wb = new ExcelJS.Workbook();
-      const arrayBuffer = await file.arrayBuffer();
-      await wb.xlsx.load(arrayBuffer);
-
-      const parsedSheets: Record<string, SheetData> = {};
-
-      wb.eachSheet((worksheet, sheetId) => {
-        const sheetRows: SheetRow[] = [];
-        let rIdx = 1;
-
-        worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-          const vals = row.values as any[];
-          const metricVal = vals[1] || vals[2] || `Row ${rowNumber}`;
-          const v1Val = vals[2] != null ? String(vals[2]) : "—";
-          const v2Val = vals[3] != null ? String(vals[3]) : v1Val;
-
-          const isHeader =
-            rowNumber === 1 ||
-            String(metricVal).toUpperCase().includes("STATEMENT") ||
-            String(metricVal).toUpperCase().includes("ASSUMPTIONS");
-
-          sheetRows.push({
-            rowNum: rIdx++,
-            cellRef: `B${rowNumber}`,
-            metric: String(metricVal),
-            v1: v1Val,
-            v2: v2Val,
-            v1Formula: `=A${rowNumber}`,
-            v2Formula: `=A${rowNumber}`,
-            isHeader,
-            hasChanged: false,
-          });
-        });
-
-        if (sheetRows.length > 0) {
-          parsedSheets[worksheet.name] = {
-            rows: sheetRows,
-            modifiedCount: 0,
-          };
-        }
-      });
+      const parsedSheets = await parseExcelFileToSheets(file);
 
       if (Object.keys(parsedSheets).length > 0) {
         setSheetsData(parsedSheets);
@@ -1373,7 +1319,7 @@ export function WorkbookDiffViewer({
         );
         try {
           localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsedSheets));
-        } catch (e) {}
+        } catch (_e) {}
       } else {
         alert("No readable worksheets found in this Excel file.");
       }
@@ -1807,7 +1753,7 @@ export function WorkbookDiffViewer({
                     }));
                     try {
                       localStorage.removeItem(`equigen_workbook_${ticker}`);
-                    } catch (e) {}
+                    } catch (_e) {}
                   }
                 }}
                 className="flex items-center gap-1 text-[10px] text-amber-800 hover:text-amber-950 font-semibold cursor-pointer shrink-0 border border-amber-300 rounded px-2 py-0.5 bg-amber-50"
@@ -2356,16 +2302,11 @@ export function WorkbookDiffViewer({
                         {/* Source Citation Pill */}
                         {prop.citations[0] && (
                           <div
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveCitation(prop.citations[0]);
-                              setIsEvidenceModalOpen(true);
-                            }}
-                            className="flex items-center gap-1.5 text-[10px] text-indigo-700 hover:text-indigo-900 font-semibold cursor-pointer"
+                            className="flex items-center gap-1.5 text-[10px] text-indigo-700 font-semibold"
                           >
                             <FileText className="w-3 h-3 text-indigo-500" />
                             <span>
-                              {prop.citations[0].document} (p. {prop.citations[0].page}) ↗
+                              {prop.citations[0].document} (p. {prop.citations[0].page})
                             </span>
                           </div>
                         )}
@@ -2512,7 +2453,7 @@ export function WorkbookDiffViewer({
                           </span>
                         </div>
                         <p className="text-[11px] text-emerald-900 italic leading-relaxed border-l-2 border-emerald-400 pl-2">
-                          "{selectedCell.provenance.excerpt}"
+                          &ldquo;{selectedCell.provenance.excerpt}&rdquo;
                         </p>
                         <div className="text-[9px] text-emerald-700 font-mono">
                           Ref: {selectedCell.provenance.filingRef} · {selectedCell.provenance.table}
@@ -2577,7 +2518,7 @@ export function WorkbookDiffViewer({
                         </div>
                       ) : commentText ? (
                         <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-[#3A3632] italic">
-                          "{commentText}"
+                          &ldquo;{commentText}&rdquo;
                         </div>
                       ) : (
                         <div className="text-[11px] text-[#B5B0A6] italic">
@@ -2789,7 +2730,7 @@ export function WorkbookDiffViewer({
                   </div>
 
                   <p className="text-[11px] text-[#4A453E] italic bg-white p-2 rounded-lg border border-[#EBE7DF]">
-                    "{prop.citations[0]?.excerpt || prop.rationale}"
+                    &ldquo;{prop.citations[0]?.excerpt || prop.rationale}&rdquo;
                   </p>
 
                   <div className="text-[10px] text-[#7A7569] flex justify-between">

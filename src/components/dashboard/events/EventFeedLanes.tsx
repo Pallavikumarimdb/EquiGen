@@ -15,7 +15,6 @@ import {
   RefreshCw,
   Loader2,
   FileSpreadsheet,
-  Sparkles,
   Bot,
 } from "lucide-react";
 import type { CriticalCategory } from "@/lib/events/types";

@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   ProposalGenerator,
   ProposalValidator,
-  PlausibilityAuditor,
   ConfirmedDriverCell,
   DriverProposal,
 } from "../src/index";

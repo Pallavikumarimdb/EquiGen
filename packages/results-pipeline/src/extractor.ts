@@ -120,7 +120,7 @@ export class ResultsFilingExtractor {
     }
 
     // 2. Resolve Unit
-    let resolvedUnit: FinancialUnit = input.unit === "auto" ? "Crore" : input.unit;
+    const resolvedUnit: FinancialUnit = input.unit === "auto" ? "Crore" : input.unit;
 
     const fields: Record<string, ExtractedFinancialField> = {};
 

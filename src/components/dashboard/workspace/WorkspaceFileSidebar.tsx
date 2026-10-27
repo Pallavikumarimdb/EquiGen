@@ -292,7 +292,7 @@ export function WorkspaceFileSidebar({
   tree,
   activeNodeId,
   onSelectNode,
-  onAddNote,
+  onAddNote: _onAddNote,
   onUploadFile,
   onCreateFolder,
   onReplaceFile,
@@ -308,8 +308,13 @@ export function WorkspaceFileSidebar({
   };
 
   const handleConfirmCreateFolder = () => {
-    if (folderName.trim() && onCreateFolder) {
-      onCreateFolder(folderName.trim());
+    const cleanName = folderName
+      .trim()
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "") // Sanitize dangerous file system & XSS characters
+      .slice(0, 50); // Bound length
+
+    if (cleanName && onCreateFolder) {
+      onCreateFolder(cleanName);
     }
     setFolderName("");
     setIsCreatingFolder(false);

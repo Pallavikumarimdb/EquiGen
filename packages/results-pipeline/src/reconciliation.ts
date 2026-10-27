@@ -33,7 +33,6 @@ export class ReconciliationEngine {
 
     let beatCount = 0;
     let missCount = 0;
-    let totalAssessed = 0;
 
     for (const est of estimates) {
       // 1. Strict Basis Guard Check (AC-5)
@@ -73,8 +72,6 @@ export class ReconciliationEngine {
       } else {
         verdict = "in_line";
       }
-
-      totalAssessed++;
 
       // 4. Arithmetic proof string
       const sign = delta >= 0 ? "+" : "";

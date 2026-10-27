@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import {
   ExcelModelParser,
-  CalculationEngine,
   ModelVersionStore,
   ExcelModelExporter,
   ModelProposal,

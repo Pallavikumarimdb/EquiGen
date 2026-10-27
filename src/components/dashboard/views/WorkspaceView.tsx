@@ -1,18 +1,13 @@
 "use client";
 
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   LayoutGrid,
   PlusCircle,
   Sparkles,
   BarChart3,
   ChevronRight,
-  Activity,
-  FileSpreadsheet,
   FileText,
-  Upload,
-  X,
-  GitCommit,
   ArrowUpRight,
   Trash2,
   Check,
@@ -47,7 +42,7 @@ function getStarterTemplateId(ticker: string): string {
     try {
       const saved = localStorage.getItem(`equigen_starter_template_${ticker}`);
       if (saved) return saved;
-    } catch (e) {}
+    } catch (_e) {}
   }
   if (ticker === "HDFCBANK" || ticker === "ICICIBANK" || ticker === "SBIN") {
     return "banking_residual_income";
@@ -767,6 +762,8 @@ interface WorkspaceViewProps {
   onAskAgent?: (prompt?: string) => void;
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
+  initialTicker?: string;
+  initialCompanyName?: string;
 }
 
 export function WorkspaceView({
@@ -774,9 +771,28 @@ export function WorkspaceView({
   onAskAgent,
   onNavigateToCopilot,
   onOpenReportTab,
+  initialTicker,
+  initialCompanyName,
 }: WorkspaceViewProps) {
   const [activeTabTicker, setActiveTabTicker] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<CompanyTabDef[]>([SAMPLE_TABS[0]]);
+
+  useEffect(() => {
+    if (initialTicker) {
+      setOpenTabs((prev) => {
+        const existing = prev.find((t) => t.ticker === initialTicker);
+        if (existing) return prev;
+        const newTab: CompanyTabDef = {
+          ticker: initialTicker,
+          name: initialCompanyName || `${initialTicker} Ltd.`,
+          badge: "Active",
+          colorClass: "bg-blue-500",
+        };
+        return [newTab, ...prev];
+      });
+      setActiveTabTicker(initialTicker);
+    }
+  }, [initialTicker, initialCompanyName]);
 
   const openTab = (def: CompanyTabDef) => {
     if (!openTabs.find((t) => t.ticker === def.ticker)) {

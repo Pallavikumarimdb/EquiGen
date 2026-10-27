@@ -64,7 +64,7 @@ const COMPANY_PROFILES: Record<
 };
 
 // Helper to create a sample analyst financial model buffer tailored to company
-async function generateSampleModelBuffer(ticker: string, companyName: string): Promise<Buffer> {
+async function generateSampleModelBuffer(ticker: string, _companyName: string): Promise<Buffer> {
   const cleanTicker = ticker.trim().toUpperCase();
   const profile = COMPANY_PROFILES[cleanTicker] || COMPANY_PROFILES.RELIANCE;
 

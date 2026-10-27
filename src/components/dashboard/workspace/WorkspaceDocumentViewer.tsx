@@ -10,14 +10,10 @@ import {
   ZoomOut,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   ShieldCheck,
-  CheckCircle2,
   Bookmark,
-  Layers,
   ArrowUpRight,
   X,
-  Printer,
   Copy,
   Check,
 } from "lucide-react";
@@ -30,7 +26,7 @@ export interface WorkspaceDocumentViewerProps {
   onNavigateToCell?: (cellRef: string, sheet?: string) => void;
 }
 
-interface DocumentExhibit {
+export interface DocumentExhibit {
   page: number;
   title: string;
   type: "table" | "commentary" | "statement";
@@ -40,7 +36,7 @@ interface DocumentExhibit {
 
 export function WorkspaceDocumentViewer({
   ticker,
-  documentId,
+  documentId: _documentId,
   documentName,
   onClose,
   onNavigateToCell,
@@ -118,7 +114,7 @@ export function WorkspaceDocumentViewer({
               </span>
             </div>
             <div className="text-[10px] text-[#7A7569] font-mono truncate">
-              {ticker} · {isPdf ? "Official BSE/NSE Filing PDF" : "Living Research Thesis Draft DOCX"} · Oct 2025
+              {ticker} · {isPdf ? "Official BSE/NSE Filing PDF" : isDocx ? "Living Research Thesis Draft DOCX" : "Research Filing Document"} · Oct 2025
             </div>
           </div>
         </div>
