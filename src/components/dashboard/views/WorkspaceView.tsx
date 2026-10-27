@@ -8,6 +8,9 @@ import {
   ChevronRight,
   ChevronDown,
   FolderPlus,
+  FileSpreadsheet,
+  Upload,
+  RotateCcw,
   FileText,
   ArrowUpRight,
   Trash2,
@@ -555,6 +558,37 @@ function CompanyWorkspace({
     return allFolders;
   }, [baseTree, customFiles, customFolders, replacedNodes, deletedNodeIds, movedNodeMap]);
 
+  const hasAnyWorkbook = useMemo(() => {
+    let found = false;
+    const checkNodes = (nodes: FileTreeNode[]) => {
+      for (const n of nodes) {
+        if (n.kind === "workbook") {
+          found = true;
+          return;
+        }
+        if (n.children && n.children.length > 0) {
+          checkNodes(n.children);
+        }
+      }
+    };
+    checkNodes(tree);
+    return found;
+  }, [tree]);
+
+  const handleRestoreStarterModel = () => {
+    setDeletedNodeIds((prev) => {
+      const next = new Set(prev);
+      baseTree.forEach((n) => {
+        if (n.kind === "workbook") next.delete(n.id);
+        n.children?.forEach((c) => {
+          if (c.kind === "workbook") next.delete(c.id);
+        });
+      });
+      return next;
+    });
+    setWorkbookReloadKey((k) => k + 1);
+  };
+
   const handleSelectNode = (node: FileTreeNode) => {
     setActiveNodeId(node.id);
     if (node.kind === "sheet" || node.kind === "workbook") {
@@ -582,6 +616,13 @@ function CompanyWorkspace({
     setDeletedNodeIds((prev) => new Set([...prev, nodeId]));
     setCustomFiles((prev) => prev.filter((f) => f.id !== nodeId));
     setCustomFolders((prev) => prev.filter((f) => f.id !== nodeId));
+    if (activeNodeId === nodeId) {
+      setActiveNodeId(null);
+    }
+    if (activeDocument && activeDocument.id === nodeId) {
+      setActiveDocument(null);
+      setActiveSubTab("workbook");
+    }
   };
 
   const handleMoveNode = (sourceNodeId: string, targetFolderId: string) => {
@@ -836,16 +877,44 @@ function CompanyWorkspace({
         {/* Tab content */}
         <div className="flex-1 flex overflow-hidden">
           {activeSubTab === "workbook" && (
-            <WorkbookTab
-              ticker={ticker}
-              activeNodeId={activeNodeId}
-              selectedCellRef={selectedCellTarget?.cellRef}
-              workbookReloadKey={workbookReloadKey}
-              onAskAgent={(query) => {
-                if (onAskAgent) onAskAgent(query);
-                else if (onNavigateToCopilot) onNavigateToCopilot(query);
-              }}
-            />
+            hasAnyWorkbook ? (
+              <WorkbookTab
+                ticker={ticker}
+                activeNodeId={activeNodeId}
+                selectedCellRef={selectedCellTarget?.cellRef}
+                workbookReloadKey={workbookReloadKey}
+                onAskAgent={(query) => {
+                  if (onAskAgent) onAskAgent(query);
+                  else if (onNavigateToCopilot) onNavigateToCopilot(query);
+                }}
+              />
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 bg-[#FAF8F5] text-center animate-fadeIn">
+                <div className="w-14 h-14 rounded-2xl bg-white border border-[#E3DFD5] shadow-xs flex items-center justify-center text-[#8C877D] mb-4">
+                  <FileSpreadsheet className="w-7 h-7 text-[#8C877D]" />
+                </div>
+                <h3 className="text-base font-extrabold text-[#1A1917] mb-1.5">No Financial Model in Workspace</h3>
+                <p className="text-xs text-[#7A7569] max-w-sm mb-6 leading-relaxed">
+                  You have deleted all financial model workbooks for {name}. Upload a proprietary Excel model (.xlsx) or restore the starter model template.
+                </p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => uploadInputRef.current?.click()}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-amber-400" />
+                    Upload Excel (.xlsx)
+                  </button>
+                  <button
+                    onClick={handleRestoreStarterModel}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-white border border-[#E3DFD5] hover:border-[#1A1917] text-[#1A1917] text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#7A7569]" />
+                    Restore Starter Model
+                  </button>
+                </div>
+              </div>
+            )
           )}
           {activeSubTab === "viewer" && activeDocument && (
             <WorkspaceDocumentViewer
