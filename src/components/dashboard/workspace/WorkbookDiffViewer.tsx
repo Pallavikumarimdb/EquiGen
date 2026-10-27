@@ -25,6 +25,7 @@ import {
   Maximize2,
   Minimize2,
   Bot,
+  GitPullRequest,
 } from "lucide-react";
 
 export interface CellChangeDetail {
@@ -659,6 +660,8 @@ export function WorkbookDiffViewer({
   const [isEditingComment, setIsEditingComment] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [copiedCell, setCopiedCell] = useState<string | null>(null);
+  const [acceptedCells, setAcceptedCells] = useState<Record<string, boolean>>({});
+  const [rejectedCells, setRejectedCells] = useState<Record<string, boolean>>({});
 
   const currentSheetData = companyData[activeSheet] || { rows: [], modifiedCount: 0 };
   const allRows = currentSheetData.rows;
@@ -734,9 +737,22 @@ export function WorkbookDiffViewer({
           </div>
 
           {currentSheetData.modifiedCount > 0 && (
-            <span className="ml-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-              {currentSheetData.modifiedCount} cells modified
-            </span>
+            <div className="flex items-center gap-2 ml-1">
+              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                {currentSheetData.modifiedCount} cells modified
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  alert("v2 Model changes committed to SHA-256 Change Log!");
+                }}
+                className="flex items-center gap-1.5 text-xs font-bold px-3 py-1 bg-[#1A1917] hover:bg-[#2C2A26] text-white rounded-lg transition-all cursor-pointer shadow-2xs"
+                title="Commit accepted model changes into immutable change log"
+              >
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Commit v2 Model</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -1216,6 +1232,39 @@ export function WorkbookDiffViewer({
                 )}
               </div>
 
+              {/* Proposal Decision: Accept / Reject */}
+              <div className="pt-2 flex items-center gap-2 border-t border-[#F0EDE6]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAcceptedCells((prev) => ({ ...prev, [selectedCell.cellId]: true }));
+                    setRejectedCells((prev) => ({ ...prev, [selectedCell.cellId]: false }));
+                  }}
+                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer ${
+                    acceptedCells[selectedCell.cellId]
+                      ? "bg-emerald-700 text-white ring-2 ring-emerald-400"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{acceptedCells[selectedCell.cellId] ? "Accepted ✓" : "Accept Change"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRejectedCells((prev) => ({ ...prev, [selectedCell.cellId]: true }));
+                    setAcceptedCells((prev) => ({ ...prev, [selectedCell.cellId]: false }));
+                  }}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    rejectedCells[selectedCell.cellId]
+                      ? "bg-rose-100 border border-rose-300 text-rose-800 font-bold"
+                      : "bg-white border border-[#DDD9CE] hover:bg-rose-50 hover:border-rose-300 text-[#59554A] hover:text-rose-700"
+                  }`}
+                >
+                  <span>{rejectedCells[selectedCell.cellId] ? "Rejected ✕" : "Reject"}</span>
+                </button>
+              </div>
+
               {/* Action Button: Ask Agent */}
               <button
                 onClick={() => {
@@ -1226,7 +1275,7 @@ export function WorkbookDiffViewer({
                     onAskCopilot(query);
                   }
                 }}
-                className="w-full py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+                className="w-full py-2 px-3 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
               >
                 <Bot className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Ask Agent About This Cell</span>

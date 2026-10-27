@@ -32,11 +32,13 @@ export const AVAILABLE_MODELS = [
 interface ModelWorkspaceViewProps {
   initialTicker?: string;
   initialCompanyName?: string;
+  embedded?: boolean;
 }
 
 export function ModelWorkspaceView({
   initialTicker = "RELIANCE",
   initialCompanyName = "Reliance Industries Limited",
+  embedded = false,
 }: ModelWorkspaceViewProps) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -265,55 +267,61 @@ export function ModelWorkspaceView({
     Object.entries(impact?.combinedDeltas || {}).find(([k]) => k.includes("Target Price"))?.[1];
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] bg-slate-950 text-slate-100 font-sans">
+    <div className={`flex flex-col ${embedded ? "h-full flex-1 min-h-0" : "h-[calc(100vh-4rem)]"} bg-slate-950 text-slate-100 font-sans overflow-hidden`}>
       {/* 1. Institutional Top Bar */}
-      <header className="px-6 py-3.5 border-b border-slate-800 bg-slate-900/80 backdrop-blur-md flex items-center justify-between z-10 shrink-0">
-        <div className="flex items-center space-x-4">
-          <div className="h-10 w-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <GitPullRequest className="w-5 h-5" />
+      <header className="px-5 py-3 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex items-center justify-between z-10 shrink-0">
+        <div className="flex items-center space-x-3">
+          <div className="h-9 w-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <GitPullRequest className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center space-x-2 relative">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsModelSwitcherOpen(!isModelSwitcherOpen)}
-                  className="flex items-center space-x-1.5 px-2 py-0.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-white font-bold tracking-tight text-lg transition-colors"
-                  title="Switch Company Model"
-                >
-                  <span>{ticker}</span>
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
-                </button>
+              {embedded ? (
+                <span className="text-sm font-extrabold text-white tracking-tight">
+                  {ticker}
+                </span>
+              ) : (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsModelSwitcherOpen(!isModelSwitcherOpen)}
+                    className="flex items-center space-x-1.5 px-2 py-0.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-white font-bold tracking-tight text-lg transition-colors"
+                    title="Switch Company Model"
+                  >
+                    <span>{ticker}</span>
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  </button>
 
-                {isModelSwitcherOpen && (
-                  <div className="absolute top-full left-0 mt-1 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1 z-50">
-                    <div className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-slate-400 font-bold border-b border-slate-800">
-                      Switch Financial Model
+                  {isModelSwitcherOpen && (
+                    <div className="absolute top-full left-0 mt-1 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1 z-50">
+                      <div className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-slate-400 font-bold border-b border-slate-800">
+                        Switch Financial Model
+                      </div>
+                      {AVAILABLE_MODELS.map((m) => (
+                        <button
+                          key={m.ticker}
+                          type="button"
+                          onClick={() => {
+                            setIsModelSwitcherOpen(false);
+                            setTicker(m.ticker);
+                            setCompanyName(m.name);
+                            setFileName(`${m.ticker.toLowerCase()}_model.xlsx`);
+                            initializeModel(undefined, m.ticker, m.name);
+                          }}
+                          className={`w-full text-left px-3 py-2 flex items-center justify-between text-xs hover:bg-slate-800 transition-colors ${
+                            m.ticker === ticker ? "text-emerald-400 font-semibold bg-emerald-500/10" : "text-slate-300"
+                          }`}
+                        >
+                          <span className="font-bold">{m.ticker}</span>
+                          <span className="text-[11px] text-slate-400 truncate max-w-[140px]">{m.name}</span>
+                        </button>
+                      ))}
                     </div>
-                    {AVAILABLE_MODELS.map((m) => (
-                      <button
-                        key={m.ticker}
-                        type="button"
-                        onClick={() => {
-                          setIsModelSwitcherOpen(false);
-                          setTicker(m.ticker);
-                          setCompanyName(m.name);
-                          setFileName(`${m.ticker.toLowerCase()}_model.xlsx`);
-                          initializeModel(undefined, m.ticker, m.name);
-                        }}
-                        className={`w-full text-left px-3 py-2 flex items-center justify-between text-xs hover:bg-slate-800 transition-colors ${
-                          m.ticker === ticker ? "text-emerald-400 font-semibold bg-emerald-500/10" : "text-slate-300"
-                        }`}
-                      >
-                        <span className="font-bold">{m.ticker}</span>
-                        <span className="text-[11px] text-slate-400 truncate max-w-[140px]">{m.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
-              <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 font-medium border border-slate-700">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium border border-slate-700 hidden sm:inline-block">
                 {companyName}
               </span>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold border border-emerald-500/30 flex items-center space-x-1">

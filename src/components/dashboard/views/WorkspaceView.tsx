@@ -400,10 +400,10 @@ function CompanyWorkspace({
     // Clicking a sheet/workbook auto-navigates to workbook tab
     if (node.kind === "sheet" || node.kind === "workbook") {
       setActiveSubTab("workbook");
+    } else if (node.kind === "doc") {
+      setActiveSubTab("report");
     } else if (node.kind === "note") {
       setActiveSubTab("notes");
-    } else if (node.kind === "filing" || node.kind === "doc") {
-      // stay on current tab
     }
   };
 
