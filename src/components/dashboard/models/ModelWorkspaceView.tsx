@@ -22,6 +22,10 @@ export const AVAILABLE_MODELS = [
   { ticker: "TCS", name: "Tata Consultancy Services Limited" },
   { ticker: "INFY", name: "Infosys Limited" },
   { ticker: "HDFCBANK", name: "HDFC Bank Limited" },
+  { ticker: "TATAMOTORS", name: "Tata Motors Limited" },
+  { ticker: "ICICIBANK", name: "ICICI Bank Limited" },
+  { ticker: "SBIN", name: "State Bank of India" },
+  { ticker: "ITC", name: "ITC Limited" },
 ];
 
 interface ProposalCitation {

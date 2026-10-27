@@ -5,68 +5,55 @@ import { ProposalGenerator } from "@equigen/proposal-agent";
 import { ExcelModelExporter } from "@equigen/model-engine";
 import { EvidencePackGenerator } from "@equigen/evidence-pack";
 import ExcelJS from "exceljs";
+import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 
-// Helper to create a sample analyst financial model buffer if none uploaded
-// Profiles for sample analyst financial model buffers
-const COMPANY_PROFILES: Record<
-  string,
-  {
-    rev23: number;
-    rev24: number;
-    growth: number[];
-    ebitdaMargin: number[];
-    shares: number;
-    multiple: number;
-    qFiling: { rev: number; ebitda: number; pat: number; eps: number };
-    qEstimates: { rev: number; ebitda: number };
-  }
-> = {
-  BHARTIARTL: {
-    rev23: 139145,
-    rev24: 149982,
-    growth: [0.10, 0.12, 0.14, 0.13],
-    ebitdaMargin: [0.505, 0.518, 0.525, 0.530],
-    shares: 597,
-    multiple: 14,
-    qFiling: { rev: 45184, ebitda: 23800, pat: 4159, eps: 7.12 },
-    qEstimates: { rev: 43800, ebitda: 22600 },
-  },
-  TCS: {
-    rev23: 225458,
-    rev24: 240893,
-    growth: [0.10, 0.12, 0.14, 0.13],
-    ebitdaMargin: [0.250, 0.260, 0.260, 0.270],
-    shares: 365,
-    multiple: 20,
-    qFiling: { rev: 64259, ebitda: 17350, pat: 11909, eps: 32.8 },
-    qEstimates: { rev: 63000, ebitda: 16500 },
-  },
-  INFY: {
-    rev23: 146767,
-    rev24: 153670,
-    growth: [0.08, 0.09, 0.11, 0.10],
-    ebitdaMargin: [0.240, 0.245, 0.250, 0.255],
-    shares: 415,
-    multiple: 22,
-    qFiling: { rev: 40986, ebitda: 10250, pat: 6506, eps: 15.7 },
-    qEstimates: { rev: 39800, ebitda: 9800 },
-  },
-  RELIANCE: {
-    rev23: 899041,
-    rev24: 962820,
-    growth: [0.10, 0.12, 0.15, 0.14],
-    ebitdaMargin: [0.178, 0.185, 0.190, 0.195],
-    shares: 1353,
-    multiple: 9,
-    qFiling: { rev: 254623, ebitda: 45885, pat: 19101, eps: 14.12 },
-    qEstimates: { rev: 248000, ebitda: 44200 },
-  },
-};
+interface CompanyModelProfile {
+  rev23: number;
+  rev24: number;
+  growth: number[];
+  ebitdaMargin: number[];
+  shares: number;
+  multiple: number;
+  qFiling: { rev: number; ebitda: number; pat: number; eps: number };
+  qEstimates: { rev: number; ebitda: number };
+}
+
+function resolveCompanyModelProfile(ticker: string, companyName?: string): CompanyModelProfile {
+  const cleanTicker = (ticker || "").trim().toUpperCase();
+  const reg = getCompanyProfile(cleanTicker, companyName);
+  const fin = reg.financials;
+
+  return {
+    rev23: fin.yoyRevenueCr,
+    rev24: fin.prevQuarterRevenueCr * 4,
+    growth: [0.09, 0.11, 0.12, 0.12],
+    ebitdaMargin: [
+      Math.round((fin.operatingMarginPct / 100) * 1000) / 1000,
+      Math.round(((fin.operatingMarginPct + 0.3) / 100) * 1000) / 1000,
+      Math.round(((fin.operatingMarginPct + 0.6) / 100) * 1000) / 1000,
+      Math.round(((fin.operatingMarginPct + 0.8) / 100) * 1000) / 1000,
+    ],
+    shares: Math.max(1, fin.sharesOutstandingCr),
+    multiple:
+      fin.dilutedEps > 0 && fin.targetPrice > 0
+        ? Math.max(8, Math.min(60, Math.round(fin.targetPrice / (fin.dilutedEps * 4))))
+        : 15,
+    qFiling: {
+      rev: fin.revenueCr,
+      ebitda: fin.operatingProfitCr,
+      pat: fin.patCr,
+      eps: fin.dilutedEps,
+    },
+    qEstimates: {
+      rev: Math.round(fin.revenueCr * 0.98),
+      ebitda: Math.round(fin.operatingProfitCr * 0.98),
+    },
+  };
+}
 
 // Helper to create a sample analyst financial model buffer tailored to company
-async function generateSampleModelBuffer(ticker: string, _companyName: string): Promise<Buffer> {
-  const cleanTicker = ticker.trim().toUpperCase();
-  const profile = COMPANY_PROFILES[cleanTicker] || COMPANY_PROFILES.RELIANCE;
+async function generateSampleModelBuffer(ticker: string, companyName: string): Promise<Buffer> {
+  const profile = resolveCompanyModelProfile(ticker, companyName);
 
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Model");
@@ -209,8 +196,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "generate_proposals") {
-      const cleanTicker = session.ticker.trim().toUpperCase();
-      const profile = COMPANY_PROFILES[cleanTicker] || COMPANY_PROFILES.RELIANCE;
+      const profile = resolveCompanyModelProfile(session.ticker, session.companyName);
 
       // Ingest latest BSE/NSE results event
       const sampleFiling = {

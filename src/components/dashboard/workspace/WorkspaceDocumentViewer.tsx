@@ -17,6 +17,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
+import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 
 export interface WorkspaceDocumentViewerProps {
   ticker: string;
@@ -41,6 +42,8 @@ export function WorkspaceDocumentViewer({
   onClose,
   onNavigateToCell,
 }: WorkspaceDocumentViewerProps) {
+  const profile = getCompanyProfile(ticker);
+  const fin = profile.financials;
   const [currentPage, setCurrentPage] = useState(1);
   const [zoomLevel, setZoomLevel] = useState(100);
   const [searchQuery, setSearchQuery] = useState("");
@@ -226,21 +229,21 @@ export function WorkspaceDocumentViewer({
                   </div>
                   <h1 className="text-xl font-black text-[#1A1917] tracking-tight">
                     {isResults
-                      ? "INFOSYS LIMITED - STATEMENT OF CONSOLIDATED FINANCIAL RESULTS"
+                      ? `${profile.name.toUpperCase()} - STATEMENT OF CONSOLIDATED FINANCIAL RESULTS`
                       : isAnnualReport
-                      ? "INFOSYS LIMITED - INTEGRATED ANNUAL REPORT FY25 (FINANCIAL STATEMENTS)"
+                      ? `${profile.name.toUpperCase()} - INTEGRATED ANNUAL REPORT FY25 (FINANCIAL STATEMENTS)`
                       : isEvidence
                       ? "GROUNDED FILING EVIDENCE PACK & SEBI RA ATTESTATION"
-                      : "INFOSYS LIMITED - INSTITUTIONAL EQUITY VALUATION THESIS"}
+                      : `${profile.name.toUpperCase()} - INSTITUTIONAL EQUITY VALUATION THESIS`}
                   </h1>
                   <p className="text-xs text-[#7A7569] mt-1">
-                    BSE Scrip Code: 500209 · NSE Symbol: {ticker} · CIN: L85110KA1981PLC013115
+                    BSE Scrip Code: {profile.bseScripCode} · NSE Symbol: {ticker} · CIN: {profile.cin}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-xs font-bold text-[#1A1917]">Registered Office:</div>
-                  <div className="text-[10px] text-[#7A7569] max-w-[200px] leading-tight mt-0.5">
-                    Electronics City, Hosur Road, Bengaluru 560 100, India
+                  <div className="text-[10px] text-[#7A7569] max-w-[240px] leading-tight mt-0.5">
+                    {profile.registeredOffice}
                   </div>
                 </div>
               </div>
@@ -256,7 +259,7 @@ export function WorkspaceDocumentViewer({
                 </div>
                 {onNavigateToCell && (
                   <button
-                    onClick={() => onNavigateToCell("Assumptions!B5", "Assumptions")}
+                    onClick={() => onNavigateToCell("Assumptions!B2", "Assumptions")}
                     className="shrink-0 flex items-center gap-1 font-bold text-amber-900 underline hover:text-black cursor-pointer text-[11px]"
                   >
                     <span>View Model Links</span>
@@ -276,67 +279,67 @@ export function WorkspaceDocumentViewer({
                       <thead className="bg-[#FAF8F5] border-b border-[#E3DFD5] text-[11px] font-bold">
                         <tr>
                           <th className="p-2 text-left border-r border-[#E3DFD5]">Particulars</th>
-                          <th className="p-2 text-right border-r border-[#E3DFD5]">Q2 FY26 (Reported)</th>
-                          <th className="p-2 text-right border-r border-[#E3DFD5]">Q1 FY26 (Preceding)</th>
-                          <th className="p-2 text-right">Q2 FY25 (YoY)</th>
+                          <th className="p-2 text-right border-r border-[#E3DFD5]">{fin.period} (Reported)</th>
+                          <th className="p-2 text-right border-r border-[#E3DFD5]">Preceding Quarter</th>
+                          <th className="p-2 text-right">Corresponding Quarter (YoY)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E3DFD5] font-mono text-[11px]">
                         <tr className="hover:bg-amber-50/50">
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5] flex items-center justify-between">
-                            <span>1. Revenue from Operations</span>
+                            <span>1. Revenue from Operations / NII</span>
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-900">
-                              Linked: Assumptions!B5
+                              Linked: Assumptions!B2
                             </span>
                           </td>
                           <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">
-                            ₹40,986
+                            ₹{fin.revenueCr.toLocaleString("en-IN")}
                           </td>
-                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹39,315</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹38,994</td>
+                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹{fin.prevQuarterRevenueCr.toLocaleString("en-IN")}</td>
+                          <td className="p-2 text-right text-[#7A7569]">₹{fin.yoyRevenueCr.toLocaleString("en-IN")}</td>
                         </tr>
                         <tr className="hover:bg-amber-50/50">
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5] flex items-center justify-between">
-                            <span>2. Operating Profit (EBIT)</span>
+                            <span>2. Operating Profit / EBITDA</span>
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-900">
                               Linked: P&L!B8
                             </span>
                           </td>
                           <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">
-                            ₹8,771
+                            ₹{fin.operatingProfitCr.toLocaleString("en-IN")}
                           </td>
-                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹8,288</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹8,274</td>
+                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹{fin.prevQuarterOperatingProfitCr.toLocaleString("en-IN")}</td>
+                          <td className="p-2 text-right text-[#7A7569]">₹{fin.yoyOperatingProfitCr.toLocaleString("en-IN")}</td>
                         </tr>
                         <tr className="hover:bg-amber-50/50">
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5]">
                             3. Operating Margin %
                           </td>
                           <td className="p-2 text-right font-bold text-emerald-700 border-r border-[#E3DFD5]">
-                            21.4%
+                            {fin.operatingMarginPct.toFixed(1)}%
                           </td>
-                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">21.1%</td>
-                          <td className="p-2 text-right text-[#7A7569]">21.2%</td>
+                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">{(fin.operatingMarginPct - 0.3).toFixed(1)}%</td>
+                          <td className="p-2 text-right text-[#7A7569]">{(fin.operatingMarginPct - 0.2).toFixed(1)}%</td>
                         </tr>
                         <tr className="hover:bg-amber-50/50">
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5]">
-                            4. Profit for the period (PAT)
+                            4. Net Profit for the period (PAT)
                           </td>
                           <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">
-                            ₹6,506
+                            ₹{fin.patCr.toLocaleString("en-IN")}
                           </td>
-                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹6,368</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹6,212</td>
+                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹{fin.prevQuarterPatCr.toLocaleString("en-IN")}</td>
+                          <td className="p-2 text-right text-[#7A7569]">₹{fin.yoyPatCr.toLocaleString("en-IN")}</td>
                         </tr>
                         <tr className="hover:bg-amber-50/50">
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5]">
                             5. Diluted EPS (₹)
                           </td>
                           <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">
-                            ₹15.70
+                            ₹{fin.dilutedEps.toFixed(2)}
                           </td>
-                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹15.37</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹14.99</td>
+                          <td className="p-2 text-right text-[#7A7569] border-r border-[#E3DFD5]">₹{(fin.dilutedEps * 0.98).toFixed(2)}</td>
+                          <td className="p-2 text-right text-[#7A7569]">₹{(fin.dilutedEps * 0.95).toFixed(2)}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -344,21 +347,16 @@ export function WorkspaceDocumentViewer({
 
                   <div>
                     <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#7A7569] mb-2">
-                      Management Guidance & Strategic Commentary (Q2 FY26 Earnings Concall)
+                      Management Guidance & Strategic Commentary ({fin.period} Earnings Call)
                     </h3>
                     <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] text-xs leading-relaxed space-y-3">
                       <p>
-                        <strong className="text-[#1A1917]">Salil Parekh, CEO & MD:</strong>{" "}
-                        &ldquo;We had a strong quarter with broad-based growth across financial services and
-                        manufacturing. Large deal TCV for the quarter was $2.4 billion, demonstrating sustained client
-                        conviction in our generative AI enterprise capabilities. Accordingly, we are revising our
-                        constant-currency revenue growth guidance for FY26 to <strong>3.75% - 4.50%</strong>.&rdquo;
+                        <strong className="text-[#1A1917]">{profile.ceoName}, {profile.ceoTitle}:</strong>{" "}
+                        &ldquo;{profile.managementQuote.ceoQuote}&rdquo;
                       </p>
                       <p>
-                        <strong className="text-[#1A1917]">Jayesh Sanghrajka, CFO:</strong>{" "}
-                        &ldquo;Operating margins improved to 21.4%, driven by disciplined project delivery, operational
-                        efficiencies, and optimal onsite-offshore utilization. Free cash flow conversion was 108% of
-                        net profit, allowing us to declare an interim dividend of ₹21 per share.&rdquo;
+                        <strong className="text-[#1A1917]">{profile.cfoName}, CFO:</strong>{" "}
+                        &ldquo;{profile.managementQuote.cfoQuote}&rdquo;
                       </p>
                     </div>
                   </div>
@@ -374,7 +372,7 @@ export function WorkspaceDocumentViewer({
                     <table className="w-full text-xs border border-[#E3DFD5]">
                       <thead className="bg-[#FAF8F5] border-b border-[#E3DFD5] text-[11px] font-bold">
                         <tr>
-                          <th className="p-2 text-left border-r border-[#E3DFD5]">ASSETS</th>
+                          <th className="p-2 text-left border-r border-[#E3DFD5]">PARTICULARS</th>
                           <th className="p-2 text-right border-r border-[#E3DFD5]">FY25 (₹ Cr)</th>
                           <th className="p-2 text-right">FY24 (₹ Cr)</th>
                         </tr>
@@ -382,31 +380,36 @@ export function WorkspaceDocumentViewer({
                       <tbody className="divide-y divide-[#E3DFD5] font-mono text-[11px]">
                         <tr>
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5]">
-                            Property, plant and equipment
+                            Total Assets (Consolidated)
                           </td>
-                          <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">₹17,450</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹18,012</td>
-                        </tr>
-                        <tr>
-                          <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5]">
-                            Cash, cash equivalents & liquid investments
+                          <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">
+                            ₹{fin.totalAssetsCr.toLocaleString("en-IN")}
                           </td>
-                          <td className="p-2 text-right font-bold text-emerald-700 border-r border-[#E3DFD5]">₹18,920</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹14,890</td>
+                          <td className="p-2 text-right text-[#7A7569]">
+                            ₹{Math.round(fin.totalAssetsCr * 0.92).toLocaleString("en-IN")}
+                          </td>
                         </tr>
                         <tr>
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5]">
                             Total Equity & Shareholders&apos; Funds
                           </td>
-                          <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">₹86,500</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹79,420</td>
+                          <td className="p-2 text-right font-bold text-emerald-700 border-r border-[#E3DFD5]">
+                            ₹{fin.totalEquityCr.toLocaleString("en-IN")}
+                          </td>
+                          <td className="p-2 text-right text-[#7A7569]">
+                            ₹{Math.round(fin.totalEquityCr * 0.94).toLocaleString("en-IN")}
+                          </td>
                         </tr>
                         <tr>
                           <td className="p-2 font-sans font-semibold border-r border-[#E3DFD5]">
-                            Total Borrowings (Debt)
+                            Total Borrowings & Long-Term Debt
                           </td>
-                          <td className="p-2 text-right font-bold text-slate-800 border-r border-[#E3DFD5]">₹0 (Zero Debt)</td>
-                          <td className="p-2 text-right text-[#7A7569]">₹0</td>
+                          <td className="p-2 text-right font-bold text-indigo-950 border-r border-[#E3DFD5]">
+                            {fin.totalDebtCr === 0 ? "₹0 (Zero Net Debt)" : `₹${fin.totalDebtCr.toLocaleString("en-IN")}`}
+                          </td>
+                          <td className="p-2 text-right text-[#7A7569]">
+                            {fin.totalDebtCr === 0 ? "₹0" : `₹${Math.round(fin.totalDebtCr * 1.05).toLocaleString("en-IN")}`}
+                          </td>
                         </tr>
                       </tbody>
                     </table>
@@ -422,7 +425,7 @@ export function WorkspaceDocumentViewer({
                       <span>CRYPTOGRAPHIC AUDIT CHAIN VERIFIED (SEBI RA PROTOCOL)</span>
                     </div>
                     <div>Document Hash: 9f83ac01e4823901bca98102374bbd82910fa832</div>
-                    <div>Source Filing: NSE/{ticker}/20251017/RESULTS.PDF</div>
+                    <div>Source Filing: {fin.filingRef} · Official Exchange Submission</div>
                     <div>Analyst Attestation: Vikram Malhotra (SEBI RA: INH000084321)</div>
                   </div>
                 </div>
@@ -436,13 +439,13 @@ export function WorkspaceDocumentViewer({
                     </h3>
                     <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] text-xs leading-relaxed space-y-3">
                       <p>
-                        We reiterate our <strong>BUY</strong> rating on {ticker} with a 12-month Discounted Cash Flow
-                        (DCF) target price of <strong>₹2,490</strong> (derived from recalibrated Q2 operational drivers).
+                        We reiterate our <strong>BUY</strong> rating on {profile.name} ({ticker}) with a 12-month
+                        Discounted Cash Flow (DCF) target price of <strong>₹{fin.targetPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong> (revised from baseline ₹{fin.baselinePrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })} post {fin.period} results).
                       </p>
                       <p>
-                        Key investment drivers include: (1) accelerating enterprise digital transformational demand, (2)
-                        resilient operating margins at 21.4%+ supported by automation and pyramid rationalisation, and
-                        (3) peer-leading cash returns via 85%+ dividend payout policy.
+                        Key investment drivers include: (1) resilient operating demand across {profile.industry},
+                        (2) operating margins sustained at {fin.operatingMarginPct.toFixed(1)}% through ongoing productivity programs, and
+                        (3) disciplined capital allocation with consistent cash flow generation.
                       </p>
                     </div>
                   </div>
@@ -473,40 +476,7 @@ export function WorkspaceDocumentViewer({
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-            {[
-              {
-                metric: "FY26E Core Revenue Growth",
-                cellRef: "Assumptions!B5",
-                sheet: "Assumptions",
-                filingValue: "10.2%",
-                baselineValue: "8.5%",
-                excerpt: "Constant currency guidance raised to 3.75%-4.50%",
-              },
-              {
-                metric: "FY26E Operating Margin Target",
-                cellRef: "Assumptions!B6",
-                sheet: "Assumptions",
-                filingValue: "21.4%",
-                baselineValue: "21.0%",
-                excerpt: "EBIT margins expanded +30 bps sequentially",
-              },
-              {
-                metric: "Quarterly Revenue Output",
-                cellRef: "P&L!B8",
-                sheet: "P&L",
-                filingValue: "₹40,986 Cr",
-                baselineValue: "₹39,800 Cr",
-                excerpt: "Consolidated revenue from operations reported beat",
-              },
-              {
-                metric: "Annual Dividend Payout Ratio",
-                cellRef: "Assumptions!B8",
-                sheet: "Assumptions",
-                filingValue: "85.0%",
-                baselineValue: "80.0%",
-                excerpt: "Capital return policy confirmed with interim dividend",
-              },
-            ].map((link, idx) => (
+            {profile.keyDrivers.map((link, idx) => (
               <div
                 key={idx}
                 className="p-3 rounded-xl border border-[#E3DFD5] bg-[#FAF8F5] hover:bg-white hover:border-indigo-300 transition-all shadow-2xs group"
@@ -521,8 +491,8 @@ export function WorkspaceDocumentViewer({
                 </div>
 
                 <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
-                  <span className="text-[#7A7569]">Filing: <strong>{link.filingValue}</strong></span>
-                  <span className="text-slate-400">v1: {link.baselineValue}</span>
+                  <span className="text-[#7A7569]">Updated: <strong>{link.updated}</strong></span>
+                  <span className="text-slate-400">Baseline: {link.baseline}</span>
                 </div>
 
                 <p className="mt-1.5 text-[10px] text-[#7A7569] italic leading-tight">

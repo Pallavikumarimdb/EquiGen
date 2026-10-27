@@ -33,8 +33,9 @@ interface CompanyTabDef {
 
 const SAMPLE_TABS: CompanyTabDef[] = [
   { ticker: "INFY", name: "Infosys Limited", colorClass: "bg-indigo-500", badge: "Q2 Update" },
-  { ticker: "HDFCBANK", name: "HDFC Bank Limited", colorClass: "bg-emerald-500" },
-  { ticker: "RELIANCE", name: "Reliance Industries Limited", colorClass: "bg-amber-500" },
+  { ticker: "RELIANCE", name: "Reliance Industries Limited", colorClass: "bg-amber-500", badge: "Q2 Update" },
+  { ticker: "HDFCBANK", name: "HDFC Bank Limited", colorClass: "bg-emerald-500", badge: "Q2 Update" },
+  { ticker: "TCS", name: "Tata Consultancy Services Limited", colorClass: "bg-blue-500", badge: "Q2 Update" },
 ];
 
 function getStarterTemplateId(ticker: string): string {
@@ -51,7 +52,7 @@ function getStarterTemplateId(ticker: string): string {
 }
 
 function buildTree(ticker: string): FileTreeNode[] {
-  const hasUpdate = ticker === "INFY";
+  const hasUpdate = ["INFY", "RELIANCE", "HDFCBANK", "TCS", "BHARTIARTL", "TATAMOTORS"].includes(ticker);
   const templateId = getStarterTemplateId(ticker);
 
   let modelName = `${ticker}_3Statement_DCF.xlsx`;
