@@ -61,6 +61,8 @@ export interface WorkspaceSidebarProps {
   onCreateFolder?: (folderName: string) => void;
   onReplaceFile?: (nodeId: string, file: File) => void;
   onDeleteNode?: (nodeId: string) => void;
+  onMoveNode?: (sourceNodeId: string, targetFolderId: string) => void;
+  onDropExternalFiles?: (targetFolderId: string, files: FileList | File[]) => void;
 }
 
 // ─── Icons per node kind ─────────────────────────────────────────────────────
@@ -136,6 +138,8 @@ function TreeRow({
   onSelectNode,
   onReplaceFile,
   onDeleteNode,
+  onMoveNode,
+  onDropExternalFiles,
 }: {
   node: FileTreeNode;
   depth: number;
@@ -143,17 +147,24 @@ function TreeRow({
   onSelectNode: (n: FileTreeNode) => void;
   onReplaceFile?: (nodeId: string, file: File) => void;
   onDeleteNode?: (nodeId: string) => void;
+  onMoveNode?: (sourceNodeId: string, targetFolderId: string) => void;
+  onDropExternalFiles?: (targetFolderId: string, files: FileList | File[]) => void;
 }) {
   const hasChildren = (node.children?.length ?? 0) > 0;
   const [expanded, setExpanded] = useState(
     // auto-expand top-level folders and modified workbooks
     node.kind === "folder" || (node.kind === "workbook" && !!node.modified)
   );
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const isActive = activeNodeId === node.id;
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
+  const isFolder = node.kind === "folder";
+  const isSheet = node.kind === "sheet";
   const canReplace = node.kind === "workbook" || node.kind === "filing" || node.kind === "doc";
+  const isDraggable = !isFolder && !isSheet;
+
   const acceptTypes =
     node.kind === "workbook"
       ? ".xlsx,.xls"
@@ -190,13 +201,52 @@ function TreeRow({
       <div
         id={`sidebar-node-${node.id}`}
         onClick={handleClick}
+        draggable={isDraggable}
+        onDragStart={(e) => {
+          if (isDraggable) {
+            e.dataTransfer.setData("text/plain", node.id);
+            e.dataTransfer.effectAllowed = "move";
+          }
+        }}
+        onDragOver={(e) => {
+          if (isFolder) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = "move";
+            setIsDragOver(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (isFolder) {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragOver(false);
+          }
+        }}
+        onDrop={(e) => {
+          if (isFolder) {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragOver(false);
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0 && onDropExternalFiles) {
+              onDropExternalFiles(node.id, e.dataTransfer.files);
+              return;
+            }
+            const draggedId = e.dataTransfer.getData("text/plain");
+            if (draggedId && draggedId !== node.id && onMoveNode) {
+              onMoveNode(draggedId, node.id);
+            }
+          }
+        }}
         className={`group w-full flex items-center gap-1.5 py-[5px] pr-2 rounded-lg text-left transition-all duration-100 cursor-pointer select-none ${
-          isActive
+          isDragOver
+            ? "bg-amber-500/20 ring-1 ring-amber-400 text-white"
+            : isActive
             ? "bg-white/10 text-white"
             : "text-[#A09890] hover:text-white hover:bg-white/5"
-        }`}
+        } ${isDraggable ? "cursor-grab active:cursor-grabbing" : ""}`}
         style={{ paddingLeft: `${10 + depth * 14}px` }}
-        title={node.name}
+        title={isDraggable ? `${node.name} (Drag to move between folders)` : node.name}
       >
         {/* Expand chevron or spacer */}
         {hasChildren ? (
@@ -222,6 +272,13 @@ function TreeRow({
           {node.name}
         </span>
 
+        {/* Drag over indicator */}
+        {isDragOver && (
+          <span className="text-[8px] font-bold px-1.5 py-0.2 rounded bg-amber-400 text-black shrink-0">
+            Drop here
+          </span>
+        )}
+
         {/* Status / Template Badges */}
         <StatusBadge node={node} />
 
@@ -241,24 +298,26 @@ function TreeRow({
                 e.stopPropagation();
                 replaceInputRef.current?.click();
               }}
-              className="p-1 rounded text-[#8C877D] hover:text-amber-400 hover:bg-white/10 transition-colors"
-              title="Replace with My File"
+              className="p-1 rounded text-[#8C877D] hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer"
+              title={`Replace ${node.name} with file from your computer`}
             >
-              <RefreshCw className="w-2.5 h-2.5" />
+              <RefreshCw className="w-3 h-3" />
             </button>
           )}
 
-          {node.isCustom && onDeleteNode && (
+          {onDeleteNode && !isSheet && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onDeleteNode(node.id);
+                if (confirm(`Delete "${node.name}" from workspace?`)) {
+                  onDeleteNode(node.id);
+                }
               }}
-              className="p-1 rounded text-[#8C877D] hover:text-rose-400 hover:bg-white/10 transition-colors"
-              title="Delete"
+              className="p-1 rounded text-[#8C877D] hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
+              title={`Delete ${node.name}`}
             >
-              <Trash2 className="w-2.5 h-2.5" />
+              <Trash2 className="w-3 h-3" />
             </button>
           )}
         </div>
@@ -276,6 +335,8 @@ function TreeRow({
               onSelectNode={onSelectNode}
               onReplaceFile={onReplaceFile}
               onDeleteNode={onDeleteNode}
+              onMoveNode={onMoveNode}
+              onDropExternalFiles={onDropExternalFiles}
             />
           ))}
         </div>
@@ -297,6 +358,8 @@ export function WorkspaceFileSidebar({
   onCreateFolder,
   onReplaceFile,
   onDeleteNode,
+  onMoveNode,
+  onDropExternalFiles,
 }: WorkspaceSidebarProps) {
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
@@ -402,8 +465,15 @@ export function WorkspaceFileSidebar({
             onSelectNode={onSelectNode}
             onReplaceFile={onReplaceFile}
             onDeleteNode={onDeleteNode}
+            onMoveNode={onMoveNode}
+            onDropExternalFiles={onDropExternalFiles}
           />
         ))}
+      </div>
+
+      {/* Hint */}
+      <div className="px-2 py-1 text-[9px] text-[#6B6560] text-center font-sans border-t border-[#25221E]">
+        Drag files into any folder to move
       </div>
 
       {/* ── Footer Actions (+ Upload, + Folder) ────────────────────── */}

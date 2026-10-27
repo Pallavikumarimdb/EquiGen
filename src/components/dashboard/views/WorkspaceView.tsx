@@ -17,6 +17,7 @@ import {
 import {
   WorkspaceFileSidebar,
   type FileTreeNode,
+  type NodeKind,
 } from "../workspace/WorkspaceFileSidebar";
 import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
 import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
@@ -450,11 +451,12 @@ function CompanyWorkspace({
   const [customFolders, setCustomFolders] = useState<FileTreeNode[]>([]);
   const [replacedNodes, setReplacedNodes] = useState<Record<string, { name: string; isTemplate: boolean; modified: boolean }>>({});
   const [deletedNodeIds, setDeletedNodeIds] = useState<Set<string>>(new Set());
+  const [movedNodeMap, setMovedNodeMap] = useState<Record<string, string>>({});
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const baseTree = buildTree(ticker);
 
-  // Dynamically merge replacements, custom files, and custom folders into file tree
+  // Dynamically merge replacements, custom files, moves, and custom folders into file tree
   const tree = useMemo(() => {
     const mapNode = (node: FileTreeNode): FileTreeNode | null => {
       if (deletedNodeIds.has(node.id)) return null;
@@ -477,29 +479,71 @@ function CompanyWorkspace({
       return current;
     };
 
+    // 1. Process base tree with deletions & replacements
     const mappedBase = baseTree
       .map(mapNode)
       .filter((n): n is FileTreeNode => n !== null);
 
-    const withCustomFiles = mappedBase.map((folder) => {
-      const additional = customFiles.filter((f) => {
-        if (folder.id.endsWith("-filings") && f.kind === "filing") return true;
-        if (folder.id.endsWith("-docs") && f.kind === "doc") return true;
-        if (folder.id.endsWith("-models") && f.kind === "workbook") return true;
-        return false;
+    // 2. Gather all non-folder file items from baseTree and customFiles
+    const allFilesMap: Record<string, FileTreeNode> = {};
+    const collectFiles = (nodes: FileTreeNode[]) => {
+      nodes.forEach((n) => {
+        if (n.kind !== "folder") {
+          allFilesMap[n.id] = n;
+        } else if (n.children) {
+          collectFiles(n.children);
+        }
       });
-      if (additional.length > 0) {
-        return {
-          ...folder,
-          children: [...(folder.children || []), ...additional],
-        };
+    };
+    collectFiles(mappedBase);
+    collectFiles(customFiles.filter((f) => !deletedNodeIds.has(f.id)));
+
+    // 3. Prepare folders list
+    const folderList: FileTreeNode[] = mappedBase.map((f) => ({
+      ...f,
+      children: (f.children || []).filter((child) => !movedNodeMap[child.id]),
+    }));
+
+    const visibleCustomFolders = customFolders
+      .filter((f) => !deletedNodeIds.has(f.id))
+      .map((cf) => ({
+        ...cf,
+        children: [...(cf.children || [])],
+      }));
+
+    const allFolders = [...folderList, ...visibleCustomFolders];
+
+    // 4. Attach unmapped custom files to their natural folder
+    customFiles
+      .filter((f) => !deletedNodeIds.has(f.id) && !movedNodeMap[f.id])
+      .forEach((cf) => {
+        let dest = allFolders.find((folder) => {
+          if (folder.id.endsWith("-filings") && cf.kind === "filing") return true;
+          if (folder.id.endsWith("-docs") && cf.kind === "doc") return true;
+          if (folder.id.endsWith("-models") && cf.kind === "workbook") return true;
+          return false;
+        });
+        if (!dest && allFolders.length > 0) dest = allFolders[0];
+        if (dest) {
+          dest.children = dest.children || [];
+          dest.children.push(cf);
+        }
+      });
+
+    // 5. Place any moved nodes into their target folder
+    Object.entries(movedNodeMap).forEach(([nodeId, targetFolderId]) => {
+      const targetFolder = allFolders.find((f) => f.id === targetFolderId);
+      const nodeToMove = allFilesMap[nodeId];
+      if (targetFolder && nodeToMove && !deletedNodeIds.has(nodeId)) {
+        targetFolder.children = targetFolder.children || [];
+        if (!targetFolder.children.some((c) => c.id === nodeId)) {
+          targetFolder.children.push(nodeToMove);
+        }
       }
-      return folder;
     });
 
-    const visibleCustomFolders = customFolders.filter((f) => !deletedNodeIds.has(f.id));
-    return [...withCustomFiles, ...visibleCustomFolders];
-  }, [baseTree, customFiles, customFolders, replacedNodes, deletedNodeIds]);
+    return allFolders;
+  }, [baseTree, customFiles, customFolders, replacedNodes, deletedNodeIds, movedNodeMap]);
 
   const handleSelectNode = (node: FileTreeNode) => {
     setActiveNodeId(node.id);
@@ -528,6 +572,53 @@ function CompanyWorkspace({
     setDeletedNodeIds((prev) => new Set([...prev, nodeId]));
     setCustomFiles((prev) => prev.filter((f) => f.id !== nodeId));
     setCustomFolders((prev) => prev.filter((f) => f.id !== nodeId));
+  };
+
+  const handleMoveNode = (sourceNodeId: string, targetFolderId: string) => {
+    setMovedNodeMap((prev) => ({
+      ...prev,
+      [sourceNodeId]: targetFolderId,
+    }));
+  };
+
+  const handleDropExternalFiles = async (targetFolderId: string, files: FileList | File[]) => {
+    const fileArr = Array.from(files);
+    for (let i = 0; i < fileArr.length; i++) {
+      const file = fileArr[i];
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      const newId = `${ticker}-drop-${Date.now()}-${i}`;
+
+      const kind: NodeKind =
+        ext === "xlsx" || ext === "xls"
+          ? "workbook"
+          : ext === "pdf"
+          ? "filing"
+          : "doc";
+
+      const newNode: FileTreeNode = {
+        id: newId,
+        name: file.name,
+        kind,
+        isCustom: true,
+        added: true,
+      };
+
+      setCustomFiles((prev) => [...prev, newNode]);
+      setMovedNodeMap((prev) => ({ ...prev, [newId]: targetFolderId }));
+
+      if (ext === "xlsx" || ext === "xls") {
+        try {
+          const { parseExcelFileToSheets } = await import("../workspace/excelParser");
+          const parsed = await parseExcelFileToSheets(file);
+          if (parsed && Object.keys(parsed).length > 0) {
+            localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
+            setWorkbookReloadKey((k) => k + 1);
+            setActiveNodeId(newId);
+            setActiveSubTab("workbook");
+          }
+        } catch (_e) {}
+      }
+    }
   };
 
   const handleReplaceFile = async (nodeId: string, file: File) => {
@@ -645,6 +736,8 @@ function CompanyWorkspace({
           onCreateFolder={handleCreateFolder}
           onReplaceFile={handleReplaceFile}
           onDeleteNode={handleDeleteNode}
+          onMoveNode={handleMoveNode}
+          onDropExternalFiles={handleDropExternalFiles}
         />
       )}
 
