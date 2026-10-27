@@ -7,7 +7,67 @@ import { EvidencePackGenerator } from "@equigen/evidence-pack";
 import ExcelJS from "exceljs";
 
 // Helper to create a sample analyst financial model buffer if none uploaded
+// Profiles for sample analyst financial model buffers
+const COMPANY_PROFILES: Record<
+  string,
+  {
+    rev23: number;
+    rev24: number;
+    growth: number[];
+    ebitdaMargin: number[];
+    shares: number;
+    multiple: number;
+    qFiling: { rev: number; ebitda: number; pat: number; eps: number };
+    qEstimates: { rev: number; ebitda: number };
+  }
+> = {
+  BHARTIARTL: {
+    rev23: 139145,
+    rev24: 149982,
+    growth: [0.10, 0.12, 0.14, 0.13],
+    ebitdaMargin: [0.505, 0.518, 0.525, 0.530],
+    shares: 597,
+    multiple: 14,
+    qFiling: { rev: 45184, ebitda: 23800, pat: 4159, eps: 7.12 },
+    qEstimates: { rev: 43800, ebitda: 22600 },
+  },
+  TCS: {
+    rev23: 225458,
+    rev24: 240893,
+    growth: [0.10, 0.12, 0.14, 0.13],
+    ebitdaMargin: [0.250, 0.260, 0.260, 0.270],
+    shares: 365,
+    multiple: 20,
+    qFiling: { rev: 64259, ebitda: 17350, pat: 11909, eps: 32.8 },
+    qEstimates: { rev: 63000, ebitda: 16500 },
+  },
+  INFY: {
+    rev23: 146767,
+    rev24: 153670,
+    growth: [0.08, 0.09, 0.11, 0.10],
+    ebitdaMargin: [0.240, 0.245, 0.250, 0.255],
+    shares: 415,
+    multiple: 22,
+    qFiling: { rev: 40986, ebitda: 10250, pat: 6506, eps: 15.7 },
+    qEstimates: { rev: 39800, ebitda: 9800 },
+  },
+  RELIANCE: {
+    rev23: 899041,
+    rev24: 962820,
+    growth: [0.10, 0.12, 0.15, 0.14],
+    ebitdaMargin: [0.178, 0.185, 0.190, 0.195],
+    shares: 1353,
+    multiple: 9,
+    qFiling: { rev: 254623, ebitda: 45885, pat: 19101, eps: 14.12 },
+    qEstimates: { rev: 248000, ebitda: 44200 },
+  },
+};
+
+// Helper to create a sample analyst financial model buffer tailored to company
 async function generateSampleModelBuffer(ticker: string, companyName: string): Promise<Buffer> {
+  const cleanTicker = ticker.trim().toUpperCase();
+  const profile = COMPANY_PROFILES[cleanTicker] || COMPANY_PROFILES.RELIANCE;
+
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Model");
 
@@ -15,27 +75,51 @@ async function generateSampleModelBuffer(ticker: string, companyName: string): P
   sheet.addRow(["Line Item", "Code", "FY23A", "FY24A", "FY25E", "FY26E"]);
 
   // Drivers: Revenue Growth Rate
-  sheet.addRow(["Revenue Growth", "rev_growth", 0.10, 0.12, 0.15, 0.14]);
+  sheet.addRow(["Revenue Growth", "rev_growth", ...profile.growth]);
 
   // Actuals & Forecast Revenue
-  const revRow = sheet.addRow(["Revenue", "revenue", 899041, 962820, "", ""]);
-  revRow.getCell(5).value = { formula: "D3*(1+E2)", result: 1107243 };
-  revRow.getCell(6).value = { formula: "E3*(1+F2)", result: 1262257 };
+  const revRow = sheet.addRow(["Revenue", "revenue", profile.rev23, profile.rev24, "", ""]);
+  revRow.getCell(5).value = {
+    formula: "D3*(1+E2)",
+    result: Math.round(profile.rev24 * (1 + profile.growth[2])),
+  };
+  revRow.getCell(6).value = {
+    formula: "E3*(1+F2)",
+    result: Math.round(profile.rev24 * (1 + profile.growth[2]) * (1 + profile.growth[3])),
+  };
 
   // Drivers: EBITDA Margin
-  sheet.addRow(["EBITDA Margin", "ebitda_margin", 0.178, 0.185, 0.190, 0.195]);
+  sheet.addRow(["EBITDA Margin", "ebitda_margin", ...profile.ebitdaMargin]);
 
   // EBITDA
-  const ebitdaRow = sheet.addRow(["EBITDA", "ebitda", 160029, 178121, "", ""]);
-  ebitdaRow.getCell(5).value = { formula: "E3*E4", result: 210376 };
-  ebitdaRow.getCell(6).value = { formula: "F3*F4", result: 246140 };
+  const ebitda23 = Math.round(profile.rev23 * profile.ebitdaMargin[0]);
+  const ebitda24 = Math.round(profile.rev24 * profile.ebitdaMargin[1]);
+  const ebitda25 = Math.round(profile.rev24 * (1 + profile.growth[2]) * profile.ebitdaMargin[2]);
+  const ebitda26 = Math.round(
+    profile.rev24 * (1 + profile.growth[2]) * (1 + profile.growth[3]) * profile.ebitdaMargin[3]
+  );
+
+  const ebitdaRow = sheet.addRow(["EBITDA", "ebitda", ebitda23, ebitda24, "", ""]);
+  ebitdaRow.getCell(5).value = { formula: "E3*E4", result: ebitda25 };
+  ebitdaRow.getCell(6).value = { formula: "F3*F4", result: ebitda26 };
 
   // Diluted Shares (Cr)
-  sheet.addRow(["Shares Diluted", "shares_cr", 1353, 1353, 1353, 1353]);
+  sheet.addRow([
+    "Shares Diluted",
+    "shares_cr",
+    profile.shares,
+    profile.shares,
+    profile.shares,
+    profile.shares,
+  ]);
 
-  // Target Price / Fair Value Output (EV/EBITDA 9x - Net Debt / Shares)
+  // Target Price / Fair Value Output (EV/EBITDA multiple - Net Debt / Shares)
+  const tp26 = Math.round(((ebitda26 * profile.multiple) / profile.shares) * 10) / 10;
   const tpRow = sheet.addRow(["Target Price", "target_price", "", "", "", ""]);
-  tpRow.getCell(6).value = { formula: "(F5*9)/F6", result: 1637.3 };
+  tpRow.getCell(6).value = {
+    formula: `(F5*${profile.multiple})/F6`,
+    result: tp26,
+  };
 
   const buf = await workbook.xlsx.writeBuffer();
   return Buffer.from(buf);
@@ -125,6 +209,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "generate_proposals") {
+      const cleanTicker = session.ticker.trim().toUpperCase();
+      const profile = COMPANY_PROFILES[cleanTicker] || COMPANY_PROFILES.RELIANCE;
+
       // Ingest latest BSE/NSE results event
       const sampleFiling = {
         ticker: session.ticker,
@@ -138,10 +225,10 @@ export async function POST(req: NextRequest) {
         pageNo: 3,
         tableName: "Statement of Consolidated Unaudited Financial Results",
         rows: [
-          { lineItem: "Revenue from Operations", value: 254623 },
-          { lineItem: "Operating Profit / EBITDA", value: 45885 },
-          { lineItem: "Net Profit for the period (PAT)", value: 19101 },
-          { lineItem: "Diluted Earnings per Share (in ₹)", value: 14.12 },
+          { lineItem: "Revenue from Operations", value: profile.qFiling.rev },
+          { lineItem: "Operating Profit / EBITDA", value: profile.qFiling.ebitda },
+          { lineItem: "Net Profit for the period (PAT)", value: profile.qFiling.pat },
+          { lineItem: "Diluted Earnings per Share (in ₹)", value: profile.qFiling.eps },
         ],
       };
 
@@ -153,14 +240,14 @@ export async function POST(req: NextRequest) {
         {
           field: "revenue",
           label: "Revenue",
-          estimateValueCr: 248000,
+          estimateValueCr: profile.qEstimates.rev,
           basis: "consolidated",
           period: "Q2 FY26",
         },
         {
           field: "operatingProfit",
           label: "EBITDA",
-          estimateValueCr: 44200,
+          estimateValueCr: profile.qEstimates.ebitda,
           basis: "consolidated",
           period: "Q2 FY26",
         },

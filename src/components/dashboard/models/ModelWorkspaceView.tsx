@@ -18,7 +18,16 @@ import {
   ChevronRight,
   HelpCircle,
   Copy,
+  ChevronDown,
 } from "lucide-react";
+
+export const AVAILABLE_MODELS = [
+  { ticker: "BHARTIARTL", name: "Bharti Airtel Limited" },
+  { ticker: "RELIANCE", name: "Reliance Industries Limited" },
+  { ticker: "TCS", name: "Tata Consultancy Services Limited" },
+  { ticker: "INFY", name: "Infosys Limited" },
+  { ticker: "HDFCBANK", name: "HDFC Bank Limited" },
+];
 
 interface ModelWorkspaceViewProps {
   initialTicker?: string;
@@ -53,14 +62,17 @@ export function ModelWorkspaceView({
   const [evidenceMarkdown, setEvidenceMarkdown] = useState<string | null>(null);
   const [selectedCitation, setSelectedCitation] = useState<any>(null);
   const [copiedHash, setCopiedHash] = useState(false);
+  const [isModelSwitcherOpen, setIsModelSwitcherOpen] = useState(false);
 
   // Initialize or upload model
-  const initializeModel = async (file?: File) => {
+  const initializeModel = async (file?: File, targetTicker?: string, targetCompany?: string) => {
+    const activeTicker = targetTicker || ticker;
+    const activeCompany = targetCompany || companyName;
     setLoading(true);
     try {
       const formData = new FormData();
-      formData.append("ticker", ticker);
-      formData.append("companyName", companyName);
+      formData.append("ticker", activeTicker);
+      formData.append("companyName", activeCompany);
       formData.append("tenantId", "org_institutional");
       if (file) {
         formData.append("file", file);
@@ -76,6 +88,8 @@ export function ModelWorkspaceView({
         setSessionId(data.sessionId);
         setFileName(data.fileName);
         setOriginalHash(data.originalHash);
+        setTicker(data.ticker || activeTicker);
+        setCompanyName(data.companyName || activeCompany);
 
         // Auto-generate proposals on init
         await loadProposals(data.sessionId);
@@ -237,8 +251,11 @@ export function ModelWorkspaceView({
   };
 
   useEffect(() => {
-    initializeModel();
-  }, []);
+    setTicker(initialTicker);
+    setCompanyName(initialCompanyName);
+    setFileName(`${initialTicker.toLowerCase()}_model.xlsx`);
+    initializeModel(undefined, initialTicker, initialCompanyName);
+  }, [initialTicker, initialCompanyName]);
 
   const proposals = activeBranch?.proposals || [];
   const impact = activeBranch?.combinedImpact;
@@ -256,9 +273,47 @@ export function ModelWorkspaceView({
             <GitPullRequest className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-lg font-bold tracking-tight text-white">{ticker}</h1>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium border border-slate-700">
+            <div className="flex items-center space-x-2 relative">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsModelSwitcherOpen(!isModelSwitcherOpen)}
+                  className="flex items-center space-x-1.5 px-2 py-0.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-white font-bold tracking-tight text-lg transition-colors"
+                  title="Switch Company Model"
+                >
+                  <span>{ticker}</span>
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                </button>
+
+                {isModelSwitcherOpen && (
+                  <div className="absolute top-full left-0 mt-1 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1 z-50">
+                    <div className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-slate-400 font-bold border-b border-slate-800">
+                      Switch Financial Model
+                    </div>
+                    {AVAILABLE_MODELS.map((m) => (
+                      <button
+                        key={m.ticker}
+                        type="button"
+                        onClick={() => {
+                          setIsModelSwitcherOpen(false);
+                          setTicker(m.ticker);
+                          setCompanyName(m.name);
+                          setFileName(`${m.ticker.toLowerCase()}_model.xlsx`);
+                          initializeModel(undefined, m.ticker, m.name);
+                        }}
+                        className={`w-full text-left px-3 py-2 flex items-center justify-between text-xs hover:bg-slate-800 transition-colors ${
+                          m.ticker === ticker ? "text-emerald-400 font-semibold bg-emerald-500/10" : "text-slate-300"
+                        }`}
+                      >
+                        <span className="font-bold">{m.ticker}</span>
+                        <span className="text-[11px] text-slate-400 truncate max-w-[140px]">{m.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 font-medium border border-slate-700">
                 {companyName}
               </span>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold border border-emerald-500/30 flex items-center space-x-1">
@@ -267,7 +322,7 @@ export function ModelWorkspaceView({
               </span>
             </div>
             <div className="flex items-center space-x-3 text-xs text-slate-400 mt-0.5">
-              <span>File: <strong className="text-slate-300 font-mono">{fileName || "reliance_model.xlsx"}</strong></span>
+              <span>File: <strong className="text-slate-300 font-mono">{fileName || `${(ticker || "model").toLowerCase()}_model.xlsx`}</strong></span>
               <span>·</span>
               <button
                 onClick={() => {
@@ -278,7 +333,7 @@ export function ModelWorkspaceView({
                 className="flex items-center space-x-1 hover:text-slate-200 transition-colors"
                 title="Click to copy full SHA-256 hash"
               >
-                <span>SHA-256: <strong className="font-mono text-slate-300">{originalHash.substring(0, 10)}...</strong></span>
+                <span>SHA-256: <strong className="font-mono text-slate-300">{originalHash ? `${originalHash.substring(0, 10)}...` : "calculating..."}</strong></span>
                 <Copy className="w-3 h-3 ml-0.5 text-slate-500" />
                 {copiedHash && <span className="text-emerald-400 font-bold text-[10px]">Copied!</span>}
               </button>

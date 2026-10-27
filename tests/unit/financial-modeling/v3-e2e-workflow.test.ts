@@ -5,7 +5,7 @@ import {
   ResultsFilingExtractor,
   ReconciliationEngine,
   BasisGuardViolationError,
-  QuarterlyResultsFiling,
+  RawFilingInput,
 } from "@equigen/results-pipeline";
 import { ProposalGenerator } from "@equigen/proposal-agent";
 import { ExcelModelExporter } from "@equigen/model-engine";
@@ -68,7 +68,7 @@ describe("EquiGen V3: Full End-to-End Workflow Integration Test", () => {
     expect(branch).toBeDefined();
 
     // 2. Extract Quarterly Results Event from filing
-    const sampleFiling: QuarterlyResultsFiling = {
+    const sampleFiling: RawFilingInput = {
       ticker: "TCS",
       companyName: "Tata Consultancy Services Ltd",
       exchange: "BSE",
@@ -158,7 +158,7 @@ describe("EquiGen V3: Full End-to-End Workflow Integration Test", () => {
     session.auditTrail.logAction({
       tenantId: session.tenantId,
       modelId: session.ticker,
-      action: "version_committed",
+      action: "branch_committed",
       actor: { id: "analyst_rajesh", name: "Rajesh Sharma", role: "analyst" },
       payload: {
         versionId: commit.versionId,
@@ -168,7 +168,7 @@ describe("EquiGen V3: Full End-to-End Workflow Integration Test", () => {
 
     const auditIntegrity = session.auditTrail.verifyIntegrity();
     expect(auditIntegrity.valid).toBe(true);
-    expect(auditIntegrity.tamperedRecordId).toBeUndefined();
+    expect(auditIntegrity.compromisedIndex).toBeUndefined();
 
     // 8. Generate Verifiable Institutional Evidence Pack
     const evidencePack = EvidencePackGenerator.generatePack({
@@ -199,7 +199,7 @@ describe("EquiGen V3: Full End-to-End Workflow Integration Test", () => {
         metric: p.metricName,
         oldValue: p.oldValue,
         finalValue: p.newValue,
-        decision: (p.id === firstProp.id ? "accepted" : "rejected") as const,
+        decision: (p.id === firstProp.id ? "accepted" : "rejected") as "accepted" | "rejected",
         rationale: p.rationale,
         citations: p.citations,
         uncertainty: p.uncertainty,
@@ -239,7 +239,7 @@ describe("EquiGen V3: Full End-to-End Workflow Integration Test", () => {
     expect(exportedBuffer.length).toBeGreaterThan(0);
 
     const exportedWb = new ExcelJS.Workbook();
-    await exportedWb.xlsx.load(exportedBuffer);
+    await exportedWb.xlsx.load(exportedBuffer as unknown as Parameters<typeof exportedWb.xlsx.load>[0]);
     expect(exportedWb.getWorksheet("Change Log & Audit")).toBeDefined();
     expect(exportedWb.getWorksheet("Model")).toBeDefined();
 
@@ -249,7 +249,7 @@ describe("EquiGen V3: Full End-to-End Workflow Integration Test", () => {
   });
 
   it("enforces fail-closed basis guard on mixed reporting bases", () => {
-    const filing1: QuarterlyResultsFiling = {
+    const filing1: RawFilingInput = {
       ticker: "TCS",
       companyName: "TCS Ltd",
       exchange: "NSE",

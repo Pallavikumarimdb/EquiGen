@@ -906,6 +906,66 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
   const ticker = reportData?.company?.ticker || undefined;
 
+  const resolveConsistentTickerAndCompany = (rawTicker?: string, rawCompanyName?: string) => {
+    const cleanTicker = (rawTicker || "").trim().toUpperCase();
+    const cleanCompany = (rawCompanyName || "").trim();
+
+    const TICKER_MAP: Record<string, { ticker: string; name: string }> = {
+      RELIANCE: { ticker: "RELIANCE", name: "Reliance Industries Limited" },
+      BHARTIARTL: { ticker: "BHARTIARTL", name: "Bharti Airtel Limited" },
+      TCS: { ticker: "TCS", name: "Tata Consultancy Services Limited" },
+      INFY: { ticker: "INFY", name: "Infosys Limited" },
+      HDFCBANK: { ticker: "HDFCBANK", name: "HDFC Bank Limited" },
+      ICICIBANK: { ticker: "ICICIBANK", name: "ICICI Bank Limited" },
+      SBIN: { ticker: "SBIN", name: "State Bank of India" },
+      ITC: { ticker: "ITC", name: "ITC Limited" },
+      LT: { ticker: "LT", name: "Larsen & Toubro Limited" },
+      POCL: { ticker: "POCL", name: "Pondy Oxides And Chemicals Limited" },
+      ZOMATO: { ticker: "ZOMATO", name: "Zomato Limited" },
+      TATAPOWER: { ticker: "TATAPOWER", name: "Tata Power Company Limited" },
+      DMART: { ticker: "DMART", name: "Avenue Supermarts Limited (DMart)" },
+    };
+
+    if (cleanTicker && TICKER_MAP[cleanTicker]) {
+      return {
+        ticker: TICKER_MAP[cleanTicker].ticker,
+        companyName: cleanCompany || TICKER_MAP[cleanTicker].name,
+      };
+    }
+
+    if (cleanCompany) {
+      const lower = cleanCompany.toLowerCase();
+      for (const entry of Object.values(TICKER_MAP)) {
+        if (
+          lower.includes(entry.name.toLowerCase()) ||
+          lower.includes(entry.ticker.toLowerCase()) ||
+          (entry.ticker === "BHARTIARTL" && lower.includes("airtel")) ||
+          (entry.ticker === "RELIANCE" && lower.includes("reliance")) ||
+          (entry.ticker === "TCS" && lower.includes("tata consultancy")) ||
+          (entry.ticker === "INFY" && lower.includes("infosys")) ||
+          (entry.ticker === "HDFCBANK" && lower.includes("hdfc"))
+        ) {
+          return {
+            ticker: entry.ticker,
+            companyName: cleanCompany.length > 3 ? cleanCompany : entry.name,
+          };
+        }
+      }
+    }
+
+    if (cleanTicker && cleanTicker !== "TICKER") {
+      return {
+        ticker: cleanTicker,
+        companyName: cleanCompany || `${cleanTicker} Ltd.`,
+      };
+    }
+
+    return {
+      ticker: "RELIANCE",
+      companyName: "Reliance Industries Limited",
+    };
+  };
+
   const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "models") => {
     setActiveViewMode(mode);
     if (activeReportId) {
@@ -993,10 +1053,15 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         ) : activeViewMode === "models" ? (
           /* V3 Model Review & Version Control Environment */
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-slate-950 animate-fadeIn">
-            <ModelWorkspaceView
-              initialTicker={companyName ? (companyName.includes(" ") ? "RELIANCE" : companyName) : "RELIANCE"}
-              initialCompanyName={companyName || "Reliance Industries Limited"}
-            />
+            {(() => {
+              const modelMeta = resolveConsistentTickerAndCompany(ticker, companyName);
+              return (
+                <ModelWorkspaceView
+                  initialTicker={modelMeta.ticker}
+                  initialCompanyName={modelMeta.companyName}
+                />
+              );
+            })()}
           </main>
         ) : activeViewMode === "report" || (!activeReportId && !reportData && history.length === 0) ? (
           /* Unified Report View & Universe Empty State: Complete Equity Research Report Page */
