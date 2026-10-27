@@ -129,3 +129,92 @@ export async function parseExcelFileToSheets(
 
   return parsedSheets;
 }
+
+function colIdxToLetter(idx: number): string {
+  let temp = idx;
+  let letter = "";
+  while (temp >= 0) {
+    letter = String.fromCharCode((temp % 26) + 65) + letter;
+    temp = Math.floor(temp / 26) - 1;
+  }
+  return letter;
+}
+
+/**
+ * Parses a user-uploaded Microsoft Excel (.xlsx / .xls) workbook into
+ * EquiGen's full-fidelity multi-column 2D InteractiveExcelGrid model.
+ */
+export async function parseExcelFileToWorkbookModel(
+  file: File
+): Promise<import("./financialModelData").ExcelWorkbookModel> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const arrayBuffer = await file.arrayBuffer();
+  await wb.xlsx.load(arrayBuffer);
+
+  const parsedWb: import("./financialModelData").ExcelWorkbookModel = {};
+
+  wb.eachSheet((worksheet) => {
+    const sheetData: Record<string, import("./financialModelData").ExcelCellData> = {};
+    const colsSet = new Set<string>();
+    let maxRow = 1;
+
+    worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber > 500) return;
+      if (rowNumber > maxRow) maxRow = rowNumber;
+
+      row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+        if (colNumber > 26) return;
+        const colLetter = colIdxToLetter(colNumber - 1);
+        colsSet.add(colLetter);
+        const coord = `${colLetter}${rowNumber}`;
+
+        let val: string | number = "";
+        let form: string | undefined = undefined;
+
+        if (cell.value != null) {
+          if (typeof cell.value === "object" && "result" in cell.value) {
+            const res = cell.value as { result?: unknown; formula?: unknown };
+            val = res.result != null ? String(res.result) : "";
+            form = res.formula ? `=${String(res.formula)}` : undefined;
+          } else if (typeof cell.value === "object" && "richText" in cell.value) {
+            const rt = cell.value as { richText: Array<{ text?: string }> };
+            val = rt.richText.map((t) => t.text || "").join("");
+          } else if (typeof cell.value === "number") {
+            val = cell.value;
+          } else {
+            val = String(cell.value);
+          }
+        }
+
+        sheetData[coord] = {
+          value: val,
+          formula: form,
+          isBold: rowNumber === 1 || Boolean(cell.font?.bold),
+          align: typeof val === "number" ? "right" : "left",
+        };
+      });
+    });
+
+    const sortedCols = Array.from(colsSet).sort((a, b) => {
+      const idxA = a.charCodeAt(0);
+      const idxB = b.charCodeAt(0);
+      return idxA - idxB;
+    });
+
+    if (sortedCols.length === 0) sortedCols.push("A", "B", "C", "D", "E");
+
+    parsedWb[worksheet.name] = {
+      name: worksheet.name,
+      columns: sortedCols,
+      columnHeaders: {},
+      data: sheetData,
+      rowCount: Math.max(maxRow + 5, 25),
+      colCount: sortedCols.length,
+      modifiedCount: 0,
+    };
+  });
+
+  return parsedWb;
+}
+

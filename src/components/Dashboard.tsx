@@ -527,10 +527,14 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     if (baseModelFile) {
       try {
         localStorage.setItem(`equigen_starter_template_${derivedTicker}`, "custom_upload");
-        import("./dashboard/workspace/excelParser").then(async ({ parseExcelFileToSheets }) => {
+        import("./dashboard/workspace/excelParser").then(async ({ parseExcelFileToSheets, parseExcelFileToWorkbookModel }) => {
           const parsed = await parseExcelFileToSheets(baseModelFile);
           if (parsed && Object.keys(parsed).length > 0) {
             localStorage.setItem(`equigen_workbook_${derivedTicker}`, JSON.stringify(parsed));
+          }
+          const gridModel = await parseExcelFileToWorkbookModel(baseModelFile);
+          if (gridModel && Object.keys(gridModel).length > 0) {
+            localStorage.setItem(`equigen_excel_grid_${derivedTicker}`, JSON.stringify(gridModel));
           }
         }).catch((err) => console.warn("Failed to parse base model in background", err));
       } catch (e) {

@@ -608,14 +608,18 @@ function CompanyWorkspace({
 
       if (ext === "xlsx" || ext === "xls") {
         try {
-          const { parseExcelFileToSheets } = await import("../workspace/excelParser");
+          const { parseExcelFileToSheets, parseExcelFileToWorkbookModel } = await import("../workspace/excelParser");
           const parsed = await parseExcelFileToSheets(file);
           if (parsed && Object.keys(parsed).length > 0) {
             localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
-            setWorkbookReloadKey((k) => k + 1);
-            setActiveNodeId(newId);
-            setActiveSubTab("workbook");
           }
+          const gridModel = await parseExcelFileToWorkbookModel(file);
+          if (gridModel && Object.keys(gridModel).length > 0) {
+            localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
+          }
+          setWorkbookReloadKey((k) => k + 1);
+          setActiveNodeId(newId);
+          setActiveSubTab("workbook");
         } catch (_e) {}
       }
     }
@@ -630,14 +634,18 @@ function CompanyWorkspace({
 
     if (ext === "xlsx" || ext === "xls") {
       try {
-        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
+        const { parseExcelFileToSheets, parseExcelFileToWorkbookModel } = await import("../workspace/excelParser");
         const parsed = await parseExcelFileToSheets(file);
         if (parsed && Object.keys(parsed).length > 0) {
           localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
-          setWorkbookReloadKey((k) => k + 1);
-          setActiveNodeId(nodeId);
-          setActiveSubTab("workbook");
         }
+        const gridModel = await parseExcelFileToWorkbookModel(file);
+        if (gridModel && Object.keys(gridModel).length > 0) {
+          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
+        }
+        setWorkbookReloadKey((k) => k + 1);
+        setActiveNodeId(nodeId);
+        setActiveSubTab("workbook");
       } catch (err) {
         console.error("Failed to parse replacement Excel file:", err);
       }
@@ -661,12 +669,16 @@ function CompanyWorkspace({
 
     if (ext === "xlsx" || ext === "xls") {
       try {
-        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
+        const { parseExcelFileToSheets, parseExcelFileToWorkbookModel } = await import("../workspace/excelParser");
         const parsed = await parseExcelFileToSheets(file);
         if (parsed && Object.keys(parsed).length > 0) {
           localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
-          setWorkbookReloadKey((k) => k + 1);
         }
+        const gridModel = await parseExcelFileToWorkbookModel(file);
+        if (gridModel && Object.keys(gridModel).length > 0) {
+          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
+        }
+        setWorkbookReloadKey((k) => k + 1);
       } catch (err) {
         console.error("Failed to parse uploaded Excel file:", err);
       }
