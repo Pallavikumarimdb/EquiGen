@@ -1057,6 +1057,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
             <WorkspaceView
               onOpenNewResearch={() => setIsNewResearchOpen(true)}
+              onNavigateToCopilot={(prompt) => {
+                setActiveViewMode("copilot");
+              }}
             />
           </main>
         ) : activeViewMode === "copilot" ? (

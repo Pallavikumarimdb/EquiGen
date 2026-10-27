@@ -20,6 +20,7 @@ import {
   WorkspaceFileSidebar,
   type FileTreeNode,
 } from "../workspace/WorkspaceFileSidebar";
+import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 
@@ -251,35 +252,33 @@ function OverviewTab({ ticker }: { ticker: string }) {
   );
 }
 
-// ─── Workbook sub-tab (stub — P3 will build the full diff viewer) ─────────────
+function parseSheetFromNodeId(nodeId: string | null): string | undefined {
+  if (!nodeId) return undefined;
+  if (nodeId.endsWith("-pl")) return "P&L";
+  if (nodeId.endsWith("-bs")) return "Balance Sheet";
+  if (nodeId.endsWith("-cf")) return "Cash Flow";
+  if (nodeId.endsWith("-ass")) return "Assumptions";
+  return undefined;
+}
 
-function WorkbookTab({ ticker, activeNodeId }: { ticker: string; activeNodeId: string | null }) {
+// ─── Workbook sub-tab (Split Diff Viewer) ─────────────────────────────────────
+
+function WorkbookTab({
+  ticker,
+  activeNodeId,
+  onAskCopilot,
+}: {
+  ticker: string;
+  activeNodeId: string | null;
+  onAskCopilot?: (query: string) => void;
+}) {
+  const selectedSheet = parseSheetFromNodeId(activeNodeId);
   return (
-    <div className="flex-1 flex items-center justify-center bg-[#FAF8F5] p-6">
-      <div className="text-center max-w-sm space-y-3 bg-white border border-[#E3DFD5] rounded-3xl p-8 shadow-sm">
-        <div className="w-12 h-12 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center mx-auto">
-          <FileSpreadsheet className="w-6 h-6" />
-        </div>
-        <h3 className="text-sm font-extrabold text-[#1A1917]">Workbook Diff Viewer</h3>
-        <p className="text-xs text-[#7A7569] leading-relaxed">
-          {activeNodeId
-            ? `Showing: ${activeNodeId.split("-").slice(1).join(" › ")}`
-            : `Select a sheet from the sidebar to open it in the workbook viewer.`}
-          <br />
-          <span className="text-violet-600 font-semibold">Side-by-side v1 ↔ v2 diff</span> with
-          cell value + formula toggle — building in Phase 3.
-        </p>
-        <div className="flex items-center justify-center gap-2 pt-1">
-          <span className="text-[10px] bg-[#F4F1EA] border border-[#E3DFD5] px-2.5 py-1.5 rounded-lg text-[#7A7569] font-medium">
-            {ticker}_Model_v1.xlsx
-          </span>
-          <span className="text-[#B5B0A6] text-xs">↔</span>
-          <span className="text-[10px] bg-violet-50 border border-violet-200 px-2.5 py-1.5 rounded-lg text-violet-700 font-medium">
-            {ticker}_Model_v2.xlsx
-          </span>
-        </div>
-      </div>
-    </div>
+    <WorkbookDiffViewer
+      ticker={ticker}
+      selectedSheet={selectedSheet}
+      onAskCopilot={onAskCopilot}
+    />
   );
 }
 
@@ -454,7 +453,15 @@ function ReportTab({ ticker }: { ticker: string }) {
 
 // ─── Company workspace (sidebar + sub-tabs) ───────────────────────────────────
 
-function CompanyWorkspace({ ticker, name }: { ticker: string; name: string }) {
+function CompanyWorkspace({
+  ticker,
+  name,
+  onNavigateToCopilot,
+}: {
+  ticker: string;
+  name: string;
+  onNavigateToCopilot?: (prompt?: string) => void;
+}) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("overview");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const tree = buildTree(ticker);
@@ -510,7 +517,15 @@ function CompanyWorkspace({ ticker, name }: { ticker: string; name: string }) {
         {/* Tab content */}
         <div className="flex-1 flex overflow-hidden">
           {activeSubTab === "overview" && <OverviewTab ticker={ticker} />}
-          {activeSubTab === "workbook" && <WorkbookTab ticker={ticker} activeNodeId={activeNodeId} />}
+          {activeSubTab === "workbook" && (
+            <WorkbookTab
+              ticker={ticker}
+              activeNodeId={activeNodeId}
+              onAskCopilot={(query) => {
+                if (onNavigateToCopilot) onNavigateToCopilot(query);
+              }}
+            />
+          )}
           {activeSubTab === "changelog" && <ChangeLogTab ticker={ticker} />}
           {activeSubTab === "report" && <ReportTab ticker={ticker} />}
           {activeSubTab === "notes" && <NotesTab ticker={ticker} />}
@@ -524,9 +539,10 @@ function CompanyWorkspace({ ticker, name }: { ticker: string; name: string }) {
 
 interface WorkspaceViewProps {
   onOpenNewResearch?: () => void;
+  onNavigateToCopilot?: (prompt?: string) => void;
 }
 
-export function WorkspaceView({ onOpenNewResearch }: WorkspaceViewProps) {
+export function WorkspaceView({ onOpenNewResearch, onNavigateToCopilot }: WorkspaceViewProps) {
   const [activeTabTicker, setActiveTabTicker] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<CompanyTabDef[]>([SAMPLE_TABS[0]]);
 
@@ -595,7 +611,12 @@ export function WorkspaceView({ onOpenNewResearch }: WorkspaceViewProps) {
 
       {/* ── Content ──────────────────────────────────────────────────────── */}
       {activeDef ? (
-        <CompanyWorkspace key={activeDef.ticker} ticker={activeDef.ticker} name={activeDef.name} />
+        <CompanyWorkspace
+          key={activeDef.ticker}
+          ticker={activeDef.ticker}
+          name={activeDef.name}
+          onNavigateToCopilot={onNavigateToCopilot}
+        />
       ) : (
         /* Empty state */
         <div className="flex-1 flex flex-col items-center justify-center gap-8 p-8">
