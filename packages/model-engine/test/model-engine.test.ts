@@ -6,7 +6,7 @@ import {
   ModelVersionStore,
   ExcelModelExporter,
   ModelProposal,
-} from "../src/index.js";
+} from "../src/index";
 
 /**
  * Helper to build an in-memory analyst financial model workbook for testing

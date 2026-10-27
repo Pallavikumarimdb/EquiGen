@@ -3,7 +3,7 @@
  * Prevents unreasonable LLM inputs from reaching the calculation engine.
  */
 
-import { DriverCategory, PlausibilityBound } from "./types.js";
+import { DriverCategory, PlausibilityBound } from "./types";
 
 export const DEFAULT_PLAUSIBILITY_BOUNDS: Record<DriverCategory, PlausibilityBound> = {
   revenue_growth: {

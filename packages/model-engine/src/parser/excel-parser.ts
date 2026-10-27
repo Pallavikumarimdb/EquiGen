@@ -10,8 +10,8 @@ import {
   CellRole,
   CellValue,
   ModelIngestionResult,
-} from "../types.js";
-import { CalculationEngine } from "../engine/calculation-engine.js";
+} from "../types";
+import { CalculationEngine } from "../engine/calculation-engine";
 
 export class ExcelModelParser {
   /**

@@ -4,8 +4,8 @@
  */
 
 import { ParsedCell } from "@equigen/model-engine";
-import { DriverProposal, ProposalValidationResult } from "./types.js";
-import { PlausibilityAuditor } from "./plausibility-bounds.js";
+import { DriverProposal, ProposalValidationResult } from "./types";
+import { PlausibilityAuditor } from "./plausibility-bounds";
 
 export class ProposalValidator {
   /**

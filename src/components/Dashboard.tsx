@@ -11,6 +11,7 @@ import { UnifiedReportView } from "./dashboard/views/UnifiedReportView";
 import { StockScreener } from "./dashboard/StockScreener";
 import { AlertToast } from "./dashboard/events/AlertToast";
 import { EventFeedLanes } from "./dashboard/events/EventFeedLanes";
+import { ModelWorkspaceView } from "./dashboard/models/ModelWorkspaceView";
 import {
   DashboardHistoryItem,
   UserSessionProfile,
@@ -29,14 +30,14 @@ import {
 
 interface DashboardProps {
   initialReportId?: string;
-  initialViewMode?: "report" | "agent" | "screener" | "events";
+  initialViewMode?: "report" | "agent" | "screener" | "events" | "models";
 }
 
 export default function Dashboard({ initialReportId, initialViewMode = "report" }: DashboardProps) {
   const router = useRouter();
 
-  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events)
-  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events">(initialViewMode);
+  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Models)
+  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "models">(initialViewMode);
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("split");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
@@ -68,10 +69,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
   // URL Synchronization Helper (shallow SPA update without triggering Next.js route remount)
-  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events") => {
+  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "models") => {
     if (typeof window === "undefined") return;
 
-    if (mode === "screener" || mode === "events") {
+    if (mode === "screener" || mode === "events" || mode === "models") {
       return;
     }
 
@@ -905,7 +906,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
   const ticker = reportData?.company?.ticker || undefined;
 
-  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events") => {
+  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "models") => {
     setActiveViewMode(mode);
     if (activeReportId) {
       syncUrl(activeReportId, mode);
@@ -988,6 +989,14 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
             <div className="max-w-7xl w-full mx-auto">
               <EventFeedLanes />
             </div>
+          </main>
+        ) : activeViewMode === "models" ? (
+          /* V3 Model Review & Version Control Environment */
+          <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-slate-950 animate-fadeIn">
+            <ModelWorkspaceView
+              initialTicker={companyName ? (companyName.includes(" ") ? "RELIANCE" : companyName) : "RELIANCE"}
+              initialCompanyName={companyName || "Reliance Industries Limited"}
+            />
           </main>
         ) : activeViewMode === "report" || (!activeReportId && !reportData && history.length === 0) ? (
           /* Unified Report View & Universe Empty State: Complete Equity Research Report Page */

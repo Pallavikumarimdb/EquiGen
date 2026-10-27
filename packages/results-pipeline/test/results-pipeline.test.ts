@@ -6,7 +6,7 @@ import {
   BasisGuardViolationError,
   UnitNormalizer,
   ModelEstimateInput,
-} from "../src/index.js";
+} from "../src/index";
 
 describe("EquiGen V3: @equigen/results-pipeline Core Test Suite", () => {
   const sampleRelianceFiling = {

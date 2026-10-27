@@ -5,7 +5,7 @@ import {
   TenantAccessViolationError,
   RolePermissionViolationError,
   EvidencePackGenerator,
-} from "../src/index.js";
+} from "../src/index";
 
 describe("EquiGen V3: @equigen/evidence-pack Core Test Suite", () => {
   it("AC-16: Maintains immutable cryptographic hash chain and detects any record tampering", () => {

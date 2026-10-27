@@ -25,6 +25,18 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@equigen/model-engine": [
+        "./packages/model-engine/src"
+      ],
+      "@equigen/results-pipeline": [
+        "./packages/results-pipeline/src"
+      ],
+      "@equigen/proposal-agent": [
+        "./packages/proposal-agent/src"
+      ],
+      "@equigen/evidence-pack": [
+        "./packages/evidence-pack/src"
       ]
     }
   },

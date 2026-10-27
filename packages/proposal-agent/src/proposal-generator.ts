@@ -10,8 +10,8 @@ import {
   ExtractedFinancialField,
   FieldVariance,
 } from "@equigen/results-pipeline";
-import { ConfirmedDriverCell, DriverProposal } from "./types.js";
-import { ProposalValidator } from "./validator.js";
+import { ConfirmedDriverCell, DriverProposal } from "./types";
+import { ProposalValidator } from "./validator";
 
 export class ProposalGenerator {
   /**

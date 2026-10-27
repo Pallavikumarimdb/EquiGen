@@ -9,7 +9,7 @@ import {
   ProposalEvidenceItem,
   ValuationImpactSummary,
   AuditRecord,
-} from "./types.js";
+} from "./types";
 
 export class EvidencePackGenerator {
   /**

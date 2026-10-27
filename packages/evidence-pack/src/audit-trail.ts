@@ -4,7 +4,7 @@
  */
 
 import crypto from "crypto";
-import { AuditRecord, AuditAction, AuditActor } from "./types.js";
+import { AuditRecord, AuditAction, AuditActor } from "./types";
 
 export class AuditTrailService {
   private records: AuditRecord[] = [];

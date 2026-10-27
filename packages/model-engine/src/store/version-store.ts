@@ -12,8 +12,8 @@ import {
   SemanticDiffSummary,
   SemanticCellDiff,
   CombinedValuationImpact,
-} from "../types.js";
-import { CalculationEngine } from "../engine/calculation-engine.js";
+} from "../types";
+import { CalculationEngine } from "../engine/calculation-engine";
 
 export interface BranchState {
   id: string;

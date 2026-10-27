@@ -22,6 +22,10 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,md}\""
   },
   "dependencies": {
+    "@equigen/model-engine": "workspace:*",
+    "@equigen/results-pipeline": "workspace:*",
+    "@equigen/proposal-agent": "workspace:*",
+    "@equigen/evidence-pack": "workspace:*",
     "@langchain/anthropic": "^1.5.12",
     "@langchain/core": "^1.2.17",
     "@langchain/groq": "^1.3.1",

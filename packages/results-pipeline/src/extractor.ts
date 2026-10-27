@@ -10,9 +10,9 @@ import {
   ReportingBasis,
   FinancialUnit,
   Citation,
-} from "./types.js";
-import { BasisGuard } from "./basis-guard.js";
-import { UnitNormalizer } from "./unit-normalizer.js";
+} from "./types";
+import { BasisGuard } from "./basis-guard";
+import { UnitNormalizer } from "./unit-normalizer";
 
 export interface RawFilingInput {
   ticker: string;

@@ -5,7 +5,7 @@ import {
   PlausibilityAuditor,
   ConfirmedDriverCell,
   DriverProposal,
-} from "../src/index.js";
+} from "../src/index";
 import { ParsedCell } from "@equigen/model-engine";
 import { ResultsFilingExtractor, ReconciliationEngine } from "@equigen/results-pipeline";
 

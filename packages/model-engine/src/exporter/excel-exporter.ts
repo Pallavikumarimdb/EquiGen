@@ -4,7 +4,7 @@
  */
 
 import ExcelJS from "exceljs";
-import { ModelVersionCommit, ParsedCell } from "../types.js";
+import { ModelVersionCommit, ParsedCell } from "../types";
 
 export class ExcelModelExporter {
   /**

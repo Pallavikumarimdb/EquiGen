@@ -3,7 +3,7 @@
  * Enforces strict tenant data isolation and role boundaries.
  */
 
-import { UserRole, AuditActor } from "./types.js";
+import { UserRole, AuditActor } from "./types";
 
 export class TenantAccessViolationError extends Error {
   constructor(message: string) {

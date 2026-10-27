@@ -3,7 +3,7 @@
  * Handles Crores, Lakhs, Thousands, absolute INR, and per-share conversions.
  */
 
-import { FinancialUnit } from "./types.js";
+import { FinancialUnit } from "./types";
 
 export class UnitNormalizer {
   /**

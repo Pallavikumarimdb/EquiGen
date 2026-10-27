@@ -3,7 +3,7 @@
  * Strictly enforces that consolidated and standalone figures are never mixed.
  */
 
-import { ReportingBasis, ExtractedFinancialField } from "./types.js";
+import { ReportingBasis, ExtractedFinancialField } from "./types";
 
 export class BasisGuardViolationError extends Error {
   constructor(message: string) {

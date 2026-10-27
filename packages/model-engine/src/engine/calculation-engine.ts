@@ -9,8 +9,8 @@ import {
   IntegrityCheckResult,
   CombinedValuationImpact,
   ModelProposal,
-} from "../types.js";
-import { FormulaParser, evaluateAST, ASTNode } from "./formula-parser.js";
+} from "../types";
+import { FormulaParser, evaluateAST, ASTNode } from "./formula-parser";
 
 export interface RecalculationResult {
   updatedValues: Map<string, CellValue>;

@@ -24,6 +24,18 @@ importers:
 
   .:
     dependencies:
+      '@equigen/evidence-pack':
+        specifier: workspace:*
+        version: link:packages/evidence-pack
+      '@equigen/model-engine':
+        specifier: workspace:*
+        version: link:packages/model-engine
+      '@equigen/proposal-agent':
+        specifier: workspace:*
+        version: link:packages/proposal-agent
+      '@equigen/results-pipeline':
+        specifier: workspace:*
+        version: link:packages/results-pipeline
       '@langchain/anthropic':
         specifier: ^1.5.12
         version: 1.5.12(@langchain/core@1.2.17(openai@6.49.0(ws@8.21.3)(zod@3.25.76))(ws@8.21.3))

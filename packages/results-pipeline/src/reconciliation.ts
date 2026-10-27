@@ -9,8 +9,8 @@ import {
   ReconciliationReport,
   FieldVariance,
   VarianceVerdict,
-} from "./types.js";
-import { BasisGuard } from "./basis-guard.js";
+} from "./types";
+import { BasisGuard } from "./basis-guard";
 
 export class ReconciliationEngine {
   /**
