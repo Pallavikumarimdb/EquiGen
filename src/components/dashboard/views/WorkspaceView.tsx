@@ -944,9 +944,15 @@ export function WorkspaceView({
     return [];
   });
 
-  // Whenever initialTicker updates, ensure it is active and present in openTabs
+  const prevInitialTickerRef = useRef<string | null>(initialTicker || null);
+  const closedTickersRef = useRef<Set<string>>(new Set());
+
+  // Only open a tab automatically when initialTicker changes to a DIFFERENT company (e.g. user selected from sidebar)
   useEffect(() => {
-    if (initialTicker) {
+    if (initialTicker && initialTicker !== prevInitialTickerRef.current) {
+      prevInitialTickerRef.current = initialTicker;
+      closedTickersRef.current.delete(initialTicker);
+
       setOpenTabs((prev) => {
         const existing = prev.find((t) => t.ticker === initialTicker);
         if (existing) return prev;
@@ -963,17 +969,8 @@ export function WorkspaceView({
     }
   }, [initialTicker, initialCompanyName, coverageTabs]);
 
-  // If no tab is active but coverage has items, open the first coverage company
-  useEffect(() => {
-    if (!activeTabTicker && openTabs.length === 0 && coverageTabs.length > 0) {
-      const first = coverageTabs[0];
-      setOpenTabs([first]);
-      setActiveTabTicker(first.ticker);
-      onSelectCompany?.(first.ticker, first.name);
-    }
-  }, [activeTabTicker, openTabs.length, coverageTabs, onSelectCompany]);
-
   const openTab = (def: CompanyTabDef) => {
+    closedTickersRef.current.delete(def.ticker);
     if (!openTabs.find((t) => t.ticker === def.ticker)) {
       setOpenTabs((prev) => [...prev, def]);
     }
@@ -982,6 +979,7 @@ export function WorkspaceView({
   };
 
   const closeTab = (ticker: string) => {
+    closedTickersRef.current.add(ticker);
     const next = openTabs.filter((t) => t.ticker !== ticker);
     setOpenTabs(next);
     if (activeTabTicker === ticker) {
