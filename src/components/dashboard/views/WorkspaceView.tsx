@@ -868,6 +868,7 @@ interface WorkspaceViewProps {
   onAskAgent?: (prompt?: string) => void;
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
+  onSelectCompany?: (ticker: string, companyName: string) => void;
   initialTicker?: string;
   initialCompanyName?: string;
 }
@@ -877,6 +878,7 @@ export function WorkspaceView({
   onAskAgent,
   onNavigateToCopilot,
   onOpenReportTab,
+  onSelectCompany,
   initialTicker,
   initialCompanyName,
 }: WorkspaceViewProps) {
@@ -905,13 +907,18 @@ export function WorkspaceView({
       setOpenTabs((prev) => [...prev, def]);
     }
     setActiveTabTicker(def.ticker);
+    onSelectCompany?.(def.ticker, def.name);
   };
 
   const closeTab = (ticker: string) => {
     const next = openTabs.filter((t) => t.ticker !== ticker);
     setOpenTabs(next);
     if (activeTabTicker === ticker) {
-      setActiveTabTicker(next.length > 0 ? next[next.length - 1].ticker : null);
+      const fallback = next.length > 0 ? next[next.length - 1] : null;
+      setActiveTabTicker(fallback ? fallback.ticker : null);
+      if (fallback) {
+        onSelectCompany?.(fallback.ticker, fallback.name);
+      }
     }
   };
 
@@ -925,7 +932,10 @@ export function WorkspaceView({
           <button
             key={tab.ticker}
             id={`workspace-tab-${tab.ticker.toLowerCase()}`}
-            onClick={() => setActiveTabTicker(tab.ticker)}
+            onClick={() => {
+              setActiveTabTicker(tab.ticker);
+              onSelectCompany?.(tab.ticker, tab.name);
+            }}
             className={`group flex items-center gap-2 px-3.5 py-2 rounded-t-lg border border-b-0 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer select-none ${
               activeTabTicker === tab.ticker
                 ? "bg-[#FAF8F5] border-[#E3DFD5] text-[#1A1917] shadow-xs"

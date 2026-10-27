@@ -111,6 +111,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     setActiveReportId(null);
     setActiveSessionId(null);
     setCompanyName("");
+    setActiveTicker("");
     setReportData(null);
     setReportPdfBase64(null);
     setActiveReportStatus("draft");
@@ -283,6 +284,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           }
           if (existing.companyName) {
             setCompanyName(existing.companyName);
+            const resolved = resolveConsistentTickerAndCompany(existing.reportData?.company?.ticker, existing.companyName);
+            setActiveTicker(resolved.ticker);
           }
           if (existing.reportPdfBase64) {
             setReportPdfBase64(existing.reportPdfBase64);
@@ -353,6 +356,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           setActiveReportId(cleanTargetId);
           setActiveSessionId(cleanTargetId);
           setCompanyName(targetItem.companyName);
+          const resolved = resolveConsistentTickerAndCompany(targetItem.reportData?.company?.ticker, targetItem.companyName);
+          setActiveTicker(resolved.ticker);
           setReportData(targetItem.reportData);
           setReportPdfBase64(targetItem.reportPdfBase64);
           setActiveReportStatus(targetItem.status || "draft");
@@ -405,6 +410,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     } catch { }
     setActiveSessionId(cleanId);
     setCompanyName(item.companyName);
+    const resolved = resolveConsistentTickerAndCompany(item.reportData?.company?.ticker, item.companyName);
+    setActiveTicker(resolved.ticker);
     setReportData(item.reportData);
     setReportPdfBase64(item.reportPdfBase64);
     setActiveReportStatus(item.status || "draft");
@@ -574,6 +581,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     setActiveReportId(tempPlanId);
     setActiveSessionId(newSessionId);
     setCompanyName(compName);
+    setActiveTicker(derivedTicker);
     setReportData(null);
     setReportPdfBase64(null);
     setActiveReportStatus("running");
@@ -1001,7 +1009,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
   const { ticker: resolvedTicker, companyName: resolvedCompany } = resolveConsistentTickerAndCompany(
     activeTicker || reportData?.company?.ticker,
-    reportData?.company?.name
+    reportData?.company?.name || companyName
   );
 
   const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "workspace") => {
@@ -1112,6 +1120,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               initialTicker={resolvedTicker}
               initialCompanyName={resolvedCompany}
               onOpenNewResearch={() => setIsNewResearchOpen(true)}
+              onSelectCompany={(tickerSelected, nameSelected) => {
+                setActiveTicker(tickerSelected);
+                setCompanyName(nameSelected);
+              }}
               onAskAgent={(prompt) => {
                 if (prompt) setPendingAgentPrompt(prompt);
                 setActiveViewMode("agent");
