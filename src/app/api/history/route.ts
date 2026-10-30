@@ -98,11 +98,14 @@ export async function GET(req: NextRequest) {
         createdAt: true,
         goalText: true,
       },
-    }).catch(() => []);
+    }).catch((err) => {
+      console.warn("[/api/history] Failed to query active plans:", err);
+      return [];
+    });
 
-    // Auto-mark stale extraction jobs running for > 30 minutes as failed so they don't linger forever
+    // Auto-mark stale extraction jobs running for > 30 minutes in background (non-blocking)
     const staleCutoff = new Date(Date.now() - 30 * 60 * 1000);
-    await prisma.extractionJob.updateMany({
+    prisma.extractionJob.updateMany({
       where: {
         status: { in: ["running", "pending"] },
         updatedAt: { lt: staleCutoff },

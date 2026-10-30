@@ -234,8 +234,30 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
       // If coverage universe is completely empty (all reports were deleted or DB reset)
       if (uniqueItems.length === 0) {
-        setHistory([]);
-        resetToEmptyState();
+        setHistory((prev) => {
+          // If there are running/pending tasks in local state, DO NOT wipe history or reset to empty
+          const runningFromPrev = prev.filter(
+            (p) => p.status === "running" || p.status === "pending" || p.status === "throttled"
+          );
+          if (runningFromPrev.length > 0) {
+            return runningFromPrev;
+          }
+          // If active report is currently executing or launching, preserve state
+          if (
+            activeReportStatus === "running" ||
+            activeReportStatus === "pending" ||
+            activeReportStatus === "approved" ||
+            activeReportStatus === "throttled" ||
+            activeReportId?.startsWith("plan_") ||
+            activeReportId?.startsWith("job_") ||
+            loading
+          ) {
+            return prev;
+          }
+          // Only truly reset if user deleted everything and no active run is in flight
+          resetToEmptyState();
+          return [];
+        });
         return;
       }
 
@@ -297,6 +319,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         const isCurrentlyBusy =
           activeReportStatus === "running" ||
           activeReportStatus === "pending" ||
+          activeReportStatus === "approved" ||
+          activeReportStatus === "throttled" ||
           activeReportId.startsWith("plan_") ||
           activeReportId.startsWith("job_") ||
           loading;
@@ -316,6 +340,25 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               if (generatedReport.reportData) setReportData(generatedReport.reportData);
               if (generatedReport.companyName) setCompanyName(generatedReport.companyName);
               if (generatedReport.reportPdfBase64) setReportPdfBase64(generatedReport.reportPdfBase64);
+              return;
+            }
+          }
+
+          // If activeReportId was a temporary client plan ID and server has the real plan/report
+          if (activeReportId.startsWith("plan_")) {
+            const matchedPlanOrReport = uniqueItems.find(
+              (i) =>
+                !i.id.startsWith("plan_") &&
+                (i.companyName?.trim().toLowerCase() === companyName.trim().toLowerCase() ||
+                  (activeTicker && i.reportData?.company?.ticker?.trim().toUpperCase() === activeTicker.trim().toUpperCase()))
+            );
+            if (matchedPlanOrReport) {
+              const cleanMatchedId = matchedPlanOrReport.id.replace(/^rep_/, "");
+              setActiveReportId(cleanMatchedId);
+              setActiveReportStatus(matchedPlanOrReport.status || "running");
+              if (matchedPlanOrReport.reportData) setReportData(matchedPlanOrReport.reportData);
+              if (matchedPlanOrReport.companyName) setCompanyName(matchedPlanOrReport.companyName);
+              if (matchedPlanOrReport.reportPdfBase64) setReportPdfBase64(matchedPlanOrReport.reportPdfBase64);
               return;
             }
           }
@@ -351,7 +394,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         const targetItem = initialItem || runningItem || savedItem || (uniqueItems.length > 0 ? uniqueItems[0] : null);
 
         if (targetItem) {
-          const targetMode = initialReportId ? initialViewMode : activeViewMode;
+          const targetMode = targetItem.status === "running" || targetItem.status === "pending"
+            ? "agent"
+            : (initialReportId ? initialViewMode : activeViewMode);
           const cleanTargetId = targetItem.id.replace(/^rep_/, "");
           setActiveReportId(cleanTargetId);
           setActiveSessionId(cleanTargetId);
@@ -367,7 +412,16 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           setActiveViewMode(targetMode);
           syncUrl(cleanTargetId, targetMode);
         } else {
-          resetToEmptyState();
+          const isCurrentlyBusy =
+            activeReportStatus === "running" ||
+            activeReportStatus === "pending" ||
+            activeReportStatus === "approved" ||
+            activeReportStatus === "throttled" ||
+            (activeReportId && (activeReportId.startsWith("plan_") || activeReportId.startsWith("job_"))) ||
+            loading;
+          if (!isCurrentlyBusy) {
+            resetToEmptyState();
+          }
         }
       }
     } catch (err) {
@@ -669,24 +723,49 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         const plan = data.plan;
         if (plan && plan.id) {
           // Replace tempPlanId with real plan.id across history and active state
-          setHistory((prev) =>
-            prev.map((item) =>
-              item.id === tempPlanId
-                ? {
-                  ...item,
-                  id: plan.id,
-                  fileName: reportFileName,
-                  reportData: {
-                    ...(item.reportData as unknown as Record<string, unknown>),
-                    planId: plan.id,
+          setHistory((prev) => {
+            const hasTemp = prev.some((item) => item.id === tempPlanId);
+            if (hasTemp) {
+              return prev.map((item) =>
+                item.id === tempPlanId
+                  ? {
+                    ...item,
+                    id: plan.id,
                     fileName: reportFileName,
-                  } as unknown as EquityResearchData,
-                }
-                : item
-            )
-          );
+                    reportData: {
+                      ...(item.reportData as unknown as Record<string, unknown>),
+                      planId: plan.id,
+                      fileName: reportFileName,
+                    } as unknown as EquityResearchData,
+                  }
+                  : item
+              );
+            }
+            return [
+              {
+                id: plan.id,
+                companyName: compName,
+                fileName: reportFileName,
+                createdAt: new Date().toISOString(),
+                reportData: {
+                  company: { name: compName, ticker: derivedTicker, exchange: preferredExchange || "NSE" },
+                  sourceType: "autonomous",
+                  planId: plan.id,
+                  fileName: reportFileName,
+                  status: "running",
+                  sourcePolicy,
+                } as unknown as EquityResearchData,
+                reportPdfBase64: null,
+                status: "running",
+                sourceType: "autonomous",
+              },
+              ...prev.filter((item) => item.id !== plan.id),
+            ];
+          });
           setActiveReportId(plan.id);
           setActiveSessionId(plan.sessionId || `session_${plan.id}`);
+          setActiveReportStatus("running");
+          setActiveViewMode("agent");
           syncUrl(plan.id, "agent");
 
           // Auto approve research plan
