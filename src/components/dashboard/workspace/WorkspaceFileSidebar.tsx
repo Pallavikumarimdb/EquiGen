@@ -56,6 +56,7 @@ export interface WorkspaceSidebarProps {
   tree: FileTreeNode[];
   activeNodeId: string | null;
   onSelectNode: (node: FileTreeNode) => void;
+  onCompareVersions?: () => void;
   onAddNote?: () => void;
   onUploadFile?: () => void;
   onCreateFolder?: (folderName: string) => void;
@@ -353,6 +354,7 @@ export function WorkspaceFileSidebar({
   tree,
   activeNodeId,
   onSelectNode,
+  onCompareVersions,
   onAddNote: _onAddNote,
   onUploadFile,
   onCreateFolder,
@@ -414,7 +416,9 @@ export function WorkspaceFileSidebar({
         {/* Diff shortcut */}
         <button
           id={`sidebar-diff-${ticker.toLowerCase()}`}
+          onClick={onCompareVersions}
           className="mt-2.5 w-full flex items-center gap-2 px-2.5 py-1.5 bg-[#24211E] border border-[#3A3532] rounded-lg text-[10px] font-semibold text-[#8C877D] hover:text-white hover:border-[#5C5652] transition-all cursor-pointer"
+          title="Compare Baseline (v1) vs Updated (v2) models with AI diffs"
         >
           <GitCompare className="w-3 h-3 text-violet-400" />
           Compare versions

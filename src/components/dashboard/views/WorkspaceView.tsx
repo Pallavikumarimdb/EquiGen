@@ -176,6 +176,13 @@ const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: "notes", label: "Notes" },
 ];
 
+function parseVersionFromNodeId(nodeId: string | null): "diff" | "v1" | "v2" {
+  if (!nodeId) return "diff";
+  if (nodeId.includes("-v1")) return "v1";
+  if (nodeId.includes("-v2")) return "v2";
+  return "diff";
+}
+
 function parseSheetFromNodeId(nodeId: string | null): string | undefined {
   if (!nodeId) return undefined;
   if (nodeId.endsWith("-pl")) return "P&L";
@@ -190,6 +197,7 @@ function parseSheetFromNodeId(nodeId: string | null): string | undefined {
 function WorkbookTab({
   ticker,
   activeNodeId,
+  selectedVersion,
   selectedCellRef,
   workbookReloadKey,
   onAskAgent,
@@ -197,17 +205,20 @@ function WorkbookTab({
 }: {
   ticker: string;
   activeNodeId: string | null;
+  selectedVersion?: "diff" | "v1" | "v2";
   selectedCellRef?: string;
   workbookReloadKey?: number;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
 }) {
   const selectedSheet = parseSheetFromNodeId(activeNodeId);
+  const version = selectedVersion || parseVersionFromNodeId(activeNodeId);
   return (
     <WorkbookDiffViewer
-      key={`${ticker}_${workbookReloadKey ?? 0}`}
+      key={`${ticker}_${workbookReloadKey ?? 0}_${version}`}
       ticker={ticker}
       selectedSheet={selectedSheet}
+      selectedVersion={version}
       selectedCellRef={selectedCellRef}
       onAskAgent={onAskAgent}
       onAskCopilot={onAskCopilot}
@@ -451,6 +462,7 @@ function CompanyWorkspace({
 }) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("workbook");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
+  const [selectedVersion, setSelectedVersion] = useState<"diff" | "v1" | "v2">("diff");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [workbookReloadKey, setWorkbookReloadKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<{
@@ -592,6 +604,13 @@ function CompanyWorkspace({
     setActiveNodeId(node.id);
     if (node.kind === "sheet" || node.kind === "workbook") {
       setActiveSubTab("workbook");
+      if (node.id.includes("-v1")) {
+        setSelectedVersion("v1");
+      } else if (node.id.includes("-v2")) {
+        setSelectedVersion("v2");
+      } else {
+        setSelectedVersion("diff");
+      }
     } else if (node.kind === "filing" || node.kind === "doc") {
       setActiveDocument({ id: node.id, name: node.name, kind: node.kind });
       setActiveSubTab("viewer");
@@ -793,6 +812,11 @@ function CompanyWorkspace({
           tree={tree}
           activeNodeId={activeNodeId}
           onSelectNode={handleSelectNode}
+          onCompareVersions={() => {
+            setActiveNodeId(null);
+            setSelectedVersion("diff");
+            setActiveSubTab("workbook");
+          }}
           onAddNote={() => setActiveSubTab("notes")}
           onUploadFile={() => uploadInputRef.current?.click()}
           onCreateFolder={handleCreateFolder}
