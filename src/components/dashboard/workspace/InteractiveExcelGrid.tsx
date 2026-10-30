@@ -6,149 +6,140 @@ import {
   Upload,
   Download,
   RotateCcw,
+  Plus,
   Search,
   Bold,
   Italic,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
   Percent,
   IndianRupee,
   Sigma,
+  ExternalLink,
   ZoomIn,
   ZoomOut,
   Sparkles,
-  ExternalLink,
 } from "lucide-react";
-import type { SheetData, SheetRow } from "./WorkbookDiffViewer";
-import { getCompanyProfile } from "@/lib/companies/companyRegistry";
+import {
+  generateCompanyExcelWorkbook,
+  evaluateExcelFormula,
+  type ExcelWorkbookModel,
+  type ExcelGridSheet,
+  type ExcelCellData,
+} from "./financialModelData";
 
 interface InteractiveExcelGridProps {
   ticker: string;
   companyName: string;
-  sheetsData?: Record<string, SheetData>;
-  onUpdateSheetData?: (sheet: string, updatedRows: SheetRow[]) => void;
   onOpenCitation?: (filingRef: string, page: number) => void;
   onCommitModel?: () => void;
   selectedSheet?: string;
   onSelectSheet?: (sheet: string) => void;
 }
 
+// Convert column index (0-based) to Excel letter: 0 -> A, 25 -> Z, 26 -> AA
+function colIndexToLetter(idx: number): string {
+  let temp = idx;
+  let letter = "";
+  while (temp >= 0) {
+    letter = String.fromCharCode((temp % 26) + 65) + letter;
+    temp = Math.floor(temp / 26) - 1;
+  }
+  return letter;
+}
+
+// Convert Excel letter to column index (0-based): A -> 0, Z -> 25, AA -> 26
+function letterToColIndex(letter: string): number {
+  let col = 0;
+  for (let i = 0; i < letter.length; i++) {
+    col = col * 26 + (letter.charCodeAt(i) - 64);
+  }
+  return col - 1;
+}
+
 export function InteractiveExcelGrid({
   ticker,
   companyName,
-  sheetsData,
-  onUpdateSheetData,
   onOpenCitation,
   onCommitModel: _onCommitModel,
   selectedSheet,
   onSelectSheet,
 }: InteractiveExcelGridProps) {
-  // Available sheets from sheetsData or standard fallback
-  const sheetNames = useMemo(() => {
-    if (sheetsData && Object.keys(sheetsData).length > 0) {
-      return Object.keys(sheetsData);
-    }
-    return ["P&L", "Balance Sheet", "Cash Flow", "Assumptions"];
-  }, [sheetsData]);
+  // Load initial workbook model from local storage or generated baseline
+  const [workbook, setWorkbook] = useState<ExcelWorkbookModel>(() => {
+    try {
+      const cached = localStorage.getItem(`equigen_excel_grid_${ticker}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        const firstSheet = Object.values(parsed)[0] as ExcelGridSheet | undefined;
+        if (firstSheet && Object.keys(firstSheet.data || {}).length > 0) {
+          return parsed;
+        }
+      }
+    } catch (_e) {}
+    return generateCompanyExcelWorkbook(ticker);
+  });
+
+  // Re-generate or reload if ticker changes
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(`equigen_excel_grid_${ticker}`);
+      if (cached) {
+        setWorkbook(JSON.parse(cached));
+        return;
+      }
+    } catch (_e) {}
+    setWorkbook(generateCompanyExcelWorkbook(ticker));
+  }, [ticker]);
+
+  // Available sheets
+  const sheetNames = useMemo(() => Object.keys(workbook), [workbook]);
 
   // Normalize sheet names between "Income Statement" and "P&L"
-  const resolveSheetName = useCallback(
-    (name: string | undefined): string => {
-      if (!name) return sheetNames[0] || "P&L";
-      if (sheetNames.includes(name)) return name;
-      if (name === "Income Statement" && sheetNames.includes("P&L")) return "P&L";
-      if (name === "P&L" && sheetNames.includes("Income Statement")) return "Income Statement";
-      return sheetNames[0] || "P&L";
-    },
-    [sheetNames]
-  );
+  const resolveSheetName = useCallback((name: string | undefined): string => {
+    if (!name) return sheetNames[0] || "P&L";
+    if (workbook[name]) return name;
+    if (name === "Income Statement" && workbook["P&L"]) return "P&L";
+    if (name === "P&L" && workbook["Income Statement"]) return "Income Statement";
+    return sheetNames[0] || "P&L";
+  }, [workbook, sheetNames]);
 
   const [activeSheetName, setActiveSheetName] = useState<string>(() => resolveSheetName(selectedSheet));
 
-  // Keep activeSheetName synchronized with parent selectedSheet
+  // Keep activeSheetName valid if sheets change or selectedSheet prop changes
   useEffect(() => {
     if (selectedSheet) {
       const resolved = resolveSheetName(selectedSheet);
       if (resolved && resolved !== activeSheetName) {
         setActiveSheetName(resolved);
+        return;
       }
     }
-  }, [selectedSheet, resolveSheetName, activeSheetName]);
-
-  // Current sheet data
-  const currentSheetData: SheetData = useMemo(() => {
-    if (sheetsData && sheetsData[activeSheetName]) {
-      return sheetsData[activeSheetName];
+    if (!workbook[activeSheetName] && sheetNames.length > 0) {
+      setActiveSheetName(sheetNames[0]);
     }
-    // Fallback: generate default profile sheet rows
-    const profile = getCompanyProfile(ticker);
-    const fin = profile.financials;
-    return {
-      modifiedCount: 3,
-      rows: [
-        {
-          rowNum: 1,
-          metric: `${profile.name} — Statement of Profit & Loss (₹ Cr)`,
-          cellRef: "A1",
-          isHeader: true,
-          v1: "",
-          v2: "",
-          v1Formula: "",
-          v2Formula: "",
-          hasChanged: false,
-        },
-        {
-          rowNum: 2,
-          metric: "Revenue from Operations / NII",
-          cellRef: "B2",
-          v1: Math.round(fin.revenueCr * 0.96).toLocaleString("en-IN"),
-          v2: fin.revenueCr.toLocaleString("en-IN"),
-          v1Formula: "=Baseline_Forecast",
-          v2Formula: "=Disclosed_Actual",
-          hasChanged: true,
-          delta: `+${Math.round(fin.revenueCr * 0.04).toLocaleString("en-IN")}`,
-          isNegative: false,
-        },
-        {
-          rowNum: 3,
-          metric: "Operating Profit (EBITDA / PPOP)",
-          cellRef: "B3",
-          v1: Math.round(fin.operatingProfitCr * 0.95).toLocaleString("en-IN"),
-          v2: fin.operatingProfitCr.toLocaleString("en-IN"),
-          v1Formula: "=Baseline_Forecast",
-          v2Formula: "=Disclosed_Actual",
-          hasChanged: true,
-          delta: `+${Math.round(fin.operatingProfitCr * 0.05).toLocaleString("en-IN")}`,
-          isNegative: false,
-        },
-        {
-          rowNum: 4,
-          metric: "Net Profit for the Period (PAT)",
-          cellRef: "B4",
-          v1: Math.round(fin.patCr * 0.95).toLocaleString("en-IN"),
-          v2: fin.patCr.toLocaleString("en-IN"),
-          v1Formula: "=Baseline_Forecast",
-          v2Formula: "=Disclosed_Actual",
-          hasChanged: true,
-          delta: `+${Math.round(fin.patCr * 0.05).toLocaleString("en-IN")}`,
-          isNegative: false,
-        },
-      ],
-    };
-  }, [sheetsData, activeSheetName, ticker]);
+  }, [selectedSheet, resolveSheetName, activeSheetName, sheetNames, workbook]);
 
-  // Selected row index (0-based) and column
-  const [selectedRowIndex, setSelectedRowIndex] = useState<number>(1);
-  const [selectedCol, setSelectedCol] = useState<"v1" | "v2" | "metric" | "formula">("v2");
+  const currentSheet: ExcelGridSheet = useMemo(() => {
+    return (
+      workbook[activeSheetName] || {
+        name: activeSheetName,
+        columns: ["A", "B", "C", "D", "E", "F", "G", "H"],
+        columnHeaders: {},
+        data: {},
+        rowCount: 30,
+        colCount: 8,
+        modifiedCount: 0,
+      }
+    );
+  }, [workbook, activeSheetName]);
 
-  // Keep selection valid when sheet rows change
-  useEffect(() => {
-    if (selectedRowIndex >= currentSheetData.rows.length) {
-      setSelectedRowIndex(Math.max(0, currentSheetData.rows.length - 1));
-    }
-  }, [currentSheetData.rows.length, selectedRowIndex]);
+  // Selected cell coordinate: colLetter and rowNumber
+  const [selectedCol, setSelectedCol] = useState<string>("B");
+  const [selectedRow, setSelectedRow] = useState<number>(2);
 
-  const selectedRow: SheetRow | undefined = currentSheetData.rows[selectedRowIndex] || currentSheetData.rows[0];
-
-  // Inline edit state
+  // Active cell edit state
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [editValue, setEditValue] = useState<string>("");
   const editInputRef = useRef<HTMLInputElement>(null);
@@ -159,21 +150,30 @@ export function InteractiveExcelGrid({
   // Search filter
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Zoom scale: 85%, 100%, 115%
+  // Zoom scale: 85%, 100%, 115%, 125%
   const [zoomLevel, setZoomLevel] = useState<number>(100);
+
+  // Grounded citation card modal / popover
+  const [activeCitationCell, setActiveCitationCell] = useState<{
+    coord: string;
+    citation: NonNullable<ExcelCellData["aiCitation"]>;
+    delta?: string;
+  } | null>(null);
 
   // File upload input ref
   const fileInputRef = useRef<HTMLInputElement>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
+  const selectedCoord = `${selectedCol}${selectedRow}`;
+  const selectedCell = currentSheet.data[selectedCoord];
+
   // Sync formula bar when selection changes
   useEffect(() => {
-    if (selectedRow) {
-      const raw = selectedRow.v2Formula || selectedRow.v2 || "";
-      setFormulaInput(raw);
-      setEditValue(selectedRow.v2 || "");
-    }
-  }, [selectedRow]);
+    const cell = currentSheet.data[selectedCoord];
+    const raw = cell?.formula || (cell?.value != null ? String(cell.value) : "");
+    setFormulaInput(raw);
+    setEditValue(raw);
+  }, [selectedCoord, currentSheet.data]);
 
   // Auto-focus inline edit input when editing starts
   useEffect(() => {
@@ -185,178 +185,437 @@ export function InteractiveExcelGrid({
     }
   }, [isEditing]);
 
-  // Commit cell edit to model and notify parent
+  // Persist edits to localStorage
+  const saveWorkbook = useCallback(
+    (newWb: ExcelWorkbookModel) => {
+      setWorkbook(newWb);
+      try {
+        localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(newWb));
+      } catch (_e) {}
+    },
+    [ticker]
+  );
+
+  // Update a single cell's value or formula
+  const updateCell = useCallback(
+    (col: string, row: number, rawInput: string) => {
+      const coord = `${col}${row}`;
+      const isFormula = rawInput.trim().startsWith("=");
+
+      setWorkbook((prevWb) => {
+        const sheet = prevWb[activeSheetName];
+        if (!sheet) return prevWb;
+
+        const currentCell = sheet.data[coord] || { value: "" };
+        let computedValue: string | number = rawInput;
+
+        if (isFormula) {
+          computedValue = evaluateExcelFormula(rawInput, sheet.data);
+        } else {
+          // Attempt numeric conversion if valid
+          const cleanNum = rawInput.replace(/,/g, "").trim();
+          if (cleanNum !== "" && !isNaN(Number(cleanNum))) {
+            computedValue = Number(cleanNum);
+          }
+        }
+
+        const updatedCell: ExcelCellData = {
+          ...currentCell,
+          value: computedValue,
+          formula: isFormula ? rawInput : undefined,
+        };
+
+        const updatedSheet: ExcelGridSheet = {
+          ...sheet,
+          data: {
+            ...sheet.data,
+            [coord]: updatedCell,
+          },
+        };
+
+        const newWb = {
+          ...prevWb,
+          [activeSheetName]: updatedSheet,
+        };
+
+        try {
+          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(newWb));
+        } catch (_e) {}
+
+        return newWb;
+      });
+    },
+    [activeSheetName, ticker]
+  );
+
+  // Commit inline edit
   const commitEdit = useCallback(() => {
-    if (!isEditing && !formulaInput) return;
-    setIsEditing(false);
+    if (isEditing) {
+      updateCell(selectedCol, selectedRow, editValue);
+      setIsEditing(false);
+    }
+  }, [isEditing, selectedCol, selectedRow, editValue, updateCell]);
 
-    if (!selectedRow) return;
+  // Keyboard navigation & cell shortcuts
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (isEditing) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitEdit();
+          setSelectedRow((r) => Math.min(r + 1, currentSheet.rowCount));
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          commitEdit();
+          const currIdx = letterToColIndex(selectedCol);
+          if (e.shiftKey) {
+            setSelectedCol(colIndexToLetter(Math.max(0, currIdx - 1)));
+          } else {
+            setSelectedCol(colIndexToLetter(Math.min(currentSheet.colCount - 1, currIdx + 1)));
+          }
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          setIsEditing(false);
+          const cell = currentSheet.data[selectedCoord];
+          setEditValue(cell?.formula || (cell?.value != null ? String(cell.value) : ""));
+        }
+        return;
+      }
 
-    const updatedRows = [...currentSheetData.rows];
-    const targetIdx = selectedRowIndex;
-    if (targetIdx < 0 || targetIdx >= updatedRows.length) return;
+      // Not editing - navigation mode
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSelectedRow((r) => Math.max(1, r - 1));
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSelectedRow((r) => Math.min(r + 1, currentSheet.rowCount));
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        const currIdx = letterToColIndex(selectedCol);
+        setSelectedCol(colIndexToLetter(Math.max(0, currIdx - 1)));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const currIdx = letterToColIndex(selectedCol);
+        setSelectedCol(colIndexToLetter(Math.min(currentSheet.colCount - 1, currIdx + 1)));
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        const currIdx = letterToColIndex(selectedCol);
+        if (e.shiftKey) {
+          setSelectedCol(colIndexToLetter(Math.max(0, currIdx - 1)));
+        } else {
+          setSelectedCol(colIndexToLetter(Math.min(currentSheet.colCount - 1, currIdx + 1)));
+        }
+      } else if (e.key === "Enter" || e.key === "F2") {
+        e.preventDefault();
+        setIsEditing(true);
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        updateCell(selectedCol, selectedRow, "");
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Typing alphanumeric starts editing with typed char
+        setIsEditing(true);
+        setEditValue(e.key);
+      }
+    },
+    [
+      isEditing,
+      commitEdit,
+      selectedCol,
+      selectedRow,
+      currentSheet.rowCount,
+      currentSheet.colCount,
+      currentSheet.data,
+      selectedCoord,
+      updateCell,
+    ]
+  );
 
-    const valToApply = editValue.trim() || formulaInput.trim() || selectedRow.v2;
-    const isFormula = valToApply.startsWith("=");
+  // Formatting operations
+  const applyCellFormat = (type: "bold" | "italic" | "alignLeft" | "alignCenter" | "alignRight") => {
+    setWorkbook((prevWb) => {
+      const sheet = prevWb[activeSheetName];
+      if (!sheet) return prevWb;
+      const cell = sheet.data[selectedCoord] || { value: "" };
 
-    // Calculate delta if numeric
-    const cleanOld = parseFloat(String(selectedRow.v1).replace(/[^0-9.-]+/g, ""));
-    const cleanNew = parseFloat(valToApply.replace(/[^0-9.-]+/g, ""));
-    let deltaStr = selectedRow.delta;
-    let isNeg = selectedRow.isNegative;
+      const updated = { ...cell };
+      if (type === "bold") updated.isBold = !cell.isBold;
+      if (type === "italic") updated.format = cell.format === "text" ? undefined : "text";
+      if (type === "alignLeft") updated.align = "left";
+      if (type === "alignCenter") updated.align = "center";
+      if (type === "alignRight") updated.align = "right";
 
-    if (!isNaN(cleanOld) && !isNaN(cleanNew)) {
-      const diff = cleanNew - cleanOld;
-      isNeg = diff < 0;
-      deltaStr = `${diff >= 0 ? "+" : ""}${diff.toLocaleString("en-IN")}`;
+      const newWb = {
+        ...prevWb,
+        [activeSheetName]: {
+          ...sheet,
+          data: { ...sheet.data, [selectedCoord]: updated },
+        },
+      };
+      saveWorkbook(newWb);
+      return newWb;
+    });
+  };
+
+  // AutoSum Σ shortcut
+  const handleAutoSum = () => {
+    if (selectedRow <= 1) return;
+    const formulaStr = `=SUM(${selectedCol}1:${selectedCol}${selectedRow - 1})`;
+    updateCell(selectedCol, selectedRow, formulaStr);
+  };
+
+  // Add Row
+  const handleInsertRow = () => {
+    setWorkbook((prev) => {
+      const sheet = prev[activeSheetName];
+      if (!sheet) return prev;
+      return {
+        ...prev,
+        [activeSheetName]: {
+          ...sheet,
+          rowCount: sheet.rowCount + 1,
+        },
+      };
+    });
+  };
+
+  // Add Column
+  const handleInsertCol = () => {
+    setWorkbook((prev) => {
+      const sheet = prev[activeSheetName];
+      if (!sheet) return prev;
+      const nextLetter = colIndexToLetter(sheet.columns.length);
+      return {
+        ...prev,
+        [activeSheetName]: {
+          ...sheet,
+          columns: [...sheet.columns, nextLetter],
+          colCount: sheet.colCount + 1,
+        },
+      };
+    });
+  };
+
+  // Add New Sheet
+  const handleAddSheet = () => {
+    const baseName = "Sheet";
+    let counter = sheetNames.length + 1;
+    let newName = `${baseName} ${counter}`;
+    while (workbook[newName]) {
+      counter++;
+      newName = `${baseName} ${counter}`;
     }
 
-    updatedRows[targetIdx] = {
-      ...selectedRow,
-      v2: valToApply,
-      v2Formula: isFormula ? valToApply : selectedRow.v2Formula,
-      hasChanged: valToApply !== selectedRow.v1,
-      delta: deltaStr,
-      isNegative: isNeg,
+    const newSheet: ExcelGridSheet = {
+      name: newName,
+      columns: ["A", "B", "C", "D", "E", "F", "G", "H"],
+      columnHeaders: {
+        A: "Line Item",
+        B: "FY24",
+        C: "FY25",
+        D: "FY26E",
+        E: "FY27E",
+        F: "Notes",
+      },
+      data: {
+        A1: { value: `${newName.toUpperCase()} SCHEDULE`, isHeader: true, isBold: true },
+      },
+      rowCount: 25,
+      colCount: 8,
+      modifiedCount: 0,
     };
 
-    if (onUpdateSheetData) {
-      onUpdateSheetData(activeSheetName, updatedRows);
-    }
-  }, [isEditing, formulaInput, editValue, selectedRow, selectedRowIndex, currentSheetData.rows, onUpdateSheetData, activeSheetName]);
+    const newWb = {
+      ...workbook,
+      [newName]: newSheet,
+    };
+    saveWorkbook(newWb);
+    setActiveSheetName(newName);
+  };
 
-  // Reset current sheet back to authoritative baseline
+  // Reset Model to baseline
   const handleResetModel = () => {
-    if (confirm(`Reset ${ticker} ${activeSheetName} worksheet back to authoritative baseline models?`)) {
-      const profile = getCompanyProfile(ticker);
-      const fin = profile.financials;
-      let freshRows: SheetRow[] = [];
-
-      if (activeSheetName === "Assumptions") {
-        freshRows = [
-          {
-            rowNum: 1,
-            metric: `${profile.name} Drivers & Assumptions`,
-            cellRef: "A1",
-            isHeader: true,
-            v1: "",
-            v2: "",
-            v1Formula: "",
-            v2Formula: "",
-            hasChanged: false,
-          },
-          ...profile.keyDrivers.map((driver, idx) => ({
-            rowNum: idx + 2,
-            metric: driver.metric,
-            cellRef: driver.cellRef.split("!")[1] || `B${idx + 2}`,
-            v1: driver.baseline,
-            v2: driver.updated,
-            v1Formula: `=${driver.metric.replace(/[^a-zA-Z0-9]/g, "_")}_v1`,
-            v2Formula: `=${driver.metric.replace(/[^a-zA-Z0-9]/g, "_")}_v2`,
-            hasChanged: true,
-            delta: driver.delta,
-            isNegative: driver.delta.startsWith("-"),
-          })),
-          {
-            rowNum: profile.keyDrivers.length + 2,
-            metric: "Blended Cost of Capital (WACC)",
-            cellRef: `B${profile.keyDrivers.length + 2}`,
-            v1: "11.2%",
-            v2: "11.2%",
-            v1Formula: "=Ke*Equity_Wt + Kd*(1-Tax)*Debt_Wt",
-            v2Formula: "=Ke*Equity_Wt + Kd*(1-Tax)*Debt_Wt",
-            hasChanged: false,
-          },
-        ];
-      } else {
-        freshRows = [
-          {
-            rowNum: 1,
-            metric: `${profile.name} — Statement of Profit & Loss (₹ Cr)`,
-            cellRef: "A1",
-            isHeader: true,
-            v1: "",
-            v2: "",
-            v1Formula: "",
-            v2Formula: "",
-            hasChanged: false,
-          },
-          {
-            rowNum: 2,
-            metric: "Revenue from Operations / NII",
-            cellRef: "B2",
-            v1: Math.round(fin.revenueCr * 0.96).toLocaleString("en-IN"),
-            v2: fin.revenueCr.toLocaleString("en-IN"),
-            v1Formula: "=Baseline_Forecast",
-            v2Formula: "=Disclosed_Actual",
-            hasChanged: true,
-            delta: `+${Math.round(fin.revenueCr * 0.04).toLocaleString("en-IN")}`,
-            isNegative: false,
-          },
-          {
-            rowNum: 3,
-            metric: "Operating Profit (EBITDA / PPOP)",
-            cellRef: "B3",
-            v1: Math.round(fin.operatingProfitCr * 0.95).toLocaleString("en-IN"),
-            v2: fin.operatingProfitCr.toLocaleString("en-IN"),
-            v1Formula: "=Baseline_Forecast",
-            v2Formula: "=Disclosed_Actual",
-            hasChanged: true,
-            delta: `+${Math.round(fin.operatingProfitCr * 0.05).toLocaleString("en-IN")}`,
-            isNegative: false,
-          },
-          {
-            rowNum: 4,
-            metric: "Net Profit for the Period (PAT)",
-            cellRef: "B4",
-            v1: Math.round(fin.patCr * 0.95).toLocaleString("en-IN"),
-            v2: fin.patCr.toLocaleString("en-IN"),
-            v1Formula: "=Baseline_Forecast",
-            v2Formula: "=Disclosed_Actual",
-            hasChanged: true,
-            delta: `+${Math.round(fin.patCr * 0.05).toLocaleString("en-IN")}`,
-            isNegative: false,
-          },
-        ];
-      }
-
-      if (onUpdateSheetData) {
-        onUpdateSheetData(activeSheetName, freshRows);
-      }
+    if (
+      confirm(
+        `Reset ${ticker} financial workbook back to authoritative baseline models from registry? All custom in-cell edits will be re-initialized.`
+      )
+    ) {
+      try {
+        localStorage.removeItem(`equigen_excel_grid_${ticker}`);
+      } catch (_e) {}
+      const fresh = generateCompanyExcelWorkbook(ticker);
+      setWorkbook(fresh);
+      const defaultSheet = resolveSheetName(selectedSheet);
+      setActiveSheetName(defaultSheet);
+      onSelectSheet?.(defaultSheet);
     }
   };
 
-  // Keyboard navigation
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (isEditing) return;
+  // Real Excel (.xlsx) file upload handler
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setSelectedRowIndex((prev) => Math.min(prev + 1, currentSheetData.rows.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelectedRowIndex((prev) => Math.max(0, prev - 1));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      setIsEditing(true);
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      const arrayBuffer = await file.arrayBuffer();
+      await wb.xlsx.load(arrayBuffer);
+
+      const parsedWb: ExcelWorkbookModel = {};
+
+      wb.eachSheet((worksheet) => {
+        const sheetData: Record<string, ExcelCellData> = {};
+        const colsSet = new Set<string>();
+        let maxRow = 1;
+
+        worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+          if (rowNumber > 500) return; // Prevent freeze
+          if (rowNumber > maxRow) maxRow = rowNumber;
+
+          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+            if (colNumber > 26) return;
+            const colLetter = colIndexToLetter(colNumber - 1);
+            colsSet.add(colLetter);
+            const coord = `${colLetter}${rowNumber}`;
+
+            let val: string | number = "";
+            let form: string | undefined = undefined;
+
+            if (cell.value != null) {
+              if (typeof cell.value === "object" && "result" in cell.value) {
+                const res = cell.value as { result?: unknown; formula?: unknown };
+                val = res.result != null ? String(res.result) : "";
+                form = res.formula ? `=${String(res.formula)}` : undefined;
+              } else if (typeof cell.value === "object" && "richText" in cell.value) {
+                const rt = cell.value as { richText: Array<{ text?: string }> };
+                val = rt.richText.map((t) => t.text || "").join("");
+              } else if (typeof cell.value === "number") {
+                val = cell.value;
+              } else {
+                val = String(cell.value);
+              }
+            }
+
+            sheetData[coord] = {
+              value: val,
+              formula: form,
+              isBold: rowNumber === 1 || Boolean(cell.font?.bold),
+              align: typeof val === "number" ? "right" : "left",
+            };
+          });
+        });
+
+        const sortedCols = Array.from(colsSet).sort((a, b) => letterToColIndex(a) - letterToColIndex(b));
+        if (sortedCols.length === 0) sortedCols.push("A", "B", "C", "D", "E");
+
+        parsedWb[worksheet.name] = {
+          name: worksheet.name,
+          columns: sortedCols,
+          columnHeaders: {},
+          data: sheetData,
+          rowCount: Math.max(maxRow + 5, 25),
+          colCount: sortedCols.length,
+          modifiedCount: 0,
+        };
+      });
+
+      if (Object.keys(parsedWb).length > 0) {
+        saveWorkbook(parsedWb);
+        const first = Object.keys(parsedWb)[0];
+        setActiveSheetName(first);
+        alert(`Successfully parsed and loaded "${file.name}" with ${Object.keys(parsedWb).length} worksheets!`);
+      }
+    } catch (err) {
+      console.error("Failed to parse Excel file:", err);
+      alert("Failed to parse Excel spreadsheet. Please ensure it is a valid .xlsx file.");
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
-  // Filter rows based on search
-  const filteredRows = useMemo(() => {
-    if (!searchQuery.trim()) return currentSheetData.rows;
-    const q = searchQuery.toLowerCase();
-    return currentSheetData.rows.filter(
-      (r) =>
-        r.isHeader ||
-        r.metric.toLowerCase().includes(q) ||
-        r.cellRef.toLowerCase().includes(q) ||
-        String(r.v1).toLowerCase().includes(q) ||
-        String(r.v2).toLowerCase().includes(q)
-    );
-  }, [currentSheetData.rows, searchQuery]);
+  // Real Excel (.xlsx) file export handler
+  const handleExportExcel = async () => {
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "EquiGen Research Swarm";
+      wb.created = new Date();
 
-  const selectedCellCoord = selectedRow?.cellRef || `D${selectedRowIndex + 1}`;
+      Object.values(workbook).forEach((sheet) => {
+        const ws = wb.addWorksheet(sheet.name);
+
+        // Header style
+        for (let r = 1; r <= sheet.rowCount; r++) {
+          sheet.columns.forEach((col) => {
+            const coord = `${col}${r}`;
+            const cellData = sheet.data[coord];
+            if (!cellData) return;
+
+            const excelCell = ws.getCell(coord);
+            if (cellData.formula) {
+              excelCell.value = {
+                formula: cellData.formula.replace(/^=/, ""),
+                result: typeof cellData.value === "number" ? cellData.value : undefined,
+              };
+            } else {
+              excelCell.value = cellData.value;
+            }
+
+            if (cellData.isBold || cellData.isHeader) {
+              excelCell.font = { bold: true };
+            }
+
+            if (cellData.isHeader) {
+              excelCell.fill = {
+                type: "pattern",
+                pattern: "solid",
+                fgColor: { argb: "FFF4F1EA" },
+              };
+            }
+
+            if (cellData.isAiModified) {
+              excelCell.note = cellData.aiCitation
+                ? `EquiGen AI Verified: ${cellData.aiCitation.filingRef} (p. ${cellData.aiCitation.page})\n${cellData.aiCitation.quote}`
+                : "EquiGen AI Swarm Driver Update";
+            }
+          });
+        }
+
+        // Auto width
+        sheet.columns.forEach((col, idx) => {
+          ws.getColumn(idx + 1).width = col === "A" ? 38 : 16;
+        });
+      });
+
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${ticker}_Financial_Model_${new Date().toISOString().split("T")[0]}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Export error:", err);
+      alert("Failed to export Excel file. Please try again.");
+    }
+  };
+
+  // Status bar calculations: calculate numeric summary for selected cell or column
+  const statsSummary = useMemo(() => {
+    const val = selectedCell?.value;
+    if (typeof val === "number") {
+      return {
+        hasValue: true,
+        val: val.toLocaleString("en-IN"),
+      };
+    }
+    return { hasValue: false, val: "" };
+  }, [selectedCell]);
 
   return (
     <div
@@ -373,6 +632,7 @@ export function InteractiveExcelGrid({
           <input
             type="file"
             ref={fileInputRef}
+            onChange={handleFileUpload}
             accept=".xlsx,.xls"
             className="hidden"
           />
@@ -386,79 +646,116 @@ export function InteractiveExcelGrid({
           </button>
 
           <button
-            onClick={() => {
-              // Quick export CSV / JSON
-              const blob = new Blob([JSON.stringify(currentSheetData, null, 2)], { type: "application/json" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `${ticker}_${activeSheetName}_Model.json`;
-              a.click();
-            }}
+            onClick={handleExportExcel}
             className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded bg-white hover:bg-indigo-50 text-[#1A1917] border border-[#D5D0C5] hover:border-indigo-500 shadow-2xs cursor-pointer transition-all"
-            title="Download multi-statement model data"
+            title="Download real multi-sheet Microsoft Excel (.xlsx) model"
           >
             <Download className="w-3.5 h-3.5 text-indigo-600" />
-            <span className="font-sans">Export Model</span>
+            <span className="font-sans">Export .xlsx</span>
           </button>
 
           <div className="h-4 w-px bg-[#D5D0C5] mx-1" />
 
-          {/* Quick format triggers */}
+          {/* Text Styling */}
+          <button
+            onClick={() => applyCellFormat("bold")}
+            className={`p-1 rounded text-xs font-bold border transition-all cursor-pointer ${
+              selectedCell?.isBold
+                ? "bg-white text-indigo-950 border-indigo-500 shadow-2xs"
+                : "bg-transparent hover:bg-white text-[#5A554E] border-transparent"
+            }`}
+            title="Bold (Ctrl+B)"
+          >
+            <Bold className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={() => applyCellFormat("italic")}
+            className="p-1 rounded text-xs border border-transparent hover:bg-white text-[#5A554E] transition-all cursor-pointer"
+            title="Italic (Ctrl+I)"
+          >
+            <Italic className="w-3.5 h-3.5" />
+          </button>
+
+          <div className="h-4 w-px bg-[#D5D0C5] mx-1" />
+
+          {/* Alignment */}
+          <button
+            onClick={() => applyCellFormat("alignLeft")}
+            className="p-1 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
+            title="Align Left"
+          >
+            <AlignLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => applyCellFormat("alignCenter")}
+            className="p-1 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
+            title="Align Center"
+          >
+            <AlignCenter className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => applyCellFormat("alignRight")}
+            className="p-1 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
+            title="Align Right"
+          >
+            <AlignRight className="w-3.5 h-3.5" />
+          </button>
+
+          <div className="h-4 w-px bg-[#D5D0C5] mx-1" />
+
+          {/* Financial Formats */}
           <button
             onClick={() => {
-              if (selectedRow) {
-                const clean = String(selectedRow.v2).replace(/[^0-9.-]+/g, "");
-                if (clean) {
-                  const num = parseFloat(clean);
-                  if (!isNaN(num)) {
-                    setEditValue(`₹ ${num.toLocaleString("en-IN")}`);
-                    commitEdit();
-                  }
-                }
+              const val = selectedCell?.value;
+              if (typeof val === "number") {
+                updateCell(selectedCol, selectedRow, `₹ ${val.toLocaleString("en-IN")}`);
               }
             }}
-            className="flex items-center gap-0.5 px-2 py-1 text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-all cursor-pointer border border-transparent hover:border-[#D5D0C5]"
+            className="flex items-center gap-0.5 px-1.5 py-1 text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-all cursor-pointer"
             title="Format as Indian Rupee (₹)"
           >
             <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
-            <span>INR</span>
           </button>
 
           <button
             onClick={() => {
-              if (selectedRow) {
-                const clean = String(selectedRow.v2).replace(/[^0-9.-]+/g, "");
-                if (clean) {
-                  setEditValue(`${clean}%`);
-                  commitEdit();
-                }
+              const val = selectedCell?.value;
+              if (typeof val === "number") {
+                updateCell(selectedCol, selectedRow, `${val}%`);
               }
             }}
-            className="flex items-center gap-0.5 px-2 py-1 text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-all cursor-pointer border border-transparent hover:border-[#D5D0C5]"
+            className="flex items-center gap-0.5 px-1.5 py-1 text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-all cursor-pointer"
             title="Format as Percentage (%)"
           >
             <Percent className="w-3.5 h-3.5 text-indigo-700" />
-            <span>%</span>
           </button>
 
           <button
-            onClick={() => {
-              // Quick AutoSum: sum all numeric v2 rows
-              let sum = 0;
-              currentSheetData.rows.forEach((r) => {
-                if (!r.isHeader) {
-                  const n = parseFloat(String(r.v2).replace(/[^0-9.-]+/g, ""));
-                  if (!isNaN(n)) sum += n;
-                }
-              });
-              alert(`Sum of ${activeSheetName} line items: ₹ ${sum.toLocaleString("en-IN")}`);
-            }}
+            onClick={handleAutoSum}
             className="flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-all cursor-pointer"
             title="AutoSum (Σ)"
           >
             <Sigma className="w-3.5 h-3.5 text-indigo-600" />
             <span className="font-mono text-[11px]">AutoSum</span>
+          </button>
+
+          <div className="h-4 w-px bg-[#D5D0C5] mx-1" />
+
+          {/* Grid Operations */}
+          <button
+            onClick={handleInsertRow}
+            className="px-2 py-1 text-[11px] font-medium rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
+            title="Insert new row"
+          >
+            + Row
+          </button>
+          <button
+            onClick={handleInsertCol}
+            className="px-2 py-1 text-[11px] font-medium rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
+            title="Insert new column"
+          >
+            + Col
           </button>
         </div>
 
@@ -491,7 +788,7 @@ export function InteractiveExcelGrid({
       <div className="shrink-0 bg-[#FAF8F5] border-b border-[#D5D0C5] px-3 py-1 flex items-center gap-2 text-xs select-none">
         {/* Name Box (Coordinate) */}
         <div className="w-20 px-2 py-1 bg-white border border-[#D5D0C5] rounded text-center font-mono font-bold text-emerald-900 text-xs shadow-2xs">
-          {selectedCellCoord}
+          {selectedCoord}
         </div>
 
         {/* fx symbol */}
@@ -507,30 +804,29 @@ export function InteractiveExcelGrid({
             onChange={(e) => {
               setFormulaInput(e.target.value);
               setEditValue(e.target.value);
+              updateCell(selectedCol, selectedRow, e.target.value);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 commitEdit();
-                setSelectedRowIndex((r) => Math.min(r + 1, currentSheetData.rows.length - 1));
+                setSelectedRow((r) => Math.min(r + 1, currentSheet.rowCount));
               }
             }}
-            onBlur={commitEdit}
-            placeholder={`Enter value or formula for ${selectedCellCoord} (e.g. 254623, =Disclosed_Actual, =C2*1.08)`}
+            placeholder={`Enter value or formula for ${selectedCoord} (e.g. 40986, =B5*1.15, =SUM(B2:B10))` }
             className="w-full px-2.5 py-1 bg-white border border-[#D5D0C5] rounded text-xs font-mono text-[#1A1917] focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 focus:outline-none shadow-2xs"
           />
         </div>
 
-        {/* Provenance pill if active row has citation */}
-        {selectedRow?.changeDetail?.provenance && (
+        {/* AI Citation pill if active cell has provenance */}
+        {selectedCell?.isAiModified && selectedCell.aiCitation && (
           <button
-            onClick={() => {
-              if (onOpenCitation && selectedRow?.changeDetail?.provenance) {
-                onOpenCitation(
-                  selectedRow.changeDetail.provenance.filingRef,
-                  selectedRow.changeDetail.provenance.page
-                );
-              }
-            }}
+            onClick={() =>
+              setActiveCitationCell({
+                coord: selectedCoord,
+                citation: selectedCell.aiCitation!,
+                delta: selectedCell.aiDelta,
+              })
+            }
             className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 font-semibold text-xs transition-all cursor-pointer animate-in fade-in"
             title="Inspect Grounded SEBI/BSE Exchange Filing Evidence"
           >
@@ -545,213 +841,196 @@ export function InteractiveExcelGrid({
         className="flex-1 min-h-0 overflow-auto bg-white relative font-sans"
         style={{ zoom: `${zoomLevel}%` }}
       >
-        <table className="w-full text-xs border-collapse min-w-max select-text">
+        <table className="border-collapse table-fixed min-w-full select-text">
           {/* Top Column Letter Headers */}
-          <thead className="sticky top-0 z-20 bg-[#F4F1EA] shadow-xs border-b border-[#D5D0C5]">
+          <thead className="sticky top-0 z-20 bg-[#F4F1EA] shadow-xs">
             <tr className="h-7 text-xs font-mono font-semibold text-[#6A655E]">
-              {/* Select All Corner */}
-              <th className="w-12 bg-[#ECE8DF] border-r border-[#D5D0C5] text-center sticky left-0 z-30 select-none">
+              {/* Top-Left Select All Corner */}
+              <th className="w-12 bg-[#ECE8DF] border-b border-r border-[#D5D0C5] text-center sticky left-0 z-30 select-none">
                 <span className="text-[10px] text-[#8C877D]">◢</span>
               </th>
 
-              {/* Column A: Cell Ref */}
-              <th className="w-20 border-r border-[#D5D0C5] px-2 py-1 text-center font-bold text-indigo-900 bg-[#EFECE6]">
-                <div className="flex flex-col items-center">
-                  <span className="text-xs">A</span>
-                  <span className="text-[10px] font-sans font-normal text-[#5A554E]">Cell</span>
-                </div>
-              </th>
+              {/* Column Headers (A, B, C, D...) */}
+              {currentSheet.columns.map((colLetter) => {
+                const isColActive = selectedCol === colLetter;
+                const customHeader = currentSheet.columnHeaders[colLetter];
+                const widthPx = colLetter === "A" ? 300 : colLetter === "L" ? 340 : 130;
 
-              {/* Column B: Metric */}
-              <th className="min-w-[280px] w-96 border-r border-[#D5D0C5] px-3 py-1 text-left font-bold">
-                <div className="flex flex-col">
-                  <span className="text-xs">B</span>
-                  <span className="text-[10px] font-sans font-normal text-[#5A554E]">Line Item / Driver Metric</span>
-                </div>
-              </th>
-
-              {/* Column C: Baseline v1 */}
-              <th className="w-36 border-r border-[#D5D0C5] px-2 py-1 text-right font-bold bg-slate-100/70">
-                <div className="flex flex-col items-end">
-                  <span className="text-xs">C</span>
-                  <span className="text-[10px] font-sans font-normal text-slate-700">Baseline (v1)</span>
-                </div>
-              </th>
-
-              {/* Column D: Updated v2 */}
-              <th className="w-36 border-r border-[#D5D0C5] px-2 py-1 text-right font-bold bg-indigo-50/70 text-indigo-950">
-                <div className="flex flex-col items-end">
-                  <span className="text-xs">D</span>
-                  <span className="text-[10px] font-sans font-normal text-indigo-800">Updated (v2)</span>
-                </div>
-              </th>
-
-              {/* Column E: Variance Delta */}
-              <th className="w-28 border-r border-[#D5D0C5] px-2 py-1 text-right font-bold">
-                <div className="flex flex-col items-end">
-                  <span className="text-xs">E</span>
-                  <span className="text-[10px] font-sans font-normal text-[#5A554E]">Variance Δ</span>
-                </div>
-              </th>
-
-              {/* Column F: Formula */}
-              <th className="w-48 border-r border-[#D5D0C5] px-2 py-1 text-left font-bold">
-                <div className="flex flex-col">
-                  <span className="text-xs">F</span>
-                  <span className="text-[10px] font-sans font-normal text-[#5A554E]">Formula (fx)</span>
-                </div>
-              </th>
-
-              {/* Column G: Audit Provenance */}
-              <th className="min-w-[240px] px-3 py-1 text-left font-bold">
-                <div className="flex flex-col">
-                  <span className="text-xs">G</span>
-                  <span className="text-[10px] font-sans font-normal text-[#5A554E]">SEBI Filing Grounding</span>
-                </div>
-              </th>
+                return (
+                  <th
+                    key={colLetter}
+                    onClick={() => setSelectedCol(colLetter)}
+                    style={{ minWidth: widthPx, width: widthPx }}
+                    className={`border-b border-r border-[#D5D0C5] px-2 py-1 text-center cursor-pointer transition-colors ${
+                      isColActive
+                        ? "bg-[#E8F5E9] text-[#107C41] font-bold border-b-2 border-b-[#107C41]"
+                        : "bg-[#F4F1EA] hover:bg-[#EAE6DE]"
+                    }`}
+                  >
+                    <div className="flex flex-col items-center">
+                      <span className="text-xs">{colLetter}</span>
+                      {customHeader && (
+                        <span className="text-[10px] font-sans font-normal text-[#5A554E] truncate max-w-full">
+                          {customHeader}
+                        </span>
+                      )}
+                    </div>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
 
           {/* Grid Rows */}
           <tbody>
-            {filteredRows.map((row, idx) => {
-              const isRowSelected = selectedRowIndex === idx;
+            {Array.from({ length: currentSheet.rowCount }, (_, rIdx) => {
+              const rowNum = rIdx + 1;
+              const isRowActive = selectedRow === rowNum;
 
-              if (row.isHeader) {
-                return (
-                  <tr key={idx} className="bg-[#EAE6DD]/80 border-b border-[#D5D0C5]">
-                    <td className="w-12 px-2 py-1 text-center font-mono text-[10px] text-[#8C877D] border-r border-[#D5D0C5] sticky left-0 z-10 bg-[#ECE8DF]">
-                      {row.rowNum}
-                    </td>
-                    <td className="w-20 px-2 py-1 text-center font-mono text-[10px] text-indigo-900 font-bold border-r border-[#D5D0C5]">
-                      {row.cellRef}
-                    </td>
-                    <td colSpan={6} className="px-3 py-1 font-bold text-xs text-[#1A1917] tracking-wide uppercase">
-                      {row.metric}
-                    </td>
-                  </tr>
-                );
-              }
+              // Check if row matches search query
+              const matchesSearch =
+                !searchQuery ||
+                currentSheet.columns.some((c) => {
+                  const cell = currentSheet.data[`${c}${rowNum}`];
+                  return (
+                    cell &&
+                    String(cell.value).toLowerCase().includes(searchQuery.toLowerCase())
+                  );
+                });
+
+              if (!matchesSearch) return null;
 
               return (
-                <tr
-                  key={idx}
-                  onClick={() => {
-                    commitEdit();
-                    setSelectedRowIndex(idx);
-                  }}
-                  className={`h-7 transition-colors cursor-pointer border-b border-[#E0DCD3] ${
-                    isRowSelected ? "bg-emerald-50/70" : "hover:bg-[#F9F8F5]"
-                  }`}
-                >
-                  {/* Sticky Row # */}
+                <tr key={rowNum} className="h-7 hover:bg-[#F9F8F5] transition-colors">
+                  {/* Sticky Row Number (1, 2, 3...) */}
                   <td
-                    className={`w-12 text-center font-mono text-[11px] select-none sticky left-0 z-10 border-r border-[#D5D0C5] ${
-                      isRowSelected ? "bg-[#E8F5E9] text-[#107C41] font-bold" : "bg-[#F4F1EA] text-[#6A655E]"
+                    onClick={() => setSelectedRow(rowNum)}
+                    className={`w-12 border-b border-r border-[#D5D0C5] text-center font-mono text-[11px] select-none sticky left-0 z-10 cursor-pointer ${
+                      isRowActive
+                        ? "bg-[#E8F5E9] text-[#107C41] font-bold border-r-2 border-r-[#107C41]"
+                        : "bg-[#F4F1EA] text-[#6A655E]"
                     }`}
                   >
-                    {row.rowNum}
+                    {rowNum}
                   </td>
 
-                  {/* Col A: Cell Ref */}
-                  <td className="w-20 px-2 py-0.5 text-center font-mono text-xs font-bold text-indigo-950 border-r border-[#E0DCD3]">
-                    {row.cellRef}
-                  </td>
+                  {/* Row Cells */}
+                  {currentSheet.columns.map((colLetter) => {
+                    const coord = `${colLetter}${rowNum}`;
+                    const cell = currentSheet.data[coord];
+                    const isSelected = selectedCol === colLetter && selectedRow === rowNum;
+                    const isAi = cell?.isAiModified;
 
-                  {/* Col B: Metric */}
-                  <td className="min-w-[280px] w-96 px-3 py-0.5 text-xs text-[#1A1917] font-medium border-r border-[#E0DCD3]">
-                    {row.metric}
-                  </td>
+                    const alignClass =
+                      cell?.align === "right"
+                        ? "text-right"
+                        : cell?.align === "center"
+                        ? "text-center"
+                        : "text-left";
 
-                  {/* Col C: Baseline v1 */}
-                  <td className="w-36 px-2 py-0.5 text-right font-mono text-xs text-[#5A554E] bg-slate-50/50 border-r border-[#E0DCD3]">
-                    {row.v1 || "—"}
-                  </td>
+                    const fontClass = cell?.isBold ? "font-bold" : "font-normal";
+                    const isHeaderCell = cell?.isHeader;
 
-                  {/* Col D: Updated v2 (Editable Cell) */}
-                  <td
-                    onDoubleClick={() => {
-                      setSelectedRowIndex(idx);
-                      setIsEditing(true);
-                      setEditValue(row.v2);
-                    }}
-                    className={`w-36 px-2 py-0.5 text-right font-mono text-xs font-bold border-r border-[#E0DCD3] ${
-                      isRowSelected
-                        ? "outline-2 outline-[#107C41] -outline-offset-2 z-10 bg-white text-emerald-950"
-                        : row.hasChanged
-                        ? "bg-indigo-50/60 text-indigo-950"
-                        : "text-[#1A1917]"
-                    }`}
-                  >
-                    {isRowSelected && isEditing ? (
-                      <input
-                        ref={editInputRef}
-                        type="text"
-                        value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={commitEdit}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") commitEdit();
-                          if (e.key === "Escape") setIsEditing(false);
-                        }}
-                        className="w-full h-full bg-white text-xs font-mono text-[#1A1917] border-none outline-none text-right p-0"
-                      />
-                    ) : (
-                      <div className="flex items-center justify-end gap-1">
-                        <span>{row.v2 || "—"}</span>
-                        {row.hasChanged && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 shrink-0" />
-                        )}
-                      </div>
-                    )}
-                  </td>
+                    const widthPx = colLetter === "A" ? 300 : colLetter === "L" ? 340 : 130;
 
-                  {/* Col E: Variance Delta */}
-                  <td className="w-28 px-2 py-0.5 text-right font-mono text-xs font-bold border-r border-[#E0DCD3]">
-                    {row.delta ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[11px] ${
-                          row.isNegative ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"
-                        }`}
-                      >
-                        {row.delta}
-                      </span>
-                    ) : (
-                      <span className="text-[#8C877D] font-normal">0.0%</span>
-                    )}
-                  </td>
-
-                  {/* Col F: Formula */}
-                  <td className="w-48 px-2 py-0.5 text-left font-mono text-[11px] text-[#5A554E] truncate max-w-[200px] border-r border-[#E0DCD3]">
-                    {row.v2Formula || row.v1Formula || "—"}
-                  </td>
-
-                  {/* Col G: Audit Grounding */}
-                  <td className="min-w-[240px] px-3 py-0.5 text-left text-[11px] text-[#5A554E]">
-                    {row.changeDetail?.provenance ? (
-                      <button
+                    return (
+                      <td
+                        key={coord}
+                        id={`excel-cell-${coord}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (onOpenCitation && row.changeDetail?.provenance) {
-                            onOpenCitation(
-                              row.changeDetail.provenance.filingRef,
-                              row.changeDetail.provenance.page
-                            );
+                          if (isEditing && (selectedCol !== colLetter || selectedRow !== rowNum)) {
+                            commitEdit();
                           }
+                          setSelectedCol(colLetter);
+                          setSelectedRow(rowNum);
                         }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 cursor-pointer transition-colors"
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCol(colLetter);
+                          setSelectedRow(rowNum);
+                          setEditValue(cell?.formula || (cell?.value != null ? String(cell.value) : ""));
+                          setFormulaInput(cell?.formula || (cell?.value != null ? String(cell.value) : ""));
+                          setIsEditing(true);
+                        }}
+                        style={{ minWidth: widthPx, width: widthPx }}
+                        className={`border-b border-r border-[#E0DCD3] px-2 py-1 text-xs relative cursor-cell tabular-nums transition-colors ${alignClass} ${fontClass} ${
+                          isHeaderCell ? "bg-[#F7F5F0] text-[#1A1917] font-bold" : "text-[#1A1917]"
+                        } ${
+                          isSelected
+                            ? "outline-2 outline-[#107C41] -outline-offset-2 z-10 bg-emerald-50/30 shadow-xs"
+                            : "hover:bg-[#FAF8F4]"
+                        }`}
                       >
-                        <Sparkles className="w-3 h-3 text-emerald-600 shrink-0" />
-                        <span className="truncate max-w-[200px] font-medium">
-                          {row.changeDetail.provenance.table || row.changeDetail.provenance.excerpt}
-                        </span>
-                      </button>
-                    ) : (
-                      <span className="text-[#8C877D] truncate max-w-[200px] inline-block">
-                        {row.metric} statutory schedule
-                      </span>
-                    )}
-                  </td>
+                        {/* Cell Contents: Inline Input or Formatted Display */}
+                        {isSelected && isEditing ? (
+                          <input
+                            ref={editInputRef}
+                            autoFocus
+                            type="text"
+                            value={editValue}
+                            onChange={(e) => {
+                              setEditValue(e.target.value);
+                              setFormulaInput(e.target.value);
+                            }}
+                            onBlur={commitEdit}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                commitEdit();
+                                setSelectedRow((r) => Math.min(r + 1, currentSheet.rowCount));
+                              } else if (e.key === "Tab") {
+                                e.preventDefault();
+                                commitEdit();
+                                const currIdx = letterToColIndex(selectedCol);
+                                if (e.shiftKey) {
+                                  setSelectedCol(colIndexToLetter(Math.max(0, currIdx - 1)));
+                                } else {
+                                  setSelectedCol(colIndexToLetter(Math.min(currentSheet.colCount - 1, currIdx + 1)));
+                                }
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                setIsEditing(false);
+                                setEditValue(cell?.formula || (cell?.value != null ? String(cell.value) : ""));
+                              }
+                            }}
+                            className="w-full h-full bg-white text-xs font-mono text-[#1A1917] border border-emerald-600 rounded-2xs px-1 py-0.5 outline-none shadow-inner"
+                          />
+                        ) : (
+                          <div className="flex items-center justify-between gap-1 overflow-hidden w-full">
+                            <span className="truncate block font-inherit select-text">
+                              {cell?.value != null ? String(cell.value) : ""}
+                            </span>
+
+                            {/* AI Provenance Marker */}
+                            {isAi && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (cell.aiCitation) {
+                                    setActiveCitationCell({
+                                      coord,
+                                      citation: cell.aiCitation,
+                                      delta: cell.aiDelta,
+                                    });
+                                  }
+                                }}
+                                className="inline-flex items-center px-1 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-all shrink-0 cursor-pointer"
+                                title="Click to view BSE/NSE filing citation"
+                              >
+                                ✦ AI
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Selected Cell Bottom-Right Fill Handle */}
+                        {isSelected && !isEditing && (
+                          <div className="absolute -bottom-1 -right-1 w-2 h-2 bg-[#107C41] border border-white z-20 pointer-events-auto cursor-crosshair" />
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
@@ -765,8 +1044,8 @@ export function InteractiveExcelGrid({
         <div className="flex items-center gap-1 overflow-x-auto py-0.5">
           {sheetNames.map((sheetName) => {
             const isActive = activeSheetName === sheetName;
-            const sheetObj = sheetsData ? sheetsData[sheetName] : null;
-            const modCount = sheetObj?.modifiedCount || 0;
+            const sheet = workbook[sheetName];
+            const modCount = sheet?.modifiedCount || 0;
 
             return (
               <button
@@ -794,14 +1073,23 @@ export function InteractiveExcelGrid({
               </button>
             );
           })}
+
+          {/* + Add Sheet Button */}
+          <button
+            onClick={handleAddSheet}
+            className="p-1 rounded hover:bg-white text-[#6A655E] hover:text-[#1A1917] transition-all cursor-pointer"
+            title="Insert new worksheet"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Right: Quick Stats & Zoom Slider */}
         <div className="flex items-center gap-3 text-xs text-[#6A655E] font-mono shrink-0 pr-2">
-          {selectedRow && selectedRow.v2 && (
+          {statsSummary.hasValue && (
             <div className="flex items-center gap-2 bg-white px-2 py-0.5 rounded border border-[#D5D0C5]">
               <span className="text-[#8C877D]">SELECTED:</span>
-              <span className="font-bold text-[#1A1917]">₹ {selectedRow.v2}</span>
+              <span className="font-bold text-[#1A1917]">₹ {statsSummary.val}</span>
             </div>
           )}
 
@@ -831,6 +1119,95 @@ export function InteractiveExcelGrid({
           </div>
         </div>
       </div>
+
+      {/* ─── 5. Grounded Citation Inspector Modal ──────────────────────────── */}
+      {activeCitationCell && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-xl shadow-2xl border border-[#D5D0C5] max-w-lg w-full overflow-hidden animate-in zoom-in-95">
+            {/* Header */}
+            <div className="bg-emerald-800 text-white px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-emerald-300" />
+                <h3 className="font-bold text-sm">
+                  Grounded Filing Evidence — Cell {activeCitationCell.coord}
+                </h3>
+              </div>
+              <button
+                onClick={() => setActiveCitationCell(null)}
+                className="text-white/80 hover:text-white cursor-pointer font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-4 space-y-3 text-xs text-[#1A1917]">
+              <div>
+                <span className="text-[#7A7569] font-semibold">Statutory Document:</span>
+                <p className="font-bold text-sm text-[#1A1917] mt-0.5">
+                  {activeCitationCell.citation.document}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 bg-[#F4F1EA] p-2.5 rounded-lg border border-[#E3DFD5]">
+                <div>
+                  <span className="text-[#7A7569] block text-[10px]">Exchange Filing Ref</span>
+                  <span className="font-mono font-bold text-emerald-950">
+                    {activeCitationCell.citation.filingRef}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#7A7569] block text-[10px]">Verified Document Page</span>
+                  <span className="font-mono font-bold text-emerald-950">
+                    Page {activeCitationCell.citation.page}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <span className="text-[#7A7569] font-semibold">Verbatim Statutory Excerpt:</span>
+                <blockquote className="mt-1 p-2.5 bg-amber-50/70 border-l-4 border-amber-500 rounded text-amber-950 font-serif italic text-xs leading-relaxed">
+                  &ldquo;{activeCitationCell.citation.quote}&rdquo;
+                </blockquote>
+              </div>
+
+              {activeCitationCell.delta && (
+                <div className="flex items-center justify-between bg-emerald-50 p-2 rounded border border-emerald-200">
+                  <span className="font-semibold text-emerald-900">Model Variance:</span>
+                  <span className="font-mono font-bold text-emerald-800">
+                    {activeCitationCell.delta}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Footer Actions */}
+            <div className="bg-[#FAF8F5] px-4 py-3 border-t border-[#E3DFD5] flex items-center justify-between">
+              <button
+                onClick={() => setActiveCitationCell(null)}
+                className="px-3 py-1.5 text-xs font-semibold rounded bg-white border border-[#D5D0C5] hover:bg-[#F4F1EA] cursor-pointer"
+              >
+                Close
+              </button>
+
+              {onOpenCitation && (
+                <button
+                  onClick={() => {
+                    const filing = activeCitationCell.citation.filingRef;
+                    const pg = activeCitationCell.citation.page;
+                    setActiveCitationCell(null);
+                    onOpenCitation(filing, pg);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer shadow-xs"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open in Document Viewer (Page {activeCitationCell.citation.page})</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
