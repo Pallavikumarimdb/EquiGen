@@ -1945,6 +1945,12 @@ export function WorkbookDiffViewer({
         <InteractiveExcelGrid
           ticker={ticker}
           companyName={companyName}
+          selectedSheet={activeSheet}
+          onSelectSheet={(s) => {
+            const mapped = s === "Income Statement" ? "P&L" : s;
+            setActiveSheet(mapped);
+            if (onSelectSheet) onSelectSheet(mapped);
+          }}
           onOpenCitation={onOpenCitation}
           onCommitModel={() => setIsCommitModalOpen(true)}
         />

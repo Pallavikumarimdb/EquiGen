@@ -132,7 +132,7 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
     H: "Q4 FY26 (E)",
     I: "FY26 (E)",
     J: "FY27 (E)",
-    J2: "FY28 (E)",
+    K: "FY28 (E)",
     L: "Driver Rationale & Filing Grounding",
   };
 
@@ -1069,16 +1069,19 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
     if (item.isAi) assumpAiCount++;
   });
 
+  const pnlSheet: ExcelGridSheet = {
+    name: "P&L",
+    columns: standardCols,
+    columnHeaders: standardColHeaders,
+    data: pnlData,
+    rowCount: pnlRowsDef.length + 5,
+    colCount: standardCols.length,
+    modifiedCount: pnlAiCount,
+  };
+
   return {
-    "Income Statement": {
-      name: "Income Statement",
-      columns: standardCols,
-      columnHeaders: standardColHeaders,
-      data: pnlData,
-      rowCount: pnlRowsDef.length + 5,
-      colCount: standardCols.length,
-      modifiedCount: pnlAiCount,
-    },
+    "P&L": pnlSheet,
+    "Income Statement": pnlSheet,
     "Balance Sheet": {
       name: "Balance Sheet",
       columns: ["A", "B", "C", "D", "E", "F", "G", "H", "I"],

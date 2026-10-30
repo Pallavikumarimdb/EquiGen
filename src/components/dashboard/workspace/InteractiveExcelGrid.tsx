@@ -34,6 +34,8 @@ interface InteractiveExcelGridProps {
   companyName: string;
   onOpenCitation?: (filingRef: string, page: number) => void;
   onCommitModel?: () => void;
+  selectedSheet?: string;
+  onSelectSheet?: (sheet: string) => void;
 }
 
 // Convert column index (0-based) to Excel letter: 0 -> A, 25 -> Z, 26 -> AA
@@ -60,6 +62,9 @@ export function InteractiveExcelGrid({
   ticker,
   companyName,
   onOpenCitation,
+  onCommitModel: _onCommitModel,
+  selectedSheet,
+  onSelectSheet,
 }: InteractiveExcelGridProps) {
   // Load initial workbook model from local storage or generated baseline
   const [workbook, setWorkbook] = useState<ExcelWorkbookModel>(() => {
@@ -86,14 +91,31 @@ export function InteractiveExcelGrid({
 
   // Available sheets
   const sheetNames = useMemo(() => Object.keys(workbook), [workbook]);
-  const [activeSheetName, setActiveSheetName] = useState<string>(sheetNames[0] || "Income Statement");
 
-  // Keep activeSheetName valid if sheets change
+  // Normalize sheet names between "Income Statement" and "P&L"
+  const resolveSheetName = useCallback((name: string | undefined): string => {
+    if (!name) return sheetNames[0] || "P&L";
+    if (workbook[name]) return name;
+    if (name === "Income Statement" && workbook["P&L"]) return "P&L";
+    if (name === "P&L" && workbook["Income Statement"]) return "Income Statement";
+    return sheetNames[0] || "P&L";
+  }, [workbook, sheetNames]);
+
+  const [activeSheetName, setActiveSheetName] = useState<string>(() => resolveSheetName(selectedSheet));
+
+  // Keep activeSheetName valid if sheets change or selectedSheet prop changes
   useEffect(() => {
+    if (selectedSheet) {
+      const resolved = resolveSheetName(selectedSheet);
+      if (resolved && resolved !== activeSheetName) {
+        setActiveSheetName(resolved);
+        return;
+      }
+    }
     if (!workbook[activeSheetName] && sheetNames.length > 0) {
       setActiveSheetName(sheetNames[0]);
     }
-  }, [activeSheetName, sheetNames, workbook]);
+  }, [selectedSheet, resolveSheetName, activeSheetName, sheetNames, workbook]);
 
   const currentSheet: ExcelGridSheet = useMemo(() => {
     return (
@@ -418,7 +440,9 @@ export function InteractiveExcelGrid({
       } catch (_e) {}
       const fresh = generateCompanyExcelWorkbook(ticker);
       setWorkbook(fresh);
-      setActiveSheetName("Income Statement");
+      const defaultSheet = resolveSheetName(selectedSheet);
+      setActiveSheetName(defaultSheet);
+      onSelectSheet?.(defaultSheet);
     }
   };
 
@@ -591,7 +615,7 @@ export function InteractiveExcelGrid({
 
   return (
     <div
-      className="flex-1 flex flex-col h-full bg-[#FAF8F5] select-none text-[#1A1917] outline-none"
+      className="flex-1 flex flex-col min-h-0 h-full bg-[#FAF8F5] select-none text-[#1A1917] outline-none overflow-hidden"
       onKeyDown={handleKeyDown}
       tabIndex={0}
       ref={gridContainerRef}
@@ -809,7 +833,7 @@ export function InteractiveExcelGrid({
 
       {/* ─── 3. High-Density Excel Spreadsheet Grid ────────────────────────── */}
       <div
-        className="flex-1 overflow-auto bg-white relative font-sans"
+        className="flex-1 min-h-0 overflow-auto bg-white relative font-sans"
         style={{ zoom: `${zoomLevel}%` }}
       >
         <table className="border-collapse table-fixed w-full min-w-max select-text">
@@ -992,6 +1016,7 @@ export function InteractiveExcelGrid({
                 onClick={() => {
                   commitEdit();
                   setActiveSheetName(sheetName);
+                  onSelectSheet?.(sheetName);
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-t-md transition-all cursor-pointer whitespace-nowrap border-b-2 ${
                   isActive
