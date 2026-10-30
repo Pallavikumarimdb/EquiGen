@@ -1945,6 +1945,29 @@ export function WorkbookDiffViewer({
         <InteractiveExcelGrid
           ticker={ticker}
           companyName={companyName}
+          sheetsData={sheetsData}
+          onUpdateSheetData={(sheet, updatedRows) => {
+            setSheetsData((prev) => ({
+              ...prev,
+              [sheet]: {
+                ...prev[sheet],
+                rows: updatedRows,
+                modifiedCount: updatedRows.filter((r) => r.hasChanged).length,
+              },
+            }));
+            try {
+              const updated = {
+                ...sheetsData,
+                [sheet]: {
+                  rows: updatedRows,
+                  modifiedCount: updatedRows.filter((r) => r.hasChanged).length,
+                },
+              };
+              localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(updated));
+            } catch (err) {
+              console.warn("Failed to persist to localStorage", err);
+            }
+          }}
           selectedSheet={activeSheet}
           onSelectSheet={(s) => {
             const mapped = s === "Income Statement" ? "P&L" : s;

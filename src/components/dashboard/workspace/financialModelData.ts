@@ -1081,7 +1081,6 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
 
   return {
     "P&L": pnlSheet,
-    "Income Statement": pnlSheet,
     "Balance Sheet": {
       name: "Balance Sheet",
       columns: ["A", "B", "C", "D", "E", "F", "G", "H", "I"],
