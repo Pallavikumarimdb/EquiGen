@@ -904,6 +904,7 @@ function CompanyWorkspace({
               <WorkbookTab
                 ticker={ticker}
                 activeNodeId={activeNodeId}
+                selectedVersion={selectedVersion}
                 selectedCellRef={selectedCellTarget?.cellRef}
                 workbookReloadKey={workbookReloadKey}
                 onAskAgent={(query) => {

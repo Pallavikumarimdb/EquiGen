@@ -1479,7 +1479,12 @@ function getInitialSheetsData(ticker: string): Record<string, SheetData> {
       if (saved) {
         const parsed = JSON.parse(saved);
         // Only accept saved cache if it contains genuine diff rows (modifiedCount > 0)
-        const hasDiffs = parsed && Object.values(parsed).some((s: any) => s.modifiedCount > 0 || s.rows?.some((r: any) => r.hasChanged));
+        const hasDiffs =
+          parsed &&
+          typeof parsed === "object" &&
+          Object.values(parsed as Record<string, SheetData>).some(
+            (s) => (s?.modifiedCount ?? 0) > 0 || s?.rows?.some((r) => r.hasChanged)
+          );
         if (hasDiffs) return parsed;
       }
       const template = localStorage.getItem(`equigen_starter_template_${ticker}`);
