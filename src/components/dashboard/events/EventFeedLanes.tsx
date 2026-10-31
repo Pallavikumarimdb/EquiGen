@@ -14,6 +14,8 @@ import {
   Layers,
   RefreshCw,
   Loader2,
+  FileSpreadsheet,
+  Bot,
 } from "lucide-react";
 import type { CriticalCategory } from "@/lib/events/types";
 import { scoreEventRelevance } from "@/lib/events/relevance-scoring";
@@ -38,9 +40,17 @@ export interface FeedEventItem {
 
 interface EventFeedLanesProps {
   initialEvents?: FeedEventItem[];
+  onUpdateModel?: (event: { ticker: string; companyName: string; headline: string }) => void;
+  onAskAgent?: (event: { ticker: string; headline: string }) => void;
+  onAskCopilot?: (event: { ticker: string; headline: string }) => void;
 }
 
-export function EventFeedLanes({ initialEvents = [] }: EventFeedLanesProps) {
+export function EventFeedLanes({
+  initialEvents = [],
+  onUpdateModel,
+  onAskAgent,
+  onAskCopilot,
+}: EventFeedLanesProps) {
   const [activeLane, setActiveLane] = useState<"priority" | "digest">("priority");
   const [events, setEvents] = useState<FeedEventItem[]>(initialEvents);
   const [isLoading, setIsLoading] = useState<boolean>(initialEvents.length === 0);
@@ -252,7 +262,37 @@ export function EventFeedLanes({ initialEvents = [] }: EventFeedLanesProps) {
                     </div>
 
                     {/* Precision Feedback Controls (W9-4) */}
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
+                      {onUpdateModel && (
+                        <button
+                          onClick={() =>
+                            onUpdateModel({
+                              ticker: ev.ticker,
+                              companyName: ev.companyName,
+                              headline: ev.headline,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md transition-colors cursor-pointer"
+                          title="Open company model to calibrate from this filing"
+                        >
+                          <FileSpreadsheet className="h-3 w-3 text-indigo-600" />
+                          Update Model
+                        </button>
+                      )}
+                      {(onAskAgent || onAskCopilot) && (
+                        <button
+                          onClick={() => {
+                            const payload = { ticker: ev.ticker, headline: ev.headline };
+                            if (onAskAgent) onAskAgent(payload);
+                            else if (onAskCopilot) onAskCopilot(payload);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-md transition-colors cursor-pointer"
+                          title="Ask AI Research Agent about this announcement"
+                        >
+                          <Bot className="h-3 w-3 text-amber-600" />
+                          <span>Ask Agent</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => handleAction(ev.id, "mark_relevant")}
                         title="Mark Relevant (Improves Precision Model)"

@@ -9,9 +9,17 @@ export default defineConfig({
     // Alias @/* → src/* so tests can import @/lib/... directly
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "@equigen/model-engine": path.resolve(__dirname, "./packages/model-engine/src"),
+      "@equigen/results-pipeline": path.resolve(__dirname, "./packages/results-pipeline/src"),
+      "@equigen/proposal-agent": path.resolve(__dirname, "./packages/proposal-agent/src"),
+      "@equigen/evidence-pack": path.resolve(__dirname, "./packages/evidence-pack/src"),
     },
-    // Centralized unit tests in tests/unit/
-    include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"],
+    // Centralized unit tests in tests/unit/ and packages
+    include: [
+      "tests/unit/**/*.test.ts",
+      "tests/unit/**/*.test.tsx",
+      "packages/**/test/**/*.test.ts",
+    ],
     exclude: ["tests/e2e/**", "node_modules", ".next"],
     coverage: {
       provider: "v8",

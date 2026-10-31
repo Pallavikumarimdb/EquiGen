@@ -6,6 +6,7 @@ import { HeaderNav } from "./dashboard/HeaderNav";
 import { CoverageSidebar } from "./dashboard/CoverageSidebar";
 import { NewResearchModal, type LaunchResearchParams } from "./dashboard/NewResearchModal";
 import { AgentChatView } from "./dashboard/views/AgentChatView";
+import { WorkspaceView } from "./dashboard/views/WorkspaceView";
 import { SignoffModal } from "./dashboard/SignoffModal";
 import { UnifiedReportView } from "./dashboard/views/UnifiedReportView";
 import { StockScreener } from "./dashboard/StockScreener";
@@ -29,18 +30,19 @@ import {
 
 interface DashboardProps {
   initialReportId?: string;
-  initialViewMode?: "report" | "agent" | "screener" | "events";
+  initialViewMode?: "report" | "agent" | "screener" | "events" | "workspace";
 }
 
 export default function Dashboard({ initialReportId, initialViewMode = "report" }: DashboardProps) {
   const router = useRouter();
 
-  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events)
-  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events">(initialViewMode);
+  // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Workspace)
+  const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "workspace">(initialViewMode);
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("split");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
   const [isSignoffOpen, setIsSignoffOpen] = useState(false);
+  const [pendingAgentPrompt, setPendingAgentPrompt] = useState<string | null>(null);
 
   // Data & Session States
   const [user, setUser] = useState<UserSessionProfile | null>(null);
@@ -52,6 +54,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [activeReportId, setActiveReportId] = useState<string | null>(initialReportId || null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>("");
+  const [activeTicker, setActiveTicker] = useState<string>("");
   const [reportData, setReportData] = useState<EquityResearchData | null>(null);
   const [reportPdfBase64, setReportPdfBase64] = useState<string | null>(null);
   const [activeReportStatus, setActiveReportStatus] = useState<string>("draft");
@@ -68,10 +71,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
   // URL Synchronization Helper (shallow SPA update without triggering Next.js route remount)
-  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events") => {
+  const syncUrl = useCallback((reportId: string | null, mode: "report" | "agent" | "screener" | "events" | "workspace") => {
     if (typeof window === "undefined") return;
 
-    if (mode === "screener" || mode === "events") {
+    if (mode === "screener" || mode === "events" || mode === "workspace") {
       return;
     }
 
@@ -108,6 +111,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     setActiveReportId(null);
     setActiveSessionId(null);
     setCompanyName("");
+    setActiveTicker("");
     setReportData(null);
     setReportPdfBase64(null);
     setActiveReportStatus("draft");
@@ -230,8 +234,30 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
       // If coverage universe is completely empty (all reports were deleted or DB reset)
       if (uniqueItems.length === 0) {
-        setHistory([]);
-        resetToEmptyState();
+        setHistory((prev) => {
+          // If there are running/pending tasks in local state, DO NOT wipe history or reset to empty
+          const runningFromPrev = prev.filter(
+            (p) => p.status === "running" || p.status === "pending" || p.status === "throttled"
+          );
+          if (runningFromPrev.length > 0) {
+            return runningFromPrev;
+          }
+          // If active report is currently executing or launching, preserve state
+          if (
+            activeReportStatus === "running" ||
+            activeReportStatus === "pending" ||
+            activeReportStatus === "approved" ||
+            activeReportStatus === "throttled" ||
+            activeReportId?.startsWith("plan_") ||
+            activeReportId?.startsWith("job_") ||
+            loading
+          ) {
+            return prev;
+          }
+          // Only truly reset if user deleted everything and no active run is in flight
+          resetToEmptyState();
+          return [];
+        });
         return;
       }
 
@@ -280,6 +306,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           }
           if (existing.companyName) {
             setCompanyName(existing.companyName);
+            const resolved = resolveConsistentTickerAndCompany(existing.reportData?.company?.ticker, existing.companyName);
+            setActiveTicker(resolved.ticker);
           }
           if (existing.reportPdfBase64) {
             setReportPdfBase64(existing.reportPdfBase64);
@@ -291,6 +319,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         const isCurrentlyBusy =
           activeReportStatus === "running" ||
           activeReportStatus === "pending" ||
+          activeReportStatus === "approved" ||
+          activeReportStatus === "throttled" ||
           activeReportId.startsWith("plan_") ||
           activeReportId.startsWith("job_") ||
           loading;
@@ -310,6 +340,25 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               if (generatedReport.reportData) setReportData(generatedReport.reportData);
               if (generatedReport.companyName) setCompanyName(generatedReport.companyName);
               if (generatedReport.reportPdfBase64) setReportPdfBase64(generatedReport.reportPdfBase64);
+              return;
+            }
+          }
+
+          // If activeReportId was a temporary client plan ID and server has the real plan/report
+          if (activeReportId.startsWith("plan_")) {
+            const matchedPlanOrReport = uniqueItems.find(
+              (i) =>
+                !i.id.startsWith("plan_") &&
+                (i.companyName?.trim().toLowerCase() === companyName.trim().toLowerCase() ||
+                  (activeTicker && i.reportData?.company?.ticker?.trim().toUpperCase() === activeTicker.trim().toUpperCase()))
+            );
+            if (matchedPlanOrReport) {
+              const cleanMatchedId = matchedPlanOrReport.id.replace(/^rep_/, "");
+              setActiveReportId(cleanMatchedId);
+              setActiveReportStatus(matchedPlanOrReport.status || "running");
+              if (matchedPlanOrReport.reportData) setReportData(matchedPlanOrReport.reportData);
+              if (matchedPlanOrReport.companyName) setCompanyName(matchedPlanOrReport.companyName);
+              if (matchedPlanOrReport.reportPdfBase64) setReportPdfBase64(matchedPlanOrReport.reportPdfBase64);
               return;
             }
           }
@@ -345,11 +394,15 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         const targetItem = initialItem || runningItem || savedItem || (uniqueItems.length > 0 ? uniqueItems[0] : null);
 
         if (targetItem) {
-          const targetMode = initialReportId ? initialViewMode : activeViewMode;
+          const targetMode = targetItem.status === "running" || targetItem.status === "pending"
+            ? "agent"
+            : (initialReportId ? initialViewMode : activeViewMode);
           const cleanTargetId = targetItem.id.replace(/^rep_/, "");
           setActiveReportId(cleanTargetId);
           setActiveSessionId(cleanTargetId);
           setCompanyName(targetItem.companyName);
+          const resolved = resolveConsistentTickerAndCompany(targetItem.reportData?.company?.ticker, targetItem.companyName);
+          setActiveTicker(resolved.ticker);
           setReportData(targetItem.reportData);
           setReportPdfBase64(targetItem.reportPdfBase64);
           setActiveReportStatus(targetItem.status || "draft");
@@ -359,7 +412,16 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           setActiveViewMode(targetMode);
           syncUrl(cleanTargetId, targetMode);
         } else {
-          resetToEmptyState();
+          const isCurrentlyBusy =
+            activeReportStatus === "running" ||
+            activeReportStatus === "pending" ||
+            activeReportStatus === "approved" ||
+            activeReportStatus === "throttled" ||
+            (activeReportId && (activeReportId.startsWith("plan_") || activeReportId.startsWith("job_"))) ||
+            loading;
+          if (!isCurrentlyBusy) {
+            resetToEmptyState();
+          }
         }
       }
     } catch (err) {
@@ -402,6 +464,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     } catch { }
     setActiveSessionId(cleanId);
     setCompanyName(item.companyName);
+    const resolved = resolveConsistentTickerAndCompany(item.reportData?.company?.ticker, item.companyName);
+    setActiveTicker(resolved.ticker);
     setReportData(item.reportData);
     setReportPdfBase64(item.reportPdfBase64);
     setActiveReportStatus(item.status || "draft");
@@ -500,6 +564,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     sourcePolicy = "filings_only",
     promptGoal: goalText,
     file,
+    baseModelFile,
+    starterTemplate,
   }: LaunchResearchParams) => {
     setIsNewResearchOpen(false);
     setLoading(true);
@@ -509,6 +575,33 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     const tempPlanId = `plan_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
     const newSessionId = `session_${Date.now()}`;
     const reportFileName = file ? file.name : "Autonomous Research";
+
+    // If user provided a base Excel model or selected a starter template, save to localStorage
+    if (starterTemplate) {
+      try {
+        localStorage.setItem(`equigen_starter_template_${derivedTicker}`, starterTemplate);
+      } catch (e) {
+        console.warn("Could not save starter template preference", e);
+      }
+    }
+
+    if (baseModelFile) {
+      try {
+        localStorage.setItem(`equigen_starter_template_${derivedTicker}`, "custom_upload");
+        import("./dashboard/workspace/excelParser").then(async ({ parseExcelFileToSheets, parseExcelFileToWorkbookModel }) => {
+          const parsed = await parseExcelFileToSheets(baseModelFile);
+          if (parsed && Object.keys(parsed).length > 0) {
+            localStorage.setItem(`equigen_workbook_${derivedTicker}`, JSON.stringify(parsed));
+          }
+          const gridModel = await parseExcelFileToWorkbookModel(baseModelFile);
+          if (gridModel && Object.keys(gridModel).length > 0) {
+            localStorage.setItem(`equigen_excel_grid_${derivedTicker}`, JSON.stringify(gridModel));
+          }
+        }).catch((err) => console.warn("Failed to parse base model in background", err));
+      } catch (e) {
+        console.warn("Could not store custom base model", e);
+      }
+    }
 
     const prevActiveReportId = activeReportId;
     const prevActiveSessionId = activeSessionId;
@@ -542,12 +635,15 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     setActiveReportId(tempPlanId);
     setActiveSessionId(newSessionId);
     setCompanyName(compName);
+    setActiveTicker(derivedTicker);
     setReportData(null);
     setReportPdfBase64(null);
     setActiveReportStatus("running");
     setActiveViewMode("agent");
 
-    if (file) {
+    if (baseModelFile) {
+      showToast(`Initializing workspace with proprietary base model: ${baseModelFile.name}`, "info");
+    } else if (file) {
       showToast(`Uploading ${file.name} & deploying multi-agent research swarm for ${compName}...`, "info");
     } else {
       showToast(`Deploying multi-agent research swarm for ${compName}...`, "info");
@@ -627,24 +723,49 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         const plan = data.plan;
         if (plan && plan.id) {
           // Replace tempPlanId with real plan.id across history and active state
-          setHistory((prev) =>
-            prev.map((item) =>
-              item.id === tempPlanId
-                ? {
-                  ...item,
-                  id: plan.id,
-                  fileName: reportFileName,
-                  reportData: {
-                    ...(item.reportData as unknown as Record<string, unknown>),
-                    planId: plan.id,
+          setHistory((prev) => {
+            const hasTemp = prev.some((item) => item.id === tempPlanId);
+            if (hasTemp) {
+              return prev.map((item) =>
+                item.id === tempPlanId
+                  ? {
+                    ...item,
+                    id: plan.id,
                     fileName: reportFileName,
-                  } as unknown as EquityResearchData,
-                }
-                : item
-            )
-          );
+                    reportData: {
+                      ...(item.reportData as unknown as Record<string, unknown>),
+                      planId: plan.id,
+                      fileName: reportFileName,
+                    } as unknown as EquityResearchData,
+                  }
+                  : item
+              );
+            }
+            return [
+              {
+                id: plan.id,
+                companyName: compName,
+                fileName: reportFileName,
+                createdAt: new Date().toISOString(),
+                reportData: {
+                  company: { name: compName, ticker: derivedTicker, exchange: preferredExchange || "NSE" },
+                  sourceType: "autonomous",
+                  planId: plan.id,
+                  fileName: reportFileName,
+                  status: "running",
+                  sourcePolicy,
+                } as unknown as EquityResearchData,
+                reportPdfBase64: null,
+                status: "running",
+                sourceType: "autonomous",
+              },
+              ...prev.filter((item) => item.id !== plan.id),
+            ];
+          });
           setActiveReportId(plan.id);
           setActiveSessionId(plan.sessionId || `session_${plan.id}`);
+          setActiveReportStatus("running");
+          setActiveViewMode("agent");
           syncUrl(plan.id, "agent");
 
           // Auto approve research plan
@@ -903,9 +1024,88 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     }
   };
 
-  const ticker = reportData?.company?.ticker || undefined;
+  const ticker = activeTicker || reportData?.company?.ticker || undefined;
 
-  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events") => {
+  const resolveConsistentTickerAndCompany = (rawTicker?: string, rawCompanyName?: string) => {
+    const cleanTicker = (rawTicker || "").trim().toUpperCase();
+    const cleanCompany = (rawCompanyName || "").trim();
+
+    const TICKER_MAP: Record<string, { ticker: string; name: string }> = {
+      RELIANCE: { ticker: "RELIANCE", name: "Reliance Industries Limited" },
+      BHARTIARTL: { ticker: "BHARTIARTL", name: "Bharti Airtel Limited" },
+      TCS: { ticker: "TCS", name: "Tata Consultancy Services Limited" },
+      INFY: { ticker: "INFY", name: "Infosys Limited" },
+      HDFCBANK: { ticker: "HDFCBANK", name: "HDFC Bank Limited" },
+      ICICIBANK: { ticker: "ICICIBANK", name: "ICICI Bank Limited" },
+      SBIN: { ticker: "SBIN", name: "State Bank of India" },
+      ITC: { ticker: "ITC", name: "ITC Limited" },
+      LT: { ticker: "LT", name: "Larsen & Toubro Limited" },
+      POCL: { ticker: "POCL", name: "Pondy Oxides And Chemicals Limited" },
+      ZOMATO: { ticker: "ZOMATO", name: "Zomato Limited" },
+      TATAPOWER: { ticker: "TATAPOWER", name: "Tata Power Company Limited" },
+      DMART: { ticker: "DMART", name: "Avenue Supermarts Limited (DMart)" },
+    };
+
+    if (cleanTicker && TICKER_MAP[cleanTicker]) {
+      return {
+        ticker: TICKER_MAP[cleanTicker].ticker,
+        companyName: cleanCompany || TICKER_MAP[cleanTicker].name,
+      };
+    }
+
+    if (cleanCompany) {
+      const lower = cleanCompany.toLowerCase();
+      for (const entry of Object.values(TICKER_MAP)) {
+        if (
+          lower.includes(entry.name.toLowerCase()) ||
+          lower.includes(entry.ticker.toLowerCase()) ||
+          (entry.ticker === "BHARTIARTL" && lower.includes("airtel")) ||
+          (entry.ticker === "RELIANCE" && lower.includes("reliance")) ||
+          (entry.ticker === "TCS" && lower.includes("tata consultancy")) ||
+          (entry.ticker === "INFY" && lower.includes("infosys")) ||
+          (entry.ticker === "HDFCBANK" && lower.includes("hdfc"))
+        ) {
+          return {
+            ticker: entry.ticker,
+            companyName: cleanCompany.length > 3 ? cleanCompany : entry.name,
+          };
+        }
+      }
+    }
+
+    if (cleanTicker && cleanTicker !== "TICKER") {
+      return {
+        ticker: cleanTicker,
+        companyName: cleanCompany || `${cleanTicker} Ltd.`,
+      };
+    }
+
+    if (history.length > 0 && history[0].companyName) {
+      const first = history[0];
+      const hTicker = (first.reportData?.company?.ticker || first.companyName).trim().toUpperCase();
+      for (const entry of Object.values(TICKER_MAP)) {
+        if (hTicker === entry.ticker || first.companyName.toLowerCase().includes(entry.name.toLowerCase())) {
+          return { ticker: entry.ticker, companyName: first.companyName || entry.name };
+        }
+      }
+      return {
+        ticker: (first.reportData?.company?.ticker || first.companyName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10)) || "TICKER",
+        companyName: first.companyName,
+      };
+    }
+
+    return {
+      ticker: "",
+      companyName: "",
+    };
+  };
+
+  const { ticker: resolvedTicker, companyName: resolvedCompany } = resolveConsistentTickerAndCompany(
+    activeTicker || reportData?.company?.ticker,
+    reportData?.company?.name || companyName
+  );
+
+  const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "workspace") => {
     setActiveViewMode(mode);
     if (activeReportId) {
       syncUrl(activeReportId, mode);
@@ -980,14 +1180,55 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-white animate-fadeIn">
             <StockScreener
               onLaunchResearch={handleLaunchResearchFromScreener}
+              onOpenInWorkspace={(comp) => {
+                setCompanyName(comp.name);
+                setActiveTicker(comp.ticker);
+                setActiveViewMode("workspace");
+              }}
             />
           </main>
         ) : activeViewMode === "events" ? (
           /* Live Disclosures & Corporate Filings Feed */
           <main className="flex-1 flex flex-col h-full min-w-0 overflow-y-auto p-4 sm:p-6 bg-[#FAF8F5] animate-fadeIn">
             <div className="max-w-7xl w-full mx-auto">
-              <EventFeedLanes />
+              <EventFeedLanes
+                onUpdateModel={(ev) => {
+                  setCompanyName(ev.companyName);
+                  setActiveTicker(ev.ticker);
+                  setActiveViewMode("workspace");
+                }}
+                onAskAgent={(ev) => {
+                  setCompanyName(ev.ticker ? `${ev.ticker} Ltd.` : companyName);
+                  setActiveTicker(ev.ticker);
+                  setPendingAgentPrompt(`What does this announcement mean for our financial model and thesis: "${ev.headline}"?`);
+                  setActiveViewMode("agent");
+                }}
+              />
             </div>
+          </main>
+        ) : activeViewMode === "workspace" ? (
+          /* V3 Model Workspace — company tabs, file explorer, workbook diff */
+          <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FAF8F5] animate-fadeIn">
+            <WorkspaceView
+              initialTicker={resolvedTicker || undefined}
+              initialCompanyName={resolvedCompany || undefined}
+              coverageHistory={history}
+              onOpenNewResearch={() => setIsNewResearchOpen(true)}
+              onSelectCompany={(tickerSelected, nameSelected) => {
+                setActiveTicker(tickerSelected);
+                setCompanyName(nameSelected);
+              }}
+              onAskAgent={(prompt) => {
+                if (prompt) setPendingAgentPrompt(prompt);
+                setActiveViewMode("agent");
+              }}
+              onOpenReportTab={() => {
+                setActiveViewMode("report");
+              }}
+              onOpenScreener={() => {
+                setActiveViewMode("screener");
+              }}
+            />
           </main>
         ) : activeViewMode === "report" || (!activeReportId && !reportData && history.length === 0) ? (
           /* Unified Report View & Universe Empty State: Complete Equity Research Report Page */
@@ -1004,6 +1245,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
                 isDownloadingPdf={isDownloadingPdf}
                 isDownloadingExcel={isDownloadingExcel}
                 isDownloadingDocx={isDownloadingDocx}
+                onOpenWorkspace={() => {
+                  if (ticker) setActiveTicker(ticker);
+                  setActiveViewMode("workspace");
+                }}
                 onOpenAgentStudio={(tab) => {
                   setAgentStudioTab(tab || "excel");
                   setActiveViewMode("agent");
@@ -1065,6 +1310,13 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
               reviewerName={reviewerName}
               sebiRegNo={sebiRegNo}
               approvedAt={approvedAt}
+              pendingPrompt={pendingAgentPrompt}
+              onClearPendingPrompt={() => setPendingAgentPrompt(null)}
+              onOpenWorkspace={(t) => {
+                const target = t || ticker;
+                if (target) setActiveTicker(target);
+                setActiveViewMode("workspace");
+              }}
             />
           </main>
         )}

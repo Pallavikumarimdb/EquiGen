@@ -6,7 +6,7 @@ settings:
 
 overrides:
   next: 15.5.28
-  follow-redirects: '>=1.16.1'
+  follow-redirects: '>=1.16.2'
   vite: ^8.3.5
   sharp: '>=0.35.5'
   postcss: '>=8.5.23'
@@ -24,6 +24,18 @@ importers:
 
   .:
     dependencies:
+      '@equigen/evidence-pack':
+        specifier: workspace:*
+        version: link:packages/evidence-pack
+      '@equigen/model-engine':
+        specifier: workspace:*
+        version: link:packages/model-engine
+      '@equigen/proposal-agent':
+        specifier: workspace:*
+        version: link:packages/proposal-agent
+      '@equigen/results-pipeline':
+        specifier: workspace:*
+        version: link:packages/results-pipeline
       '@langchain/anthropic':
         specifier: ^1.5.12
         version: 1.5.12(@langchain/core@1.2.17(openai@6.49.0(ws@8.21.3)(zod@3.25.76))(ws@8.21.3))
@@ -193,6 +205,77 @@ importers:
       vitest:
         specifier: ^5.0.2
         version: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@1.21.7)(tsx@4.23.11))
+
+  packages/critical-alerts-engine: {}
+
+  packages/evidence-pack:
+    dependencies:
+      '@equigen/model-engine':
+        specifier: workspace:*
+        version: link:../model-engine
+      '@equigen/proposal-agent':
+        specifier: workspace:*
+        version: link:../proposal-agent
+      '@equigen/results-pipeline':
+        specifier: workspace:*
+        version: link:../results-pipeline
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.9
+        version: 20.19.43
+      typescript:
+        specifier: ^5.5.2
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
+
+  packages/model-engine:
+    dependencies:
+      exceljs:
+        specifier: ^4.4.0
+        version: 4.4.0
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.9
+        version: 20.19.43
+      typescript:
+        specifier: ^5.5.2
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
+
+  packages/proposal-agent:
+    dependencies:
+      '@equigen/model-engine':
+        specifier: workspace:*
+        version: link:../model-engine
+      '@equigen/results-pipeline':
+        specifier: workspace:*
+        version: link:../results-pipeline
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.9
+        version: 20.19.43
+      typescript:
+        specifier: ^5.5.2
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
+
+  packages/results-pipeline:
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.9
+        version: 20.19.43
+      typescript:
+        specifier: ^5.5.2
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
 
 packages:
 
@@ -2377,8 +2460,8 @@ packages:
   flatted@3.4.4:
     resolution: {integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==}
 
-  follow-redirects@1.16.1:
-    resolution: {integrity: sha512-FNvFGzoMLWmE6Yj9spb/zjd7yiNCHiAW9/Tg9CXrQ8wuu32HtlJOwWO11OJafl5FfY3DxTdQ0vj42zU1kvv5jg==}
+  follow-redirects@1.16.2:
+    resolution: {integrity: sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow==}
     engines: {node: '>=4.0'}
     peerDependencies:
       debug: '*'
@@ -5522,7 +5605,7 @@ snapshots:
       obug: 2.2.1
       std-env: 4.2.0
       tinyrainbow: 3.1.1
-      vitest: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@1.21.7)(tsx@4.23.11))
+      vitest: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
 
   '@vitest/istanbul-lib-coverage@1.0.1': {}
 
@@ -5539,6 +5622,15 @@ snapshots:
     optionalDependencies:
       vite: 8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@1.21.7)(tsx@4.23.11)
 
+  '@vitest/mocker@5.0.2(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))':
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@vitest/spy': 5.0.2
+      estree-walker: 3.0.3
+      magic-string: 1.4.2
+    optionalDependencies:
+      vite: 8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11)
+
   '@vitest/pretty-format@5.0.2':
     dependencies:
       tinyrainbow: 3.1.1
@@ -5553,7 +5645,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.1.1
-      vitest: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@1.21.7)(tsx@4.23.11))
+      vitest: 5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
 
   '@vitest/utils@5.0.2':
     dependencies:
@@ -6635,7 +6727,7 @@ snapshots:
 
   flatted@3.4.4: {}
 
-  follow-redirects@1.16.1: {}
+  follow-redirects@1.16.2: {}
 
   fontkit@1.9.0:
     dependencies:
@@ -8396,7 +8488,7 @@ snapshots:
   skia-canvas@3.0.8:
     dependencies:
       detect-libc: 2.1.2
-      follow-redirects: 1.16.1
+      follow-redirects: 1.16.2
       https-proxy-agent: 7.0.6
       string-split-by: 1.0.0
     transitivePeerDependencies:
@@ -8879,6 +8971,20 @@ snapshots:
       jiti: 1.21.7
       tsx: 4.23.11
 
+  vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11):
+    dependencies:
+      lightningcss: 1.33.0
+      picomatch: 4.0.7
+      postcss: 8.5.28
+      rolldown: 1.2.15
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 20.19.43
+      esbuild: 0.28.1
+      fsevents: 2.3.3
+      jiti: 2.7.0
+      tsx: 4.23.11
+
   vitest@5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@1.21.7)(tsx@4.23.11)):
     dependencies:
       '@types/chai': 5.2.3
@@ -8894,6 +9000,29 @@ snapshots:
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
       vite: 8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@1.21.7)(tsx@4.23.11)
+      why-is-node-running: 3.2.2
+    optionalDependencies:
+      '@types/node': 20.19.43
+      '@vitest/coverage-v8': 5.0.2(vitest@5.0.2)
+      '@vitest/ui': 5.0.2(vitest@5.0.2)
+    transitivePeerDependencies:
+      - msw
+
+  vitest@5.0.2(@types/node@20.19.43)(@vitest/coverage-v8@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11)):
+    dependencies:
+      '@types/chai': 5.2.3
+      '@vitest/mocker': 5.0.2(vite@8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11))
+      chai: 6.2.2
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 1.4.2
+      obug: 2.2.1
+      picomatch: 4.0.7
+      std-env: 4.2.0
+      tinybench: 6.2.0
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      vite: 8.3.5(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.11)
       why-is-node-running: 3.2.2
     optionalDependencies:
       '@types/node': 20.19.43

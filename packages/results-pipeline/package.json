@@ -1,0 +1,20 @@
+{
+  "name": "@equigen/results-pipeline",
+  "version": "1.0.0",
+  "description": "Indian quarterly results extraction, strict basis tagging, citations, and deterministic reconciliation for EquiGen V3",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "typescript": "^5.5.2",
+    "vitest": "^5.0.2"
+  },
+  "author": "EquiGen",
+  "license": "UNLICENSED"
+}

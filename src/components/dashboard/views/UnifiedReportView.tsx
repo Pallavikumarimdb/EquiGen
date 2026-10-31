@@ -28,7 +28,6 @@ import { WorkingCapitalCard } from "../shared/WorkingCapitalCard";
 import { SotpBreakdownCard } from "../shared/SotpBreakdownCard";
 import { CriticalAlertBanner, type AlertBannerEvent } from "../events/CriticalAlertBanner";
 import { CompanyEventsTimeline, type TimelineEvent } from "../events/CompanyEventsTimeline";
-import { FileText } from "lucide-react";
 import { isFinancialOrBank } from "@/lib/utils/report-normalizer";
 import {
   getStoredComplianceMode,
@@ -52,6 +51,7 @@ export interface UnifiedReportViewProps {
   isDownloadingDocx?: boolean;
   onAskCopilotPrompt?: (prompt: string) => void;
   onOpenAgentStudio?: (tab?: "excel" | "word") => void;
+  onOpenWorkspace?: () => void;
   reviewerName?: string | null;
   sebiRegNo?: string | null;
   approvedAt?: string | null;
@@ -73,6 +73,7 @@ export function UnifiedReportView({
   isDownloadingDocx,
   onAskCopilotPrompt,
   onOpenAgentStudio,
+  onOpenWorkspace,
   reviewerName,
   sebiRegNo,
   approvedAt,
@@ -378,24 +379,20 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
           </button>
         </div>
 
-        {/* Quick Launch into Agent Studio (Live Modeler / Doc Editor) */}
-        {onOpenAgentStudio && (
+        {/* Quick Launch into Model Workspace */}
+        {(onOpenWorkspace || onOpenAgentStudio) && (
           <div className="flex items-center gap-1.5 shrink-0 ml-auto pl-2">
             <button
-              onClick={() => onOpenAgentStudio("excel")}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF8F5] hover:bg-[#F3EFE6] text-[#002060] border border-[#BFDBFE] hover:border-[#3B82F6] rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
-              title="Open interactive 3-statement spreadsheet modeler in Agent Studio"
+              onClick={() => {
+                if (onOpenWorkspace) onOpenWorkspace();
+                else if (onOpenAgentStudio) onOpenAgentStudio("excel");
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF8F5] hover:bg-[#F3EFE6] text-[#1A1917] border border-[#DDD9CE] hover:border-[#1A1917] rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
+              title="Open full interactive financial model, version diffs, and audit change log in dedicated Workspace"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Modeler in Agent</span>
-            </button>
-            <button
-              onClick={() => onOpenAgentStudio("word")}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF8F5] hover:bg-[#F3EFE6] text-[#1D4ED8] border border-blue-200 hover:border-blue-400 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
-              title="Open in-app research note editor in Agent Studio"
-            >
-              <FileText className="w-3.5 h-3.5 text-blue-600" />
-              <span>Editor in Agent</span>
+              <span>Model Workspace</span>
+              <ExternalLink className="w-3 h-3 text-[#7A7569]" />
             </button>
           </div>
         )}
@@ -648,14 +645,18 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
                 <p className="text-xs text-[#7A7569]">Audited historicals and model forward projections</p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {onOpenAgentStudio && (
+                {(onOpenWorkspace || onOpenAgentStudio) && (
                   <button
-                    onClick={() => onOpenAgentStudio("excel")}
+                    onClick={() => {
+                      if (onOpenWorkspace) onOpenWorkspace();
+                      else if (onOpenAgentStudio) onOpenAgentStudio("excel");
+                    }}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-[#002060] hover:bg-[#001848] text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                    title="Open live interactive spreadsheet model with drivers and sensitivities in Agent Studio"
+                    title="Open live interactive spreadsheet model with drivers, version diffs, and change ledger in Workspace"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Open Live Modeler</span>
+                    <span>Open in Workspace</span>
+                    <ExternalLink className="w-3 h-3 text-[#9C978B]" />
                   </button>
                 )}
                 {onDownloadExcel && (

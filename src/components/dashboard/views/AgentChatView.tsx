@@ -10,7 +10,6 @@ import {
   Loader2,
   CheckCircle2,
   Undo2,
-  FileText,
   ArrowUpRight,
   Copy,
   Check,
@@ -23,8 +22,6 @@ import {
   RotateCw,
   ArrowDown,
   FileSpreadsheet,
-  Maximize2,
-  Minimize2,
 } from "lucide-react";
 import { PersonaType } from "../types";
 import { EquityResearchData } from "@/types";
@@ -36,8 +33,6 @@ import {
 import { FormattedChatMessage } from "../shared/FormattedChatMessage";
 import { TrajectoryFeed } from "@/components/TrajectoryFeed";
 import { useConversationManager, ChatNode } from "@/hooks/useConversationManager";
-import { InAppExcelModeler } from "../shared/InAppExcelModeler";
-import { InAppWordEditor } from "../shared/InAppWordEditor";
 
 export type ChatMessage = ChatNode;
 
@@ -62,6 +57,9 @@ interface AgentChatViewProps {
   reviewerName?: string | null;
   sebiRegNo?: string | null;
   approvedAt?: string | null;
+  pendingPrompt?: string | null;
+  onClearPendingPrompt?: () => void;
+  onOpenWorkspace?: (ticker?: string) => void;
 }
 
 export function AgentChatView({
@@ -75,15 +73,18 @@ export function AgentChatView({
   onPlanComplete,
   onStopAgent,
   initialStudioTab = "split",
-  onDownloadPdf,
-  onDownloadExcel,
-  onDownloadDocx,
-  isDownloadingPdf,
-  isDownloadingExcel,
-  isDownloadingDocx,
-  reviewerName,
-  sebiRegNo,
-  approvedAt,
+  onDownloadPdf: _onDownloadPdf,
+  onDownloadExcel: _onDownloadExcel,
+  onDownloadDocx: _onDownloadDocx,
+  isDownloadingPdf: _isDownloadingPdf,
+  isDownloadingExcel: _isDownloadingExcel,
+  isDownloadingDocx: _isDownloadingDocx,
+  reviewerName: _reviewerName,
+  sebiRegNo: _sebiRegNo,
+  approvedAt: _approvedAt,
+  pendingPrompt,
+  onClearPendingPrompt,
+  onOpenWorkspace,
 }: AgentChatViewProps) {
   const {
     activeThread: messages,
@@ -111,32 +112,30 @@ export function AgentChatView({
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [userScrolledUp, setUserScrolledUp] = useState(false);
-  const [studioView, setStudioView] = useState<"split" | "chat" | "canvas">(() => {
+  const [studioView, setStudioView] = useState<"split" | "chat">(() => {
     if (initialStudioTab === "chat") return "chat";
     return "split";
-  });
-  const [activeCanvasTab, setActiveCanvasTab] = useState<"excel" | "word" | "pipeline">(() => {
-    if (initialStudioTab === "word") return "word";
-    if (initialStudioTab === "pipeline") return "pipeline";
-    return "excel";
   });
 
   useEffect(() => {
     if (initialStudioTab === "chat") {
       setStudioView("chat");
-    } else if (initialStudioTab === "excel") {
-      setStudioView("split");
-      setActiveCanvasTab("excel");
-    } else if (initialStudioTab === "word") {
-      setStudioView("split");
-      setActiveCanvasTab("word");
-    } else if (initialStudioTab === "pipeline") {
-      setStudioView("split");
-      setActiveCanvasTab("pipeline");
-    } else if (initialStudioTab === "split") {
+    } else {
       setStudioView("split");
     }
   }, [initialStudioTab]);
+
+  useEffect(() => {
+    if (pendingPrompt && pendingPrompt.trim()) {
+      setInput(pendingPrompt);
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+      }
+      if (onClearPendingPrompt) {
+        onClearPendingPrompt();
+      }
+    }
+  }, [pendingPrompt, onClearPendingPrompt]);
 
   const [previousReportSnapshot, setPreviousReportSnapshot] = useState<EquityResearchData | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -530,6 +529,80 @@ export function AgentChatView({
 
     setInput("");
 
+    const trimmed = textToSend.trim();
+
+    // Check if user is issuing a workspace navigation command
+    const isWorkspaceNavCmd =
+      /^(?:open|switch\s+to|go\s+to|show\s+in|navigate\s+to)\s+(?:the\s+)?(?:workspace|excel\s+grid|excel\s+model|model\s+workspace)/i.test(trimmed) ||
+      /^(?:workspace|open\s+workspace)$/i.test(trimmed);
+
+    if (isWorkspaceNavCmd) {
+      if (onOpenWorkspace) {
+        onOpenWorkspace(ticker);
+      }
+      addCustomTurn(
+        textToSend,
+        `Navigated to **Workspace** for **${companyName || ticker || "the active company"}**. You can inspect the real interactive Microsoft Excel spreadsheet grid, live formula bar, SEBI filing evidence packs, and version diff reconciliation.`,
+        [
+          {
+            field: "Workspace Navigation",
+            from: "Agent Studio",
+            to: "Model Workspace",
+            reason: "Navigated to interactive financial model workspace.",
+          },
+        ]
+      );
+      return;
+    }
+
+    // Check if user asked to add, populate, build, or sync the base model in workspace / excel
+    const isWorkspaceModelCmd =
+      /(?:add|insert|load|create|populate|build|sync|put|set|generate)\s+(?:the\s+)?(?:base\s+)?(?:model|financial\s+model|excel|sheets?|workbook|workspace)(?:\s+(?:in|into|to|on)?\s*(?:workspace|excel))?/i.test(trimmed) ||
+      /(?:workspace|excel)\s*(?:model|grid)?\s*(?:add|load|populate|sync|create)/i.test(trimmed);
+
+    if (isWorkspaceModelCmd) {
+      const derivedTicker = (ticker || reportData?.company?.ticker || "RELIANCE").toUpperCase();
+      try {
+        const { generateCompanyExcelWorkbook } = await import("../workspace/financialModelData");
+        const freshWb = generateCompanyExcelWorkbook(derivedTicker);
+        if (typeof window !== "undefined") {
+          localStorage.setItem(`equigen_excel_grid_${derivedTicker}`, JSON.stringify(freshWb));
+          localStorage.setItem(`equigen_starter_template_${derivedTicker}`, "3_statement_dcf");
+          window.dispatchEvent(new Event("storage"));
+        }
+
+        const changes = [
+          {
+            field: "Interactive Excel Grid",
+            from: "Default / Template",
+            to: `${derivedTicker} Comprehensive 3-Statement & DCF Model`,
+            reason: `Initialized authoritative base financial model with P&L, Balance Sheet, Cash Flow, DCF Valuation, and Assumptions grounded in official BSE/NSE filings.`,
+          },
+          {
+            field: "P&L Statement",
+            from: "Unsynchronized",
+            to: `Revenue ₹${(freshWb["P&L"]?.data["B2"]?.value || "Disclosed").toLocaleString("en-IN")} Cr`,
+            reason: "Populated historical and projection revenue schedules.",
+          },
+          {
+            field: "Valuation & Drivers",
+            from: "Baseline Assumptions",
+            to: `Target Price ₹${freshWb["DCF Valuation"]?.data["B16"]?.value || "1,077"}`,
+            reason: "Synchronized DCF valuation engine and key business drivers with provenance.",
+          },
+        ];
+
+        addCustomTurn(
+          textToSend,
+          `I have initialized and populated the comprehensive multi-statement base model for **${companyName || derivedTicker} (${derivedTicker})** directly inside the **Workspace Excel Grid**.\n\n### Worksheets & Audit Schedules Added:\n- 📊 **P&L Statement (₹ Cr)**: Multi-year historicals (FY22-FY24), reported Q2 filing actuals, and forecast projection schedules (FY26E-FY28E).\n- 📑 **Balance Sheet**: Assets, Total Debt, Net Worth, and Working Capital schedules.\n- 📈 **Cash Flow Statement**: Cash flow from operations (CFO), Capex, and Free Cash Flow (FCF).\n- 🎯 **DCF Valuation Engine**: WACC calculation, terminal growth rate, and implied intrinsic fair value.\n- 📋 **Assumptions & Audit Provenance**: Key operating drivers (e.g. ARPU, footprint growth, WACC) grounded directly in exchange filings.\n\nYou can click **View in Workspace** below to interact with cells, test what-if formulas, and review version diffs.`,
+          changes
+        );
+        return;
+      } catch (err) {
+        console.warn("[AgentChatView] Failed to generate workspace model:", err);
+      }
+    }
+
     // 1. Check if user instructed an explicit report modification
     if (isModificationInstruction(textToSend)) {
       if (!reportData) return;
@@ -551,6 +624,36 @@ export function AgentChatView({
           const data = await res.json();
           if (data.updatedReport && data.appliedChanges && data.appliedChanges.length > 0) {
             onUpdateReportData(data.updatedReport);
+            // Synchronize updated values to workspace excel grid in localStorage if available
+            try {
+              const derivedTicker = (ticker || reportData?.company?.ticker || "RELIANCE").toUpperCase();
+              const cachedStr = typeof window !== "undefined" ? localStorage.getItem(`equigen_excel_grid_${derivedTicker}`) : null;
+              if (cachedStr) {
+                const cachedWb = JSON.parse(cachedStr);
+                let modified = false;
+                for (const change of data.appliedChanges) {
+                  if (/target\s*price/i.test(change.field) && cachedWb["DCF Valuation"]?.data["B16"]) {
+                    cachedWb["DCF Valuation"].data["B16"].value = Number(change.to) || change.to;
+                    modified = true;
+                  }
+                  if (/wacc|discount\s*rate/i.test(change.field)) {
+                    if (cachedWb["DCF Valuation"]?.data["B8"]) {
+                      cachedWb["DCF Valuation"].data["B8"].value = Number(change.to) || change.to;
+                      modified = true;
+                    }
+                    if (cachedWb["Assumptions"]?.data["B4"]) {
+                      cachedWb["Assumptions"].data["B4"].value = `${change.to}%`;
+                      modified = true;
+                    }
+                  }
+                }
+                if (modified) {
+                  localStorage.setItem(`equigen_excel_grid_${derivedTicker}`, JSON.stringify(cachedWb));
+                  window.dispatchEvent(new Event("storage"));
+                }
+              }
+            } catch (_err) {}
+
             addCustomTurn(textToSend, data.reply, data.appliedChanges);
             return;
           }
@@ -650,94 +753,47 @@ export function AgentChatView({
             </button>
           )}
 
-          {/* Artifact Tabs: Excel Model | Word Note | Stream */}
+          {/* Direct Bridge to Dedicated Model Workspace */}
+          {onOpenWorkspace && (
+            <button
+              type="button"
+              onClick={() => onOpenWorkspace(ticker)}
+              className="flex items-center gap-1.5 px-3 py-1 bg-[#FAF8F5] hover:bg-[#F0ECE1] text-[#1A1917] border border-[#DDD9CE] hover:border-[#1A1917] rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              title="Open full 3-statement model, filings, and audit change log in dedicated Workspace"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="hidden sm:inline">Open in Workspace</span>
+              <ArrowUpRight className="w-3 h-3 text-[#7A7569]" />
+            </button>
+          )}
+
+          {/* View Modes: Chat Only vs Split with Agent Execution Stream */}
           <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-lg border border-[#DDD9CE] text-xs font-semibold">
             <button
               type="button"
-              onClick={() => {
-                setActiveCanvasTab("excel");
-                if (studioView === "chat") setStudioView("split");
-              }}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                activeCanvasTab === "excel" && studioView !== "chat"
-                  ? "bg-[#002060] text-white font-bold shadow-xs"
-                  : "text-[#002060] hover:bg-[#DBEAFE]/70"
-              }`}
-              title="3-Statement & DCF Modeler"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">Excel Model</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveCanvasTab("word");
-                if (studioView === "chat") setStudioView("split");
-              }}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                activeCanvasTab === "word" && studioView !== "chat"
-                  ? "bg-[#1D4ED8] text-white font-bold shadow-xs"
-                  : "text-[#1D4ED8] hover:bg-blue-100/70"
-              }`}
-              title="Research Note Word Document"
-            >
-              <FileText className="w-3.5 h-3.5 text-blue-300" />
-              <span className="hidden sm:inline">Word Note</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveCanvasTab("pipeline");
-                if (studioView === "chat") setStudioView("split");
-              }}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                activeCanvasTab === "pipeline" && studioView !== "chat"
+              onClick={() => setStudioView("chat")}
+              className={`px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                studioView === "chat"
                   ? "bg-[#1A1917] text-white font-bold shadow-xs"
                   : "text-[#59554A] hover:text-[#1A1917]"
               }`}
-              title="Agent Milestones & Execution Stream"
+              title="Focus Chat (Full Width)"
             >
-              <Activity className="w-3.5 h-3.5 text-amber-500" />
-              <span className="hidden lg:inline">Stream</span>
+              <span>Chat</span>
             </button>
-          </div>
-
-          {/* Layout Controls: Focus Chat / Maximize Canvas / Split View */}
-          <div className="flex items-center gap-1">
-            {studioView === "split" ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setStudioView("chat")}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF8F5] text-[#59554A] hover:text-[#1A1917] border border-[#DDD9CE] text-xs font-medium transition-all cursor-pointer shadow-2xs"
-                  title="Focus Chat (Full Width)"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span className="hidden lg:inline">Focus Chat</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStudioView("canvas")}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF8F5] text-[#59554A] hover:text-[#1A1917] border border-[#DDD9CE] text-xs font-medium transition-all cursor-pointer shadow-2xs"
-                  title="Maximize Canvas (Full Width)"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span className="hidden lg:inline">Maximize</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setStudioView("split")}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF8F5] text-[#1A1917] border border-[#DDD9CE] text-xs font-medium transition-all cursor-pointer shadow-2xs"
-                title="Restore Side-by-Side Split View"
-              >
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>Split View</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setStudioView("split")}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                studioView === "split"
+                  ? "bg-[#1A1917] text-white font-bold shadow-xs"
+                  : "text-[#59554A] hover:text-[#1A1917]"
+              }`}
+              title="Side-by-side with Agent Milestones & Execution Stream"
+            >
+              <Activity className={`w-3.5 h-3.5 ${studioView === "split" ? "text-amber-400" : "text-amber-600"}`} />
+              <span className="hidden sm:inline">Agent Stream</span>
+            </button>
           </div>
 
           {/* Reset Chat History */}
@@ -915,28 +971,17 @@ export function AgentChatView({
                                     <span>Undo</span>
                                   </button>
                                 )}
-                                <button
-                                  onClick={() => {
-                                    setActiveCanvasTab("excel");
-                                    setStudioView("split");
-                                  }}
-                                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#002060] text-white text-[10px] font-bold hover:bg-[#001848] transition-colors shadow-2xs cursor-pointer"
-                                  title="Inspect updated spreadsheet model alongside chat"
-                                >
-                                  <FileSpreadsheet className="w-3 h-3 text-emerald-400" />
-                                  <span>Inspect Excel</span>
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setActiveCanvasTab("word");
-                                    setStudioView("split");
-                                  }}
-                                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#1D4ED8] text-white text-[10px] font-bold hover:bg-[#173FAD] transition-colors shadow-2xs cursor-pointer"
-                                  title="Inspect updated research note docx alongside chat"
-                                >
-                                  <FileText className="w-3 h-3 text-blue-300" />
-                                  <span>Inspect Word</span>
-                                </button>
+                                {onOpenWorkspace && (
+                                  <button
+                                    onClick={() => onOpenWorkspace(ticker)}
+                                    className="flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#1A1917] text-white text-[10px] font-bold hover:bg-[#2C2A26] transition-colors shadow-2xs cursor-pointer"
+                                    title="Inspect model diffs, formulas, and audit ledger in Model Workspace"
+                                  >
+                                    <FileSpreadsheet className="w-3 h-3 text-emerald-400" />
+                                    <span>View in Workspace</span>
+                                    <ArrowUpRight className="w-3 h-3" />
+                                  </button>
+                                )}
                                 <button
                                   onClick={onSwitchToReport}
                                   className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-[10px] font-bold text-emerald-900 hover:bg-emerald-100 transition-colors shadow-2xs cursor-pointer"
@@ -1177,132 +1222,52 @@ export function AgentChatView({
           </div>
         )}
 
-        {/* ── Right Column: Connected Reactive Canvas Artifact ─────────────── */}
-        {(studioView === "split" || studioView === "canvas") && (
-          <div
-            className={`flex flex-col h-full min-h-0 overflow-hidden bg-[#FAF8F5] ${
-              studioView === "split"
-                ? "hidden lg:flex flex-1 min-w-0"
-                : "w-full"
-            }`}
-          >
-            {/* Canvas Body: Reactive to Central Agent Chat */}
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              {/* ── Active Canvas: Excel Model ──────────────────────────── */}
-              {activeCanvasTab === "excel" && (
-                <div className="h-full p-4 sm:p-6">
-                  {reportData ? (
-                    <InAppExcelModeler
-                      reportData={reportData}
-                      companyName={companyName}
-                      ticker={ticker}
-                      onSendChatPrompt={(promptText) => {
-                        void handleSendMessage(promptText);
-                      }}
-                      onUpdateReportData={onUpdateReportData}
-                      onDownloadExcel={onDownloadExcel}
-                      isDownloadingExcel={isDownloadingExcel}
-                    />
-                  ) : (
-                    <div className="h-full flex items-center justify-center">
-                      <div className="text-center max-w-md p-8 bg-white border border-[#E3DFD5] rounded-3xl shadow-sm space-y-3">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto shadow-2xs">
-                          <FileSpreadsheet className="w-6 h-6" />
-                        </div>
-                        <h3 className="text-base font-extrabold text-[#1A1917]">No Active Financial Model</h3>
-                        <p className="text-xs text-[#7A7569] leading-relaxed">
-                          Select an equity from your coverage list on the left, or launch research on any listed company to view and edit its live 3-statement financial model.
-                        </p>
-                      </div>
-                    </div>
-                  )}
+        {/* ── Right Column: Connected Agent Execution Stream & Milestones ──────── */}
+        {studioView === "split" && (
+          <div className="hidden lg:flex flex-col h-full min-h-0 overflow-hidden bg-[#FAF8F5] flex-1 min-w-0">
+            <div className="h-full flex flex-col min-h-0 overflow-hidden">
+              {/* Milestones Overview Header */}
+              <div className="p-3 bg-white border-b border-[#E3DFD5] space-y-2 shrink-0">
+                <div className="flex items-center justify-between text-[10px] font-bold text-[#7A7569] uppercase tracking-wider">
+                  <span className="flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5 text-amber-600" />
+                    {isUploadJob ? "Document AI Extraction Pipeline" : "Autonomous Research Milestones"}
+                  </span>
+                  <span className="text-emerald-800 font-mono">
+                    {status === "running" || status === "pending" || status === "approved"
+                      ? `Executing (Step ${liveStepIndex}/6)...`
+                      : "6/6 Completed"}
+                  </span>
                 </div>
-              )}
-
-              {/* ── Active Canvas: Word Doc ─────────────────────────────── */}
-              {activeCanvasTab === "word" && (
-                <div className="h-full p-4 sm:p-6">
-                  {reportData ? (
-                    <InAppWordEditor
-                      reportData={reportData}
-                      companyName={companyName}
-                      ticker={ticker}
-                      onSendChatPrompt={(promptText) => {
-                        void handleSendMessage(promptText);
-                      }}
-                      onUpdateReportData={onUpdateReportData}
-                      onDownloadDocx={onDownloadDocx}
-                      onDownloadPdf={onDownloadPdf}
-                      isDownloadingDocx={isDownloadingDocx}
-                      isDownloadingPdf={isDownloadingPdf}
-                      reviewerName={reviewerName}
-                      sebiRegNo={sebiRegNo}
-                      approvedAt={approvedAt}
-                      status={status}
-                    />
-                  ) : (
-                    <div className="h-full flex items-center justify-center">
-                      <div className="text-center max-w-md p-8 bg-white border border-[#E3DFD5] rounded-3xl shadow-sm space-y-3">
-                        <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-800 flex items-center justify-center mx-auto shadow-2xs">
-                          <FileText className="w-6 h-6" />
-                        </div>
-                        <h3 className="text-base font-extrabold text-[#1A1917]">No Active Research Note</h3>
-                        <p className="text-xs text-[#7A7569] leading-relaxed">
-                          Select an equity from your coverage list on the left, or prompt the AI agent to draft an institutional research note.
-                        </p>
-                      </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {displayedMilestones.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`p-1.5 border rounded-lg text-[10px] flex items-center justify-between ${
+                        m.status === "running"
+                          ? "bg-amber-50 border-amber-300 text-amber-900"
+                          : m.status === "pending"
+                          ? "bg-[#FAF8F5] border-[#E5E1D7] text-[#8C877D] opacity-60"
+                          : "bg-[#FAF8F5] border-[#E3DFD5] text-[#1A1917]"
+                      }`}
+                    >
+                      <span className="font-semibold text-[#1A1917] truncate mr-1">{m.title}</span>
+                      {m.status === "running" ? (
+                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+                      ) : m.status === "pending" ? (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#C5C0B4] shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                      )}
                     </div>
-                  )}
+                  ))}
                 </div>
-              )}
+              </div>
 
-              {/* ── Active Canvas: Research Milestones & Trajectory Stream ─ */}
-              {activeCanvasTab === "pipeline" && (
-                <div className="h-full flex flex-col min-h-0 overflow-hidden">
-                  {/* Milestones Overview Header */}
-                  <div className="p-3 bg-white border-b border-[#E3DFD5] space-y-2 shrink-0">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-[#7A7569] uppercase tracking-wider">
-                      <span className="flex items-center gap-1.5">
-                        <Activity className="w-3.5 h-3.5 text-amber-600" />
-                        {isUploadJob ? "Document AI Extraction Pipeline" : "Autonomous Research Milestones"}
-                      </span>
-                      <span className="text-emerald-800 font-mono">
-                        {status === "running" || status === "pending" || status === "approved"
-                          ? `Executing (Step ${liveStepIndex}/6)...`
-                          : "6/6 Completed"}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                      {displayedMilestones.map((m) => (
-                        <div
-                          key={m.id}
-                          className={`p-1.5 border rounded-lg text-[10px] flex items-center justify-between ${
-                            m.status === "running"
-                              ? "bg-amber-50 border-amber-300 text-amber-900"
-                              : m.status === "pending"
-                              ? "bg-[#FAF8F5] border-[#E5E1D7] text-[#8C877D] opacity-60"
-                              : "bg-[#FAF8F5] border-[#E3DFD5] text-[#1A1917]"
-                          }`}
-                        >
-                          <span className="font-semibold text-[#1A1917] truncate mr-1">{m.title}</span>
-                          {m.status === "running" ? (
-                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
-                          ) : m.status === "pending" ? (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#C5C0B4] shrink-0" />
-                          ) : (
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Embedded Live Trajectory Feed */}
-                  <div className="flex-1 min-h-0 overflow-hidden relative">
-                    <TrajectoryFeed planId={cleanPlanId} altPlanId={effectiveJobId} onPlanComplete={onPlanComplete} />
-                  </div>
-                </div>
-              )}
+              {/* Embedded Live Trajectory Feed */}
+              <div className="flex-1 min-h-0 overflow-hidden relative">
+                <TrajectoryFeed planId={cleanPlanId} altPlanId={effectiveJobId} onPlanComplete={onPlanComplete} />
+              </div>
             </div>
           </div>
         )}

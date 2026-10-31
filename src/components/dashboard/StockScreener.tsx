@@ -18,6 +18,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Activity,
+  FileSpreadsheet,
 } from "lucide-react";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -47,6 +48,7 @@ export interface ScreenerCompany {
 
 interface StockScreenerProps {
   onLaunchResearch: (company: { name: string; ticker: string }) => void;
+  onOpenInWorkspace?: (company: { name: string; ticker: string }) => void;
 }
 
 // ─── Company Metadata (No hardcoded/stale prices or multiples) ───────────────
@@ -425,10 +427,12 @@ function CompanyDetailSidebar({
   company,
   onClose,
   onLaunch,
+  onOpenWorkspace,
 }: {
   company: ScreenerCompany;
   onClose: () => void;
   onLaunch: () => void;
+  onOpenWorkspace?: () => void;
 }) {
   const capBucket =
     company.marketCapCr != null
@@ -640,14 +644,25 @@ function CompanyDetailSidebar({
               <p className="text-[10px] mt-0.5">Launch a full institutional research note. AI fetches BSE/NSE filings, builds DCF model and synthesis.</p>
             </div>
           </div>
-          <button
-            onClick={onLaunch}
-            className="w-full flex items-center justify-center gap-2.5 px-5 py-3 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-sm font-bold rounded-2xl shadow-sm transition-all group"
-          >
-            <Bot className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
-            Launch Deep Research Agent
-            <ArrowUpRight className="w-4 h-4 opacity-60 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-          </button>
+          <div className="space-y-2">
+            <button
+              onClick={onLaunch}
+              className="w-full flex items-center justify-center gap-2.5 px-5 py-3 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-sm font-bold rounded-2xl shadow-sm transition-all group cursor-pointer"
+            >
+              <Bot className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+              Launch Deep Research Agent
+              <ArrowUpRight className="w-4 h-4 opacity-60 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            </button>
+            {onOpenWorkspace && (
+              <button
+                onClick={onOpenWorkspace}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl border border-indigo-200 transition-all cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600" />
+                Open in Model Workspace
+              </button>
+            )}
+          </div>
           <p className="text-center text-[9px] text-[#9A9590] mt-2">Sources: BSE/NSE filings only · SEBI RA compliant output</p>
         </div>
       </div>
@@ -756,7 +771,7 @@ let cachedScreenerQuotes: Record<
 > = {};
 let cachedScreenerQuotesAt = 0;
 
-export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
+export function StockScreener({ onLaunchResearch, onOpenInWorkspace }: StockScreenerProps) {
   const [query, setQuery] = useState("");
   const [selectedSector, setSelectedSector] = useState("All Sectors");
   const [selectedExchange, setSelectedExchange] = useState("All Exchanges");
@@ -1044,6 +1059,17 @@ export function StockScreener({ onLaunchResearch }: StockScreenerProps) {
           company={selectedCompany}
           onClose={() => setSelectedCompany(null)}
           onLaunch={handleLaunch}
+          onOpenWorkspace={
+            onOpenInWorkspace
+              ? () => {
+                  onOpenInWorkspace({
+                    name: selectedCompany.name,
+                    ticker: selectedCompany.ticker,
+                  });
+                  setSelectedCompany(null);
+                }
+              : undefined
+          }
         />
       )}
     </div>
