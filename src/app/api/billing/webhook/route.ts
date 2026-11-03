@@ -162,7 +162,7 @@ export async function POST(req: NextRequest) {
 
   const metadataPlanId = readString(data.metadata, "planId");
   const planId: PlanId =
-    metadataPlanId && metadataPlanId in { free: 1, pro: 1, desk: 1 }
+    metadataPlanId && metadataPlanId in { free: 1, starter: 1, pro: 1, desk: 1 }
       ? (metadataPlanId as PlanId)
       : ((existing?.planId as PlanId) ?? "pro");
   const plan = getPlan(planId);

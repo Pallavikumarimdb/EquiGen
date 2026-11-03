@@ -263,8 +263,16 @@ describe("tier gating arithmetic", () => {
   it("blocks the free plan once its allowance is consumed", () => {
     expect(allows("free", 0)).toBe(true);
     expect(allows("free", 2)).toBe(true);
-    expect(allows("free", 3)).toBe(false);
-    expect(allows("free", 4)).toBe(false);
+    expect(allows("free", 9)).toBe(true);
+    expect(allows("free", 10)).toBe(false);
+    expect(allows("free", 11)).toBe(false);
+  });
+
+  it("enforces max 2 concurrent runs on free and unlimited on paid", () => {
+    expect(PLANS.free.maxConcurrentRuns).toBe(2);
+    expect(PLANS.starter.maxConcurrentRuns).toBeNull();
+    expect(PLANS.pro.maxConcurrentRuns).toBeNull();
+    expect(PLANS.desk.maxConcurrentRuns).toBeNull();
   });
 
   it("blocks the pro plan at its allowance and never blocks desk", () => {
@@ -290,18 +298,18 @@ describe("admin exemption and loophole prevention", () => {
   });
 
   it("guarantees deleting reports does not decrease quota when usage events exist", () => {
-    // If a freemium user consumed 3 reports, billing ledger has 3 events.
-    const billingEventsCount = 3;
-    // Even if user deleted 1 report so active reports in DB is 2:
+    // If a freemium user consumed 10 reports, billing ledger has 10 events.
+    const billingEventsCount = 10;
+    // Even if user deleted 8 reports so active reports in DB is 2:
     const activeReportsInHistory = 2;
-    // Effective reports used MUST be Math.max(billingEventsCount, activeReportsInHistory) = 3
+    // Effective reports used MUST be Math.max(billingEventsCount, activeReportsInHistory) = 10
     const effectiveReportsUsed = Math.max(billingEventsCount, activeReportsInHistory);
-    expect(effectiveReportsUsed).toBe(3);
+    expect(effectiveReportsUsed).toBe(10);
 
-    // Free tier allowance is 3, so a 4th report is strictly blocked!
+    // Free tier monthly allowance is 10, so an 11th report is strictly blocked even with 2 active!
     const freeLimit = PLANS.free.reportsPerMonth!;
-    const isAllowedFor4th = effectiveReportsUsed < freeLimit;
-    expect(isAllowedFor4th).toBe(false);
+    const isAllowedFor11th = effectiveReportsUsed < freeLimit;
+    expect(isAllowedFor11th).toBe(false);
   });
 });
 

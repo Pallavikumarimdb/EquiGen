@@ -138,6 +138,23 @@ export async function PATCH(req: NextRequest) {
       expiresAt
     );
 
+    // SECURITY & SESSION INTEGRITY: Persist new session token in the database
+    // so requireTenantSession continues to recognize the session as valid.
+    // Clean up the replaced session token.
+    const currentToken = req.cookies.get("session_token")?.value;
+    if (currentToken) {
+      await prisma.userSession.deleteMany({
+        where: { token: currentToken },
+      }).catch(() => null);
+    }
+    await prisma.userSession.create({
+      data: {
+        userId: updatedUser.id,
+        token,
+        expiresAt,
+      },
+    });
+
     const response = NextResponse.json({
       message: "Profile updated successfully",
       user: {

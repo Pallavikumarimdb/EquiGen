@@ -22,6 +22,8 @@ export interface Plan {
   pricePaiseMonthly: number;
   /** Reports an org may generate per calendar month. null = unlimited. */
   reportsPerMonth: number | null;
+  /** Maximum number of active/existing research runs allowed in dashboard concurrently. null = unlimited. */
+  maxConcurrentRuns: number | null;
   seats: number;
   features: string[];
   highlighted: boolean;
@@ -36,10 +38,12 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Free Trial",
     tagline: "For individual analysts validating the workflow.",
     pricePaiseMonthly: 0,
-    reportsPerMonth: 3,
+    reportsPerMonth: 10,
+    maxConcurrentRuns: 2,
     seats: 1,
     features: [
-      "3 research notes per month",
+      "10 research runs per month",
+      "Max 2 active runs in dashboard at a time",
       "Branded PDF & Excel export",
       "In-report Copilot chat assistance",
       "Financial extraction & math audit",
@@ -55,6 +59,7 @@ export const PLANS: Record<PlanId, Plan> = {
     tagline: "For individual analysts & advisors publishing coverage.",
     pricePaiseMonthly: 149900,
     reportsPerMonth: 10,
+    maxConcurrentRuns: null,
     seats: 1,
     features: [
       "10 research reports per month",
@@ -74,6 +79,7 @@ export const PLANS: Record<PlanId, Plan> = {
     tagline: "For boutique research desks & covering teams.",
     pricePaiseMonthly: 599900,
     reportsPerMonth: 40,
+    maxConcurrentRuns: null,
     seats: 3,
     features: [
       "40 research reports per month",
@@ -93,6 +99,7 @@ export const PLANS: Record<PlanId, Plan> = {
     tagline: "For asset managers, PMS desks, and multi-analyst firms.",
     pricePaiseMonthly: 2499000,
     reportsPerMonth: null,
+    maxConcurrentRuns: null,
     seats: 10,
     features: [
       "150+ research reports per month",

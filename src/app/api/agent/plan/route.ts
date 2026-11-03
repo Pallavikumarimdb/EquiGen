@@ -85,12 +85,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             message: quota.reason,
-            code: "quota_exceeded",
+            code: quota.code || "quota_exceeded",
             billing: {
               planId: quota.plan.id,
               planName: quota.plan.name,
               reportsUsed: quota.reportsUsed,
               reportsLimit: quota.reportsLimit,
+              activeExistingRuns: quota.activeExistingRuns,
+              maxConcurrentRuns: quota.maxConcurrentRuns,
               resetsAt: quota.resetsAt.toISOString(),
               upgradeUrl: "/billing",
             },

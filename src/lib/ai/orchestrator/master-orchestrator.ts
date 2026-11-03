@@ -29,6 +29,7 @@ import { pipelineEval, AgentRunSnapshot } from "@/lib/eval/pipeline-eval";
 import { financialEvalEngine, type FinancialEvaluationReport } from "@/lib/eval/financial-eval-engine";
 import { forcedStatusForAudit, readAuditSummary } from "@/lib/eval/distribution-gate";
 import { resolveCompanyTicker, resolveDesignatedExchange } from "../tools/ticker-resolver";
+import { getDecryptedApiKey } from "@/lib/utils/api-keys";
 import type { Prisma } from "@prisma/client";
 
 export interface OrchestrationResult {
@@ -88,6 +89,16 @@ export class MasterOrchestrator {
         finalReportSections: [],
         latencyMs: Date.now() - startTime,
       };
+    }
+
+    // Resolve BYOK API key from database for this tenant if not supplied in call
+    let effectiveApiKey = apiKey;
+    if (!effectiveApiKey && plan.session?.orgId) {
+      const dbKey = await getDecryptedApiKey(plan.session.orgId, "groq").catch(() => null);
+      if (dbKey) effectiveApiKey = dbKey;
+    }
+    if (!effectiveApiKey) {
+      effectiveApiKey = process.env.GROQ_API_KEY;
     }
 
     const milestones = (plan.milestones as unknown as MilestonePlan[]) ?? [];
@@ -272,7 +283,7 @@ export class MasterOrchestrator {
             ticker,
             companyName,
             milestone: docMilestone,
-            apiKey,
+            apiKey: effectiveApiKey,
             uploadedDocument: uploadedDocFromMilestones?.fileName
               ? {
                   fileName: uploadedDocFromMilestones.fileName,
@@ -496,7 +507,7 @@ export class MasterOrchestrator {
             ticker,
             companyName,
             milestone: marketMilestone,
-            apiKey,
+            apiKey: effectiveApiKey,
           });
           completedMilestones.push(milestone.id);
 
@@ -607,7 +618,7 @@ export class MasterOrchestrator {
               ebitdaMargin: effectiveFin?.ebitdaMargin ?? undefined,
             },
             concallTranscripts: docOut?.concallTranscripts ?? [],
-          }, apiKey);
+          }, effectiveApiKey);
           synthesisOutput = synthResult;
           completedMilestones.push(milestone.id);
 
@@ -819,7 +830,7 @@ export class MasterOrchestrator {
           financials: effectiveFin,
           bseData: bseDataToPass,
           documentData: documentOutput,
-          apiKey,
+          apiKey: effectiveApiKey,
         });
         forensicAnalysis = fResult.forensicAnalysis;
       } catch (fErr) {

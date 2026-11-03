@@ -36,6 +36,8 @@ export async function GET(req: NextRequest) {
         reportsUsed: snapshot.reportsUsed,
         reportsLimit: snapshot.reportsLimit,
         reportsRemaining: snapshot.reportsRemaining,
+        activeExistingRuns: snapshot.activeExistingRuns,
+        maxConcurrentRuns: snapshot.maxConcurrentRuns,
         seatsUsed: snapshot.seatsUsed,
         resetsAt: snapshot.resetsAt,
         exempt: snapshot.exempt,

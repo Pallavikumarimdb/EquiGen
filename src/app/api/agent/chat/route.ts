@@ -4,6 +4,7 @@ import { agentOrchestrator } from "@/lib/ai/agent-orchestrator";
 import { executeCentralizedAIChat, executeCentralizedAIChatStream } from "@/lib/ai/central-client";
 import { canAccessTenantRecord, isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
 import { isSafeOutboundUrl } from "@/lib/utils/ssrf-guard";
+import { getDecryptedApiKey } from "@/lib/utils/api-keys";
 
 /**
  * POST /api/agent/chat
@@ -130,14 +131,37 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Resolve BYOK API key from database for this tenant if not supplied in request
+    let effectiveApiKey = validatedApiKey;
+    let effectiveProvider = validatedProvider;
+
+    if (!effectiveApiKey && session.orgId) {
+      const preferredProvider = effectiveProvider || "groq";
+      const dbKey = await getDecryptedApiKey(session.orgId, preferredProvider).catch(() => null);
+      if (dbKey) {
+        effectiveApiKey = dbKey;
+        if (!effectiveProvider) effectiveProvider = preferredProvider;
+      } else if (!effectiveProvider) {
+        // Check other supported providers in order of preference
+        for (const candidate of ["openai", "openrouter", "anthropic"] as const) {
+          const candidateKey = await getDecryptedApiKey(session.orgId, candidate).catch(() => null);
+          if (candidateKey) {
+            effectiveApiKey = candidateKey;
+            effectiveProvider = candidate;
+            break;
+          }
+        }
+      }
+    }
+
     // 2. Execute via Centralized AI Client with full multi-turn context
     const rec = reportData?.recommendation;
     const chatParams = {
       prompt: cleanPrompt,
       history: validatedHistory,
       signal: req.signal,
-      provider: validatedProvider,
-      apiKey: validatedApiKey,
+      provider: effectiveProvider,
+      apiKey: effectiveApiKey,
       baseUrl: validatedBaseUrl,
       modelName: validatedModelName,
       companyName: companyName || reportData?.company?.name || undefined,

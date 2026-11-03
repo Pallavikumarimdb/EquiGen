@@ -61,6 +61,8 @@ export interface UsageSnapshot {
   reportsUsed: number;
   reportsLimit: number | null;
   reportsRemaining: number | null;
+  activeExistingRuns: number;
+  maxConcurrentRuns: number | null;
   seatsUsed: number;
   /** When the current quota window rolls over. */
   resetsAt: Date;
@@ -214,7 +216,7 @@ export async function getUsageSnapshot(orgId: string, user?: UserContext | null)
   // 1. Any report run creates a permanent record in BillingEvent that is NOT deleted when a report is deleted.
   // 2. Legacy reports created before this fix still count against quota.
   // 3. Deleting an existing report does NOT refund quota.
-  const [billingEventsCount, existingReportsCount, seatsUsed] = await Promise.all([
+  const [billingEventsCount, existingReports, activePlans, activeJobs, seatsUsed] = await Promise.all([
     prisma.billingEvent.count({
       where: {
         orgId,
@@ -222,14 +224,49 @@ export async function getUsageSnapshot(orgId: string, user?: UserContext | null)
         createdAt: { gte: windowStart },
       },
     }).catch(() => 0),
-    prisma.reportHistory.count({
-      where: { orgId, createdAt: { gte: windowStart } },
-    }).catch(() => 0),
+    prisma.reportHistory.findMany({
+      where: { orgId },
+      select: { id: true, createdAt: true },
+    }).catch(() => []),
+    prisma.researchPlan.findMany({
+      where: {
+        session: { orgId },
+        status: { in: ["running", "pending", "approved", "throttled"] },
+      },
+      select: { id: true },
+    }).catch(() => []),
+    prisma.extractionJob.findMany({
+      where: {
+        orgId,
+        status: { in: ["running", "pending", "throttled"] },
+      },
+      select: { id: true, reportId: true },
+    }).catch(() => []),
     prisma.user.count({ where: { orgId } }).catch(() => 1),
   ]);
 
-  const reportsUsed = Math.max(billingEventsCount, existingReportsCount);
+  const existingReportIds = new Set(existingReports.map((r) => r.id));
+  const existingCleanIds = new Set(existingReports.map((r) => r.id.replace(/^rep_/, "")));
+
+  const standalonePlansCount = activePlans.filter((p) => {
+    const cleanId = p.id.replace(/^plan_/, "").replace(/^rep_/, "");
+    return (
+      !existingReportIds.has(p.id) &&
+      !existingReportIds.has(`rep_${p.id}`) &&
+      !existingCleanIds.has(p.id) &&
+      !existingCleanIds.has(cleanId)
+    );
+  }).length;
+
+  const standaloneJobsCount = activeJobs.filter(
+    (j) => !j.reportId || (!existingReportIds.has(j.reportId) && !existingCleanIds.has(j.reportId))
+  ).length;
+
+  const activeExistingRuns = existingReports.length + standalonePlansCount + standaloneJobsCount;
+  const monthlyReportsCount = existingReports.filter((r) => r.createdAt >= windowStart).length;
+  const reportsUsed = Math.max(billingEventsCount, monthlyReportsCount);
   const reportsLimit = exempt ? null : plan.reportsPerMonth;
+  const maxConcurrentRuns = exempt ? null : plan.maxConcurrentRuns;
 
   return {
     plan,
@@ -237,6 +274,8 @@ export async function getUsageSnapshot(orgId: string, user?: UserContext | null)
     reportsUsed,
     reportsLimit,
     reportsRemaining: reportsLimit === null ? null : Math.max(0, reportsLimit - reportsUsed),
+    activeExistingRuns,
+    maxConcurrentRuns,
     seatsUsed,
     resetsAt: nextMonthStart(),
     exempt,
@@ -246,9 +285,12 @@ export async function getUsageSnapshot(orgId: string, user?: UserContext | null)
 export interface QuotaDecision {
   allowed: boolean;
   reason?: string;
+  code?: "quota_exceeded" | "concurrent_limit_exceeded";
   plan: Plan;
   reportsUsed: number;
   reportsLimit: number | null;
+  activeExistingRuns: number;
+  maxConcurrentRuns: number | null;
   resetsAt: Date;
 }
 
@@ -265,21 +307,51 @@ export async function checkReportQuota(orgId: string, user?: UserContext | null)
       plan: snapshot.plan,
       reportsUsed: snapshot.reportsUsed,
       reportsLimit: null,
+      activeExistingRuns: snapshot.activeExistingRuns,
+      maxConcurrentRuns: null,
       resetsAt: snapshot.resetsAt,
     };
   }
 
-  const { reportsLimit } = snapshot;
-  const allowed = reportsLimit === null || snapshot.reportsUsed < reportsLimit;
+  const { reportsLimit, maxConcurrentRuns } = snapshot;
+
+  // 1. Check concurrent existing dashboard runs limit (Free tier max 2 exist at a time)
+  if (maxConcurrentRuns !== null && snapshot.activeExistingRuns >= maxConcurrentRuns) {
+    return {
+      allowed: false,
+      code: "concurrent_limit_exceeded",
+      reason: `Your ${snapshot.plan.name} allows a maximum of ${maxConcurrentRuns} active research runs in your dashboard at a time. Please delete an existing run from your sidebar to start a new one, or upgrade to a paid plan for unlimited workspace capacity.`,
+      plan: snapshot.plan,
+      reportsUsed: snapshot.reportsUsed,
+      reportsLimit,
+      activeExistingRuns: snapshot.activeExistingRuns,
+      maxConcurrentRuns,
+      resetsAt: snapshot.resetsAt,
+    };
+  }
+
+  // 2. Check total monthly limit (Free tier max 10 runs/month, Starter 10/month, Pro 40/month)
+  if (reportsLimit !== null && snapshot.reportsUsed >= reportsLimit) {
+    return {
+      allowed: false,
+      code: "quota_exceeded",
+      reason: `Your ${snapshot.plan.name} includes ${reportsLimit} research note${reportsLimit === 1 ? "" : "s"} per month. You have consumed all ${reportsLimit} reports for this month. Deleting saved reports from the sidebar does not refund consumed monthly quota. Upgrade to Pro for higher limits, or wait for the monthly quota to reset.`,
+      plan: snapshot.plan,
+      reportsUsed: snapshot.reportsUsed,
+      reportsLimit,
+      activeExistingRuns: snapshot.activeExistingRuns,
+      maxConcurrentRuns,
+      resetsAt: snapshot.resetsAt,
+    };
+  }
 
   return {
-    allowed,
-    reason: allowed
-      ? undefined
-      : `Your ${snapshot.plan.name} plan includes ${reportsLimit} research note${reportsLimit === 1 ? "" : "s"} per month. You have consumed all ${reportsLimit} reports for this month. Deleting saved reports does not refund consumed quota. Upgrade to Pro for higher limits, or wait for the monthly quota to reset.`,
+    allowed: true,
     plan: snapshot.plan,
     reportsUsed: snapshot.reportsUsed,
     reportsLimit,
+    activeExistingRuns: snapshot.activeExistingRuns,
+    maxConcurrentRuns,
     resetsAt: snapshot.resetsAt,
   };
 }
@@ -294,6 +366,8 @@ export async function checkSeatQuota(orgId: string, user?: UserContext | null): 
       plan: snapshot.plan,
       reportsUsed: snapshot.seatsUsed,
       reportsLimit: null,
+      activeExistingRuns: snapshot.activeExistingRuns,
+      maxConcurrentRuns: null,
       resetsAt: snapshot.resetsAt,
     };
   }
@@ -308,6 +382,8 @@ export async function checkSeatQuota(orgId: string, user?: UserContext | null): 
     plan: snapshot.plan,
     reportsUsed: snapshot.seatsUsed,
     reportsLimit: snapshot.plan.seats,
+    activeExistingRuns: snapshot.activeExistingRuns,
+    maxConcurrentRuns: snapshot.maxConcurrentRuns,
     resetsAt: snapshot.resetsAt,
   };
 }

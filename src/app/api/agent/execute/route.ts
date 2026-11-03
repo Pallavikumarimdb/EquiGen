@@ -33,10 +33,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let apiKey = req.headers.get("x-groq-api-key") ?? process.env.GROQ_API_KEY;
+    let apiKey: string | null | undefined = req.headers.get("x-groq-api-key");
     if (!apiKey) {
       const dbKey = await getDecryptedApiKey(orgId, "groq").catch(() => null);
       if (dbKey) apiKey = dbKey;
+    }
+    if (!apiKey) {
+      apiKey = process.env.GROQ_API_KEY || null;
     }
 
     // Trigger execution asynchronously so client receives immediate 200 response
