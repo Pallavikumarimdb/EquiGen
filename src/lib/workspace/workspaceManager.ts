@@ -6,6 +6,13 @@
  * SHA-256 chained changelogs, and autonomous agent workspace modifications.
  */
 
+import {
+  generateCompanyExcelWorkbook,
+  ExcelWorkbookModel,
+  ExcelGridSheet,
+  ExcelCellData,
+} from "../../components/dashboard/workspace/financialModelData";
+
 export interface ModelChangeDetail {
   cellId: string;
   metric: string;
@@ -295,6 +302,8 @@ function generatePseudoHash(seed: string): string {
 // In-memory fallback stores for non-browser / SSR / test environments
 const memoryVersionStore: Record<string, WorkspaceVersion[]> = {};
 const memoryChangelogStore: Record<string, ChangeEventItem[]> = {};
+const memoryWorkbookStore: Record<string, ExcelWorkbookModel> = {};
+const memoryNotesStore: Record<string, WorkspaceNote[]> = {};
 
 /**
  * Resets in-memory stores (useful for testing and workspace purges)
@@ -304,9 +313,13 @@ export function resetWorkspaceStores(ticker?: string) {
     const cleanTicker = ticker.toUpperCase();
     delete memoryVersionStore[cleanTicker];
     delete memoryChangelogStore[cleanTicker];
+    delete memoryWorkbookStore[cleanTicker];
+    delete memoryNotesStore[cleanTicker];
   } else {
     for (const key of Object.keys(memoryVersionStore)) delete memoryVersionStore[key];
     for (const key of Object.keys(memoryChangelogStore)) delete memoryChangelogStore[key];
+    for (const key of Object.keys(memoryWorkbookStore)) delete memoryWorkbookStore[key];
+    for (const key of Object.keys(memoryNotesStore)) delete memoryNotesStore[key];
   }
 }
 
@@ -494,6 +507,33 @@ ${params.changes.map((c) => `- **${c.metric}** (${c.sheet}): ${c.oldValue} → $
 
   const updatedEvents = [newEvent, ...currentEvents];
 
+  // 3. Mutate Interactive Excel Grid cells in memory
+  const wb = getWorkspaceWorkbook(cleanTicker);
+  if (wb["DCF Valuation"]?.data) {
+    if (newTP && wb["DCF Valuation"].data["B16"]) {
+      wb["DCF Valuation"].data["B16"].value = newTP;
+      wb["DCF Valuation"].data["B16"].isAiModified = true;
+      wb["DCF Valuation"].data["B16"].aiDelta = `${deltaSign}${deltaPct}%`;
+    }
+    if (params.wacc && wb["DCF Valuation"].data["B8"]) {
+      wb["DCF Valuation"].data["B8"].value = params.wacc;
+      wb["DCF Valuation"].data["B8"].isAiModified = true;
+    }
+  }
+
+  if (wb["Assumptions"]?.data) {
+    params.changes.forEach((change) => {
+      const cellCoordMatch = change.cellId.match(/(?:Assumptions!)?([A-Z]+\d+)/i);
+      const cellCoord = cellCoordMatch ? cellCoordMatch[1].toUpperCase() : null;
+      if (cellCoord && wb["Assumptions"].data[cellCoord]) {
+        wb["Assumptions"].data[cellCoord].value = change.newValue;
+        wb["Assumptions"].data[cellCoord].isAiModified = true;
+        wb["Assumptions"].data[cellCoord].aiDelta = change.delta;
+      }
+    });
+  }
+  memoryWorkbookStore[cleanTicker] = wb;
+
   // In non-browser / SSR / test environments, update in-memory stores
   if (typeof window === "undefined") {
     memoryVersionStore[cleanTicker] = updatedVersions;
@@ -503,53 +543,20 @@ ${params.changes.map((c) => `- **${c.metric}** (${c.sheet}): ${c.oldValue} → $
 
   // Persist to localStorage if running in browser
   try {
-      localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(updatedVersions));
-      localStorage.setItem(`equigen_changelog_${cleanTicker}`, JSON.stringify(updatedEvents));
+    localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(updatedVersions));
+    localStorage.setItem(`equigen_changelog_${cleanTicker}`, JSON.stringify(updatedEvents));
+    localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(wb));
 
-      // 3. Mutate Interactive Excel Grid cells in storage
-      const cachedGridStr = localStorage.getItem(`equigen_excel_grid_${cleanTicker}`);
-      if (cachedGridStr) {
-        const gridWb = JSON.parse(cachedGridStr);
-
-        // Update DCF Valuation sheet
-        if (gridWb["DCF Valuation"]?.data) {
-          if (newTP && gridWb["DCF Valuation"].data["B16"]) {
-            gridWb["DCF Valuation"].data["B16"].value = newTP;
-            gridWb["DCF Valuation"].data["B16"].isAiModified = true;
-            gridWb["DCF Valuation"].data["B16"].aiDelta = `${deltaSign}${deltaPct}%`;
-          }
-          if (params.wacc && gridWb["DCF Valuation"].data["B8"]) {
-            gridWb["DCF Valuation"].data["B8"].value = params.wacc;
-            gridWb["DCF Valuation"].data["B8"].isAiModified = true;
-          }
-        }
-
-        // Update Assumptions sheet
-        if (gridWb["Assumptions"]?.data) {
-          params.changes.forEach((change) => {
-            const cellCoordMatch = change.cellId.match(/(?:Assumptions!)?([A-Z]+\d+)/i);
-            const cellCoord = cellCoordMatch ? cellCoordMatch[1].toUpperCase() : null;
-            if (cellCoord && gridWb["Assumptions"].data[cellCoord]) {
-              gridWb["Assumptions"].data[cellCoord].value = change.newValue;
-              gridWb["Assumptions"].data[cellCoord].isAiModified = true;
-              gridWb["Assumptions"].data[cellCoord].aiDelta = change.delta;
-            }
-          });
-        }
-
-        localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(gridWb));
-      }
-
-      // Notify other components via window events
-      window.dispatchEvent(
-        new CustomEvent("equigen:workspace-updated", {
-          detail: { ticker: cleanTicker, version: newVersion, changelog: newEvent },
-        })
-      );
-      window.dispatchEvent(new Event("storage"));
-    } catch (e) {
-      console.warn("[WorkspaceManager] Failed to persist new model version:", e);
-    }
+    // Notify other components via window events
+    window.dispatchEvent(
+      new CustomEvent("equigen:workspace-updated", {
+        detail: { ticker: cleanTicker, version: newVersion, changelog: newEvent },
+      })
+    );
+    window.dispatchEvent(new Event("storage"));
+  } catch (e) {
+    console.warn("[WorkspaceManager] Failed to persist new model version:", e);
+  }
 
   return { version: newVersion, changelogEvent: newEvent };
 }
@@ -762,6 +769,27 @@ export function rejectWorkspaceVersion(
 
   const updatedEvents = [rejectEvent, ...currentEvents];
 
+  // Restore cell values in workbook
+  const wb = getWorkspaceWorkbook(cleanTicker);
+  if (rejectedVer.changes) {
+    if (revertedToVersion.targetPrice && wb["DCF Valuation"]?.data?.["B16"]) {
+      wb["DCF Valuation"].data["B16"].value = revertedToVersion.targetPrice;
+      wb["DCF Valuation"].data["B16"].isAiModified = false;
+    }
+    if (revertedToVersion.wacc && wb["DCF Valuation"]?.data?.["B8"]) {
+      wb["DCF Valuation"].data["B8"].value = revertedToVersion.wacc;
+    }
+    rejectedVer.changes.forEach((change) => {
+      const cellCoordMatch = change.cellId.match(/(?:Assumptions!)?([A-Z]+\d+)/i);
+      const cellCoord = cellCoordMatch ? cellCoordMatch[1].toUpperCase() : null;
+      if (cellCoord && wb["Assumptions"]?.data?.[cellCoord]) {
+        wb["Assumptions"].data[cellCoord].value = change.oldValue;
+        wb["Assumptions"].data[cellCoord].isAiModified = false;
+      }
+    });
+    memoryWorkbookStore[cleanTicker] = wb;
+  }
+
   if (typeof window === "undefined") {
     memoryVersionStore[cleanTicker] = updatedVersions;
     memoryChangelogStore[cleanTicker] = updatedEvents;
@@ -771,28 +799,7 @@ export function rejectWorkspaceVersion(
   try {
     localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(updatedVersions));
     localStorage.setItem(`equigen_changelog_${cleanTicker}`, JSON.stringify(updatedEvents));
-
-    // Restore cell values in interactive grid
-    const cachedGridStr = localStorage.getItem(`equigen_excel_grid_${cleanTicker}`);
-    if (cachedGridStr && rejectedVer.changes) {
-      const gridWb = JSON.parse(cachedGridStr);
-      if (revertedToVersion.targetPrice && gridWb["DCF Valuation"]?.data?.["B16"]) {
-        gridWb["DCF Valuation"].data["B16"].value = revertedToVersion.targetPrice;
-        gridWb["DCF Valuation"].data["B16"].isAiModified = false;
-      }
-      if (revertedToVersion.wacc && gridWb["DCF Valuation"]?.data?.["B8"]) {
-        gridWb["DCF Valuation"].data["B8"].value = revertedToVersion.wacc;
-      }
-      rejectedVer.changes.forEach((change) => {
-        const cellCoordMatch = change.cellId.match(/(?:Assumptions!)?([A-Z]+\d+)/i);
-        const cellCoord = cellCoordMatch ? cellCoordMatch[1].toUpperCase() : null;
-        if (cellCoord && gridWb["Assumptions"]?.data?.[cellCoord]) {
-          gridWb["Assumptions"].data[cellCoord].value = change.oldValue;
-          gridWb["Assumptions"].data[cellCoord].isAiModified = false;
-        }
-      });
-      localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(gridWb));
-    }
+    localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(wb));
 
     window.dispatchEvent(
       new CustomEvent("equigen:workspace-updated", {
@@ -1223,6 +1230,427 @@ export function getWorkspaceVersionComparison(
         },
       ],
     })),
+  };
+}
+
+// ─── Interactive Workbook & Grid Accessors ───────────────────────────────────
+
+/**
+ * Retrieves the full interactive spreadsheet workbook for a company ticker.
+ */
+export function getWorkspaceWorkbook(ticker: string): ExcelWorkbookModel {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  if (typeof window !== "undefined") {
+    try {
+      const cached = localStorage.getItem(`equigen_excel_grid_${cleanTicker}`);
+      if (cached) {
+        return JSON.parse(cached);
+      }
+    } catch (_e) {}
+  }
+
+  if (memoryWorkbookStore[cleanTicker]) {
+    return memoryWorkbookStore[cleanTicker];
+  }
+
+  const generated = generateCompanyExcelWorkbook(cleanTicker);
+  memoryWorkbookStore[cleanTicker] = generated;
+  return generated;
+}
+
+/**
+ * Mutates an interactive cell in the financial model workbook.
+ */
+export function updateWorkspaceCell(
+  ticker: string,
+  sheetName: string,
+  cellAddress: string,
+  value: string | number,
+  formula?: string,
+  reason?: string,
+  citation?: { document: string; page?: number; quote?: string }
+): {
+  success: boolean;
+  sheet: string;
+  cell: string;
+  previousValue?: string | number;
+  newValue: string | number;
+  formula?: string;
+  isAiModified: boolean;
+  workbookSummary: Record<string, { rowCount: number; colCount: number; modifiedCount: number }>;
+} {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const wb = getWorkspaceWorkbook(cleanTicker);
+  const targetSheet = wb[sheetName];
+  if (!targetSheet) {
+    throw new Error(
+      `Sheet '${sheetName}' not found in workbook for ${cleanTicker}. Available sheets: ${Object.keys(wb).join(", ")}`
+    );
+  }
+
+  const coord = cellAddress.toUpperCase();
+  const prevCell = targetSheet.data[coord];
+  const prevValue = prevCell?.value;
+
+  targetSheet.data[coord] = {
+    ...prevCell,
+    value,
+    formula: formula || prevCell?.formula,
+    isAiModified: true,
+    aiDelta: prevValue !== undefined ? `${value} (prev: ${prevValue})` : undefined,
+    aiCitation: citation
+      ? {
+          filingRef: citation.document,
+          document: citation.document,
+          page: citation.page || 1,
+          quote: citation.quote || reason || "External Model Recalibration",
+        }
+      : prevCell?.aiCitation,
+  };
+
+  targetSheet.modifiedCount = Object.values(targetSheet.data).filter((c) => c.isAiModified).length;
+  memoryWorkbookStore[cleanTicker] = wb;
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(wb));
+      window.dispatchEvent(
+        new CustomEvent("equigen:grid-cell-updated", {
+          detail: { ticker: cleanTicker, sheetName, cellAddress: coord, value },
+        })
+      );
+    } catch (_e) {}
+  }
+
+  const workbookSummary: Record<string, { rowCount: number; colCount: number; modifiedCount: number }> = {};
+  for (const [k, v] of Object.entries(wb)) {
+    workbookSummary[k] = {
+      rowCount: v.rowCount,
+      colCount: v.colCount,
+      modifiedCount: v.modifiedCount,
+    };
+  }
+
+  return {
+    success: true,
+    sheet: sheetName,
+    cell: coord,
+    previousValue: prevValue,
+    newValue: value,
+    formula: formula || prevCell?.formula,
+    isAiModified: true,
+    workbookSummary,
+  };
+}
+
+// ─── Researcher Notes Management ──────────────────────────────────────────────
+
+export interface WorkspaceNote {
+  id: string;
+  title: string;
+  date: string;
+  content: string;
+  tags: string[];
+}
+
+const SEED_NOTES: Record<string, WorkspaceNote[]> = {
+  RELIANCE: [
+    {
+      id: "note-ril-1",
+      title: "Jio 5G Monetization & ARPU Trajectory",
+      date: "Oct 25, 2025",
+      content:
+        "Jio tariff hike flowing into blended ARPU. 5G uncapped data plan monetization expected to drive 7-8% ARPU growth over FY26-27E. Retail footprint expansion steady at 14.5% YoY. Refer to @Assumptions!B2.",
+      tags: ["#telecom", "#jio", "#arpu", "#valuation"],
+    },
+    {
+      id: "note-ril-2",
+      title: "Deleveraging & Capital Allocation Post-IPO",
+      date: "Oct 20, 2025",
+      content:
+        "Post-IPO OFS proceeds expected to significantly de-lever parent balance sheet. Net debt paydown compresses blended WACC towards 10.8%.",
+      tags: ["#balance-sheet", "#ipo", "#wacc"],
+    },
+  ],
+  INFY: [
+    {
+      id: "note-infy-1",
+      title: "Q2 Concall Notes",
+      date: "Oct 15, 2025",
+      content:
+        "Management guided for cautious recovery in H2FY26. Attrition stable at 12.9%. Deal wins at $2.4B TCV for the quarter — sequential improvement. Large deal pipeline robust. Margin headwinds from wage hike cycle expected to ease by Q4FY26.",
+      tags: ["#concall", "#q2fy26", "#margins"],
+    },
+    {
+      id: "note-infy-2",
+      title: "Mgmt Meeting Oct '25",
+      date: "Oct 20, 2025",
+      content:
+        "CFO confident on medium-term margin trajectory. AI-led productivity gains being monetised from FY27E. Cloud migration wave still significant backlog. Refer to @Assumptions!B6 for calibrated margin assumption.",
+      tags: ["#mgmt-meet", "#margins", "#ai"],
+    },
+  ],
+};
+
+export function getWorkspaceNotes(ticker: string): WorkspaceNote[] {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem(`equigen_notes_${cleanTicker}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (_e) {}
+  }
+
+  if (memoryNotesStore[cleanTicker]) {
+    return memoryNotesStore[cleanTicker];
+  }
+
+  const initial = SEED_NOTES[cleanTicker] || [
+    {
+      id: `note-${cleanTicker.toLowerCase()}-init`,
+      title: `${cleanTicker} Initial Research Thesis`,
+      date: "Oct 2025",
+      content: `Core research thesis for ${cleanTicker}. Multi-quarter return on equity compounding and balance sheet resilience.`,
+      tags: ["#thesis", "#fundamentals"],
+    },
+  ];
+  memoryNotesStore[cleanTicker] = initial;
+  return initial;
+}
+
+export function createWorkspaceNote(
+  ticker: string,
+  title: string,
+  content: string,
+  tags?: string[]
+): WorkspaceNote {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceNotes(cleanTicker);
+  const now = new Date();
+  const formattedDate = now.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  const extractedTags = tags && tags.length > 0 ? tags : (content.match(/#[a-zA-Z0-9_-]+/g) || ["#thesis"]);
+
+  const newNote: WorkspaceNote = {
+    id: `note_${Date.now()}`,
+    title: title.trim() || `${cleanTicker} Research Note`,
+    date: formattedDate,
+    content: content.trim(),
+    tags: Array.from(new Set(extractedTags)),
+  };
+
+  const updated = [newNote, ...current];
+  memoryNotesStore[cleanTicker] = updated;
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`equigen_notes_${cleanTicker}`, JSON.stringify(updated));
+    } catch (_e) {}
+  }
+
+  return newNote;
+}
+
+export function deleteWorkspaceNote(ticker: string, noteId: string): boolean {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceNotes(cleanTicker);
+  const updated = current.filter((n) => n.id !== noteId);
+  const deleted = updated.length < current.length;
+  memoryNotesStore[cleanTicker] = updated;
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`equigen_notes_${cleanTicker}`, JSON.stringify(updated));
+    } catch (_e) {}
+  }
+
+  return deleted;
+}
+
+// ─── Workspace File Hierarchy ─────────────────────────────────────────────────
+
+export interface WorkspaceFileNode {
+  id: string;
+  name: string;
+  kind: "folder" | "workbook" | "sheet" | "filing" | "doc" | "note";
+  version?: string;
+  versionStatus?: "baseline" | "committed" | "active" | "pending_review" | "accepted" | "rejected";
+  children?: WorkspaceFileNode[];
+  modified?: boolean;
+  added?: boolean;
+  deleted?: boolean;
+  updatedAt?: string;
+  isTemplate?: boolean;
+  isCustom?: boolean;
+}
+
+export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const versions = getWorkspaceVersions(cleanTicker);
+  const notes = getWorkspaceNotes(cleanTicker);
+
+  const modelChildren: WorkspaceFileNode[] = [
+    {
+      id: `${cleanTicker}-v1`,
+      name: `${cleanTicker}_3Statement_DCF.xlsx`,
+      kind: "workbook",
+      version: "v1",
+      versionStatus: "baseline",
+      isTemplate: true,
+      children: [
+        { id: `${cleanTicker}-v1-pl`, name: "P&L", kind: "sheet" },
+        { id: `${cleanTicker}-v1-bs`, name: "Balance Sheet", kind: "sheet" },
+        { id: `${cleanTicker}-v1-cf`, name: "Cash Flow", kind: "sheet" },
+        { id: `${cleanTicker}-v1-ass`, name: "Assumptions", kind: "sheet" },
+      ],
+    },
+  ];
+
+  versions
+    .filter((v) => v.versionNumber > 1)
+    .forEach((ver) => {
+      const vTag = ver.versionTag.toLowerCase();
+      modelChildren.push({
+        id: `${cleanTicker}-${vTag}`,
+        name: ver.fileName || `${cleanTicker}_Model_${vTag}.xlsx`,
+        kind: "workbook",
+        version: vTag,
+        versionStatus: ver.status,
+        modified: true,
+        children: [
+          { id: `${cleanTicker}-${vTag}-pl`, name: "P&L", kind: "sheet", modified: true },
+          { id: `${cleanTicker}-${vTag}-bs`, name: "Balance Sheet", kind: "sheet" },
+          { id: `${cleanTicker}-${vTag}-cf`, name: "Cash Flow", kind: "sheet", modified: true },
+          { id: `${cleanTicker}-${vTag}-ass`, name: "Assumptions", kind: "sheet", modified: true },
+        ],
+      });
+    });
+
+  return [
+    {
+      id: `${cleanTicker}-models`,
+      name: "Models",
+      kind: "folder",
+      children: modelChildren,
+    },
+    {
+      id: `${cleanTicker}-filings`,
+      name: "Filings",
+      kind: "folder",
+      children: [
+        { id: `${cleanTicker}-f1`, name: "Q2FY26_Results.pdf", kind: "filing", updatedAt: "2025-10-15" },
+        { id: `${cleanTicker}-f2`, name: "Annual_Report_FY25.pdf", kind: "filing", updatedAt: "2025-06-01" },
+      ],
+    },
+    {
+      id: `${cleanTicker}-docs`,
+      name: "Research Docs",
+      kind: "folder",
+      children: [
+        { id: `${cleanTicker}-d1`, name: `${cleanTicker}_Thesis_Draft.docx`, kind: "doc" },
+        { id: `${cleanTicker}-d2`, name: "Evidence_Pack.pdf", kind: "filing" },
+      ],
+    },
+    {
+      id: `${cleanTicker}-notes`,
+      name: "Notes",
+      kind: "folder",
+      children: notes.map((n) => ({
+        id: n.id,
+        name: n.title,
+        kind: "note" as const,
+        updatedAt: n.date,
+      })),
+    },
+  ];
+}
+
+// ─── Grounded Evidence Pack Provider ──────────────────────────────────────────
+
+export function getWorkspaceEvidencePack(
+  ticker: string,
+  versionTag?: string,
+  cellId?: string
+): {
+  ticker: string;
+  versionTag?: string;
+  cellId?: string;
+  statutoryDocument?: string;
+  exchangeFilingRef?: string;
+  verifiedPage?: number;
+  verbatimExcerpt?: string;
+  variance?: string;
+  evidencePackMarkdown: string;
+} {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const events = getWorkspaceChangelog(cleanTicker);
+  const targetTag = versionTag ? versionTag.toLowerCase() : events[0]?.versionTag.toLowerCase() || "v2.0";
+
+  const event =
+    events.find(
+      (e) =>
+        e.versionTag.toLowerCase() === targetTag ||
+        e.versionTag.toLowerCase() === `${targetTag}.0` ||
+        e.versionTag.toLowerCase().replace(".0", "") === targetTag
+    ) || events[0];
+
+  let statutoryDocument = "Reliance Industries Limited Q2 FY26 Earnings Transcript";
+  let exchangeFilingRef = "BSE-500325-Q2FY26-A";
+  let verifiedPage = 8;
+  let verbatimExcerpt = '"Jio ARPU increased to ₹195.1 per subscriber per month supported by improved tariff mix."';
+  let variance = "+7.4%";
+
+  if (cellId) {
+    const cleanCell = cellId.toUpperCase().replace("ASSUMPTIONS!", "");
+    if (cleanCell === "B2" || cleanCell === "C2") {
+      statutoryDocument = "Reliance Industries Limited Q2 FY26 Earnings Transcript";
+      exchangeFilingRef = "BSE-500325-Q2FY26-A";
+      verifiedPage = 8;
+      verbatimExcerpt = '"Jio ARPU increased to ₹195.1 per subscriber per month supported by improved tariff mix."';
+      variance = "+7.4%";
+    } else if (cleanCell === "B3" || cleanCell === "C3") {
+      statutoryDocument = "Reliance Industries Limited Q2 FY26 Operating Schedule";
+      exchangeFilingRef = "BSE-500325-Q2FY26-A";
+      verifiedPage = 5;
+      verbatimExcerpt = '"Added 16.5 million net active subscribers during the quarter."';
+      variance = "+16.5 Mn";
+    } else if (cleanCell === "B4" || cleanCell === "C4") {
+      statutoryDocument = "Reliance Industries Limited Q2 FY26 Earnings Transcript";
+      exchangeFilingRef = "BSE-500325-Q2FY26-A";
+      verifiedPage = 8;
+      verbatimExcerpt = '"Added 450 stores during the quarter, taking total footprint to 71.5 million sq. ft."';
+      variance = "+250 bps";
+    } else {
+      const matchChange = event?.changes.find((c) => c.cellId.toUpperCase().includes(cleanCell));
+      if (matchChange) {
+        statutoryDocument = matchChange.citation || `${cleanTicker} Statutory Regulatory Filing`;
+        verbatimExcerpt = matchChange.reason;
+        variance = matchChange.delta;
+      }
+    }
+  }
+
+  const evidenceMarkdown =
+    event?.evidencePackMarkdown ||
+    `# INSTITUTIONAL EVIDENCE PACK: ${cleanTicker}\n\n**Exchange Ref:** ${exchangeFilingRef}\n**Excerpt:** ${verbatimExcerpt}\n**Attestation:** Vikram Malhotra (SEBI RA)`;
+
+  return {
+    ticker: cleanTicker,
+    versionTag: targetTag,
+    cellId,
+    statutoryDocument,
+    exchangeFilingRef,
+    verifiedPage,
+    verbatimExcerpt,
+    variance,
+    evidencePackMarkdown: evidenceMarkdown,
   };
 }
 

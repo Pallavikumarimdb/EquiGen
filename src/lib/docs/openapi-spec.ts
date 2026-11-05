@@ -184,7 +184,7 @@ export const EQUIGEN_OPENAPI_SPEC = {
     "/api/mcp": {
       get: {
         summary: "Model Context Protocol Tool Discovery",
-        description: "Returns MCP tool manifest including valuation_engine, variance_check, and compliance_check.",
+        description: "Returns MCP tool manifest including deterministic financial modeling, SEBI compliance, and complete workspace capabilities (multi-version management, spreadsheet cell reading & updating, pairwise diffs, acceptance/rejection sign-off, changelog, and notes).",
         responses: {
           "200": { description: "MCP manifest and active tools" },
         },
@@ -192,7 +192,7 @@ export const EQUIGEN_OPENAPI_SPEC = {
       post: {
         summary: "Model Context Protocol JSON-RPC 2.0 Dispatcher",
         description:
-          "Executes MCP tool requests from external AI copilots (Claude Desktop, Cursor, IDE assistants).",
+          "Executes MCP tool requests from external AI copilots (ChatGPT, Claude Desktop, Cursor, IDE assistants) to directly inspect, mutate, compare, accept, or reject models inside EquiGen.",
         requestBody: {
           required: true,
           content: {

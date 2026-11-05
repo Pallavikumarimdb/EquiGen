@@ -18,6 +18,22 @@ import {
 } from "../financial-modeling/banking-valuation-engine";
 import { calculateEarningsVariance } from "../variance/variance-calculator";
 import { verifySebiCompliance } from "../compliance/sebi-gate";
+import {
+  getWorkspaceVersions,
+  createWorkspaceVersion,
+  acceptWorkspaceVersion,
+  rejectWorkspaceVersion,
+  getWorkspaceVersionComparison,
+  getWorkspaceChangelog,
+  getWorkspaceWorkbook,
+  updateWorkspaceCell,
+  getWorkspaceNotes,
+  createWorkspaceNote,
+  deleteWorkspaceNote,
+  getWorkspaceFileTree,
+  getWorkspaceEvidencePack,
+  ModelChangeDetail,
+} from "../workspace/workspaceManager";
 
 export interface McpJsonRpcRequest {
   jsonrpc: "2.0";
@@ -113,6 +129,204 @@ export const MCP_TOOLS_MANIFEST = [
         sebiRegNo: { type: "string", description: "SEBI RA registration number (e.g. INH000012345)" },
         targetPrice: { type: "number", description: "Recommended price target" },
         currentPrice: { type: "number", description: "Current market price" },
+      },
+    },
+  },
+  {
+    name: "workspace_list_versions",
+    description:
+      "Lists all financial model versions (v1, v2, v3, etc.) in the EquiGen workspace for a company ticker, including target price, review status, author, and SHA-256 hash provenance.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker symbol (e.g. RELIANCE, TCS, INFY)" },
+      },
+    },
+  },
+  {
+    name: "workspace_read_model",
+    description:
+      "Reads multi-statement financial model sheets (P&L, Balance Sheet, Cash Flow, DCF Valuation, Assumptions) or specific cell ranges, returning calculated values, Excel formulas, and citations.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker symbol (e.g. RELIANCE)" },
+        sheetName: {
+          type: "string",
+          description:
+            "Optional sheet name ('P&L', 'Balance Sheet', 'Cash Flow', 'DCF Valuation', 'Assumptions'). If omitted, returns workbook structure and sheet summaries.",
+        },
+        cellRange: {
+          type: "string",
+          description: "Optional cell coordinate or range (e.g. 'B2' or 'A1:C10'). If omitted, returns all rows in the sheet.",
+        },
+      },
+    },
+  },
+  {
+    name: "workspace_update_cell",
+    description:
+      "Directly updates a cell value or formula in the active interactive spreadsheet model, recording provenance, recalculating formulas, and setting audit reasoning.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "sheetName", "cellAddress", "value"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+        sheetName: { type: "string", description: "Target sheet ('Assumptions', 'P&L', 'DCF Valuation', etc.)" },
+        cellAddress: { type: "string", description: "Cell coordinate (e.g. 'B2')" },
+        value: { description: "New cell value (number or string)" },
+        formula: { type: "string", description: "Optional Excel formula (e.g. '=B5*1.08')" },
+        reason: { type: "string", description: "Analyst rationale for the cell recalibration" },
+        citation: {
+          type: "object",
+          description: "Statutory document citation backing the change",
+          properties: {
+            document: { type: "string" },
+            page: { type: "number" },
+            quote: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+  {
+    name: "workspace_create_version",
+    description:
+      "Creates a new model version (e.g. v3, v4) across the workspace with driver recalibrations, target price, WACC, SHA-256 hash chaining, and SEBI compliance audit logging.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "title", "changes"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+        versionTag: { type: "string", description: "Optional version tag (e.g. 'v3'). Defaults to next sequential version." },
+        title: { type: "string", description: "Title of the version revision (e.g. 'Jio Post-IPO SOTP & 5G Monetization')" },
+        summary: { type: "string", description: "Summary rationale for recalibration" },
+        author: { type: "string", description: "Author or analyst name" },
+        targetPrice: { type: "number", description: "New model target price in ₹" },
+        priorTargetPrice: { type: "number", description: "Prior target price in ₹" },
+        wacc: { type: "number", description: "Blended WACC percentage (e.g. 10.8)" },
+        filingRef: { type: "string", description: "Statutory filing reference (e.g. BSE-500325-Q2FY26-A)" },
+        triggerSource: { type: "string", description: "Trigger event (e.g. Jio IPO DRHP Filing)" },
+        changes: {
+          type: "array",
+          description: "List of driver changes",
+          items: {
+            type: "object",
+            required: ["cellId", "metric", "sheet", "oldValue", "newValue", "delta", "reason"],
+            properties: {
+              cellId: { type: "string", description: "e.g. 'Assumptions!B2'" },
+              metric: { type: "string", description: "e.g. 'Jio ARPU (₹/subscriber/month)'" },
+              sheet: { type: "string", description: "e.g. 'Assumptions'" },
+              oldValue: { type: "string" },
+              newValue: { type: "string" },
+              delta: { type: "string" },
+              isNegative: { type: "boolean" },
+              reason: { type: "string" },
+              citation: { type: "string" },
+            },
+          },
+        },
+        evidenceMarkdown: { type: "string", description: "Optional markdown evidence pack" },
+      },
+    },
+  },
+  {
+    name: "workspace_compare_versions",
+    description:
+      "Performs pairwise comparison between any two model versions (e.g. v1 vs v2, v2 vs v3) returning cell diffs, formulas, variance %, target price variance, and driver proposals.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "baseVersion", "targetVersion"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+        baseVersion: { type: "string", description: "Base version (e.g. 'v1' or 'v2')" },
+        targetVersion: { type: "string", description: "Target version to compare against (e.g. 'v2' or 'v3')" },
+      },
+    },
+  },
+  {
+    name: "workspace_accept_version",
+    description:
+      "Formally accepts and adopts a proposed financial model version as the canonical baseline with SEBI RA supervisory sign-off and cryptographic audit logging.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "versionTag"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+        versionTag: { type: "string", description: "Version tag to accept (e.g. 'v2' or 'v3')" },
+        author: { type: "string", description: "Supervisory analyst or research director name" },
+      },
+    },
+  },
+  {
+    name: "workspace_reject_version",
+    description:
+      "Rejects a proposed model version and rolls back the active workspace model to the prior baseline, logging regulatory audit justification.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "versionTag"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+        versionTag: { type: "string", description: "Version tag to reject (e.g. 'v3')" },
+        reason: { type: "string", description: "Justification for declining the model recalibration" },
+        author: { type: "string", description: "Analyst name recording the rejection" },
+      },
+    },
+  },
+  {
+    name: "workspace_get_changelog",
+    description:
+      "Retrieves the immutable SEBI RA audit ledger with cryptographic SHA-256 hash chains for all model revisions, corporate triggers, and analyst attestations.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+      },
+    },
+  },
+  {
+    name: "workspace_get_evidence_pack",
+    description:
+      "Retrieves grounded statutory filing evidence packs, exchange excerpts, and concall citations backing the workspace model and drivers.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+        versionTag: { type: "string", description: "Optional version tag (e.g. 'v2' or 'v3')" },
+        cellId: { type: "string", description: "Optional cell coordinate (e.g. 'Assumptions!B2')" },
+      },
+    },
+  },
+  {
+    name: "workspace_list_files",
+    description:
+      "Lists the full workspace file and folder hierarchy (Models, Filings, Research Docs, Notes) for a company workspace.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+      },
+    },
+  },
+  {
+    name: "workspace_manage_notes",
+    description:
+      "Manages researcher thesis notes in the workspace: list notes, create a new note with hashtags, or delete an existing note.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "action"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker (e.g. RELIANCE)" },
+        action: { type: "string", enum: ["list", "create", "delete"], description: "Action to perform" },
+        title: { type: "string", description: "Note title (for 'create')" },
+        content: { type: "string", description: "Note content with markdown & tags (for 'create')" },
+        tags: { type: "array", items: { type: "string" }, description: "Optional tags like ['#concall', '#valuation']" },
+        noteId: { type: "string", description: "Note ID (for 'delete')" },
       },
     },
   },
@@ -228,6 +442,290 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
       });
 
       return audit;
+    }
+
+    case "workspace_list_versions": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const versions = getWorkspaceVersions(ticker);
+      return {
+        ticker: ticker.toUpperCase(),
+        totalVersions: versions.length,
+        activeVersion:
+          versions.find((v) => v.status === "active" || v.status === "accepted")?.versionTag ||
+          versions[versions.length - 1].versionTag,
+        versions: versions.map((v) => ({
+          id: v.id,
+          versionTag: v.versionTag,
+          versionNumber: v.versionNumber,
+          fileName: v.fileName,
+          title: v.title,
+          status: v.status,
+          targetPrice: v.targetPrice,
+          priorTargetPrice: v.priorTargetPrice,
+          wacc: v.wacc,
+          author: v.author,
+          createdAt: v.createdAt,
+          changesCount: v.changes?.length || 0,
+          recordHash: v.recordHash,
+          previousHash: v.previousHash,
+        })),
+      };
+    }
+
+    case "workspace_read_model": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const sheetName = args.sheetName as string | undefined;
+      const cellRange = args.cellRange as string | undefined;
+      const wb = getWorkspaceWorkbook(ticker);
+
+      if (!sheetName) {
+        const sheetsOverview: Record<
+          string,
+          { columns: string[]; rowCount: number; colCount: number; modifiedCount: number }
+        > = {};
+        for (const [k, v] of Object.entries(wb)) {
+          sheetsOverview[k] = {
+            columns: v.columns,
+            rowCount: v.rowCount,
+            colCount: v.colCount,
+            modifiedCount: v.modifiedCount,
+          };
+        }
+        return {
+          ticker: ticker.toUpperCase(),
+          availableSheets: Object.keys(wb),
+          sheetsOverview,
+        };
+      }
+
+      const sheet = wb[sheetName];
+      if (!sheet) {
+        throw new Error(
+          `Sheet '${sheetName}' not found. Available sheets: ${Object.keys(wb).join(", ")}`
+        );
+      }
+
+      if (cellRange) {
+        const rangeClean = cellRange.toUpperCase().trim();
+        if (!rangeClean.includes(":")) {
+          const cellData = sheet.data[rangeClean];
+          return {
+            ticker: ticker.toUpperCase(),
+            sheet: sheetName,
+            cellAddress: rangeClean,
+            cellData: cellData || null,
+          };
+        }
+
+        const [startRef, endRef] = rangeClean.split(":");
+        const startCol = startRef.match(/[A-Z]+/)?.[0] || "A";
+        const startRow = parseInt(startRef.match(/\d+/)?.[0] || "1", 10);
+        const endCol = endRef.match(/[A-Z]+/)?.[0] || startCol;
+        const endRow = parseInt(endRef.match(/\d+/)?.[0] || "1", 10);
+
+        const filteredCells: Record<string, unknown> = {};
+        for (let r = startRow; r <= endRow; r++) {
+          for (let c = startCol.charCodeAt(0); c <= endCol.charCodeAt(0); c++) {
+            const coord = `${String.fromCharCode(c)}${r}`;
+            if (sheet.data[coord]) {
+              filteredCells[coord] = sheet.data[coord];
+            }
+          }
+        }
+        return {
+          ticker: ticker.toUpperCase(),
+          sheet: sheetName,
+          range: rangeClean,
+          cells: filteredCells,
+        };
+      }
+
+      return {
+        ticker: ticker.toUpperCase(),
+        sheet: sheetName,
+        columns: sheet.columns,
+        columnHeaders: sheet.columnHeaders,
+        rowCount: sheet.rowCount,
+        modifiedCount: sheet.modifiedCount,
+        cells: sheet.data,
+      };
+    }
+
+    case "workspace_update_cell": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const sheetName = args.sheetName as string;
+      const cellAddress = args.cellAddress as string;
+      const value = args.value as string | number;
+      const formula = args.formula as string | undefined;
+      const reason = args.reason as string | undefined;
+      const citation = args.citation as
+        | { document: string; page?: number; quote?: string }
+        | undefined;
+
+      if (!sheetName || !cellAddress || value === undefined) {
+        throw new Error("'sheetName', 'cellAddress', and 'value' are required.");
+      }
+
+      const result = updateWorkspaceCell(ticker, sheetName, cellAddress, value, formula, reason, citation);
+      return {
+        ticker: ticker.toUpperCase(),
+        ...result,
+      };
+    }
+
+    case "workspace_create_version": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const title = args.title as string;
+      const versionTag = args.versionTag as string | undefined;
+      const summary = args.summary as string | undefined;
+      const author = args.author as string | undefined;
+      const targetPrice = args.targetPrice as number | undefined;
+      const priorTargetPrice = args.priorTargetPrice as number | undefined;
+      const wacc = args.wacc as number | undefined;
+      const filingRef = args.filingRef as string | undefined;
+      const triggerSource = args.triggerSource as string | undefined;
+      const changes = (args.changes as ModelChangeDetail[]) || [];
+      const evidenceMarkdown = args.evidenceMarkdown as string | undefined;
+
+      if (!title) {
+        throw new Error("'title' is required to create a workspace model version.");
+      }
+
+      const result = createWorkspaceVersion(ticker, {
+        versionTag,
+        title,
+        summary,
+        author,
+        targetPrice,
+        priorTargetPrice,
+        wacc,
+        filingRef,
+        triggerSource,
+        changes,
+        evidenceMarkdown,
+      });
+
+      return {
+        ticker: ticker.toUpperCase(),
+        success: true,
+        createdVersion: result.version,
+        changelogEvent: result.changelogEvent,
+      };
+    }
+
+    case "workspace_compare_versions": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const baseVersion = (args.baseVersion as string) || "v1";
+      const targetVersion = (args.targetVersion as string) || "v2";
+
+      const diff = getWorkspaceVersionComparison(ticker, baseVersion, targetVersion);
+      return {
+        ticker: ticker.toUpperCase(),
+        comparison: diff,
+      };
+    }
+
+    case "workspace_accept_version": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const versionTag = args.versionTag as string;
+      const author = args.author as string | undefined;
+
+      if (!versionTag) {
+        throw new Error("'versionTag' is required to accept a model version.");
+      }
+
+      const result = acceptWorkspaceVersion(ticker, versionTag, author);
+      return {
+        ticker: ticker.toUpperCase(),
+        status: "accepted",
+        acceptedVersion: result.version,
+        changelogEvent: result.changelogEvent,
+      };
+    }
+
+    case "workspace_reject_version": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const versionTag = args.versionTag as string;
+      const reason = args.reason as string | undefined;
+      const author = args.author as string | undefined;
+
+      if (!versionTag) {
+        throw new Error("'versionTag' is required to reject a model version.");
+      }
+
+      const result = rejectWorkspaceVersion(ticker, versionTag, reason, author);
+      return {
+        ticker: ticker.toUpperCase(),
+        status: "rejected",
+        revertedToVersion: result.revertedToVersion,
+        changelogEvent: result.changelogEvent,
+      };
+    }
+
+    case "workspace_get_changelog": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const events = getWorkspaceChangelog(ticker);
+      return {
+        ticker: ticker.toUpperCase(),
+        totalEvents: events.length,
+        isChainVerified: events.every((e) => e.isVerifiedChain),
+        events,
+      };
+    }
+
+    case "workspace_get_evidence_pack": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const versionTag = args.versionTag as string | undefined;
+      const cellId = args.cellId as string | undefined;
+
+      const pack = getWorkspaceEvidencePack(ticker, versionTag, cellId);
+      return pack;
+    }
+
+    case "workspace_list_files": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const tree = getWorkspaceFileTree(ticker);
+      return {
+        ticker: ticker.toUpperCase(),
+        files: tree,
+      };
+    }
+
+    case "workspace_manage_notes": {
+      const ticker = (args.ticker as string) || "RELIANCE";
+      const action = (args.action as string) || "list";
+
+      if (action === "list") {
+        const notes = getWorkspaceNotes(ticker);
+        return {
+          ticker: ticker.toUpperCase(),
+          totalNotes: notes.length,
+          notes,
+        };
+      } else if (action === "create") {
+        const title = (args.title as string) || `${ticker} Note`;
+        const content = (args.content as string) || "";
+        const tags = args.tags as string[] | undefined;
+        const createdNote = createWorkspaceNote(ticker, title, content, tags);
+        return {
+          ticker: ticker.toUpperCase(),
+          success: true,
+          createdNote,
+        };
+      } else if (action === "delete") {
+        const noteId = args.noteId as string;
+        if (!noteId) {
+          throw new Error("'noteId' is required for delete action.");
+        }
+        const success = deleteWorkspaceNote(ticker, noteId);
+        return {
+          ticker: ticker.toUpperCase(),
+          success,
+          remainingCount: getWorkspaceNotes(ticker).length,
+        };
+      } else {
+        throw new Error(`Unsupported action '${action}'. Use 'list', 'create', or 'delete'.`);
+      }
     }
 
     default:

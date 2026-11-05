@@ -61,7 +61,7 @@ const ENDPOINTS: EndpointDoc[] = [
     path: "/api/mcp",
     title: "Model Context Protocol (MCP) Dispatcher",
     description:
-      "Standard JSON-RPC 2.0 interface for AI copilots (Claude Desktop, Cursor). Exposes valuation_engine, variance_check, and compliance_check tools.",
+      "Standard JSON-RPC 2.0 interface for AI copilots (ChatGPT, Claude Desktop, Cursor). Exposes complete workspace operations: multi-version model management, spreadsheet cell reading/updating, pairwise comparisons, version sign-off/rejection, changelog ledger, and thesis notes.",
     scope: "mcp",
     curlExample: `curl -X POST https://app.equigen.in/api/mcp \\
   -H "x-api-key: eq_live_your_api_key_here" \\

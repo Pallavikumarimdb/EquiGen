@@ -1,7 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { handleMcpRequest } from "@/lib/mcp/server";
+import { resetWorkspaceStores } from "@/lib/workspace/workspaceManager";
 
 describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
+  beforeEach(() => {
+    resetWorkspaceStores();
+  });
   it("initializes and reports protocol version and tool capabilities", async () => {
     const res = await handleMcpRequest({
       jsonrpc: "2.0",
@@ -18,7 +22,7 @@ describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
     expect(r.protocolVersion).toBe("2024-11-05");
   });
 
-  it("lists institutional tools manifest: valuation_engine, variance_check, compliance_check", async () => {
+  it("lists institutional tools manifest including core modeling and complete workspace features", async () => {
     const res = await handleMcpRequest({
       jsonrpc: "2.0",
       id: "req-tools",
@@ -28,12 +32,22 @@ describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
     expect(res.jsonrpc).toBe("2.0");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const tools = (res.result as any).tools;
-    expect(tools).toHaveLength(3);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual([
-      "valuation_engine",
-      "variance_check",
-      "compliance_check",
-    ]);
+    expect(tools).toHaveLength(14);
+    const toolNames = tools.map((t: { name: string }) => t.name);
+    expect(toolNames).toContain("valuation_engine");
+    expect(toolNames).toContain("variance_check");
+    expect(toolNames).toContain("compliance_check");
+    expect(toolNames).toContain("workspace_list_versions");
+    expect(toolNames).toContain("workspace_read_model");
+    expect(toolNames).toContain("workspace_update_cell");
+    expect(toolNames).toContain("workspace_create_version");
+    expect(toolNames).toContain("workspace_compare_versions");
+    expect(toolNames).toContain("workspace_accept_version");
+    expect(toolNames).toContain("workspace_reject_version");
+    expect(toolNames).toContain("workspace_get_changelog");
+    expect(toolNames).toContain("workspace_get_evidence_pack");
+    expect(toolNames).toContain("workspace_list_files");
+    expect(toolNames).toContain("workspace_manage_notes");
   });
 
   it("executes valuation_engine tool deterministically for industrial 3-statement DCF", async () => {
@@ -171,5 +185,329 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     });
     expect(resTool.error?.code).toBe(-32000);
     expect(resTool.error?.message).toContain("Tool not found");
+  });
+
+  // ─── Workspace Features MCP Tests ─────────────────────────────────────────
+
+  it("lists workspace model versions via workspace_list_versions", async () => {
+    const res = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-list-1",
+      method: "tools/call",
+      params: {
+        name: "workspace_list_versions",
+        arguments: { ticker: "RELIANCE" },
+      },
+    });
+
+    expect(res.error).toBeUndefined();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const parsed = JSON.parse((res.result as any).content[0].text);
+    expect(parsed.ticker).toBe("RELIANCE");
+    expect(parsed.totalVersions).toBeGreaterThanOrEqual(2);
+    expect(parsed.versions[0].versionTag).toBe("v1");
+    expect(parsed.versions[1].versionTag).toBe("v2");
+  });
+
+  it("reads financial model sheets and cell coordinates via workspace_read_model", async () => {
+    // 1. Read sheet summaries
+    const resSummary = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-read-summary",
+      method: "tools/call",
+      params: {
+        name: "workspace_read_model",
+        arguments: { ticker: "RELIANCE" },
+      },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const summary = JSON.parse((resSummary.result as any).content[0].text);
+    expect(summary.availableSheets).toContain("Assumptions");
+    expect(summary.availableSheets).toContain("DCF Valuation");
+
+    // 2. Read specific cell B2 in Assumptions
+    const resCell = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-read-cell",
+      method: "tools/call",
+      params: {
+        name: "workspace_read_model",
+        arguments: {
+          ticker: "RELIANCE",
+          sheetName: "Assumptions",
+          cellRange: "B2",
+        },
+      },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cellData = JSON.parse((resCell.result as any).content[0].text);
+    expect(cellData.sheet).toBe("Assumptions");
+    expect(cellData.cellAddress).toBe("B2");
+    expect(cellData.cellData.value).toBeDefined();
+  });
+
+  it("mutates model cell with audit provenance via workspace_update_cell", async () => {
+    const res = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-update-cell",
+      method: "tools/call",
+      params: {
+        name: "workspace_update_cell",
+        arguments: {
+          ticker: "RELIANCE",
+          sheetName: "Assumptions",
+          cellAddress: "B2",
+          value: "₹205.00",
+          formula: "=Base_ARPU*1.128",
+          reason: "Post-IPO uncapped 5G monetization ramp",
+          citation: {
+            document: "Jio_DRHP_Section4.pdf",
+            page: 12,
+            quote: "ARPU escalation trajectory",
+          },
+        },
+      },
+    });
+
+    expect(res.error).toBeUndefined();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const parsed = JSON.parse((res.result as any).content[0].text);
+    expect(parsed.success).toBe(true);
+    expect(parsed.cell).toBe("B2");
+    expect(parsed.newValue).toBe("₹205.00");
+    expect(parsed.isAiModified).toBe(true);
+  });
+
+  it("creates, compares, accepts, and rejects model versions via workspace MCP tools", async () => {
+    // 1. Create v3 version
+    const resCreate = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-create-v3",
+      method: "tools/call",
+      params: {
+        name: "workspace_create_version",
+        arguments: {
+          ticker: "RELIANCE",
+          versionTag: "v3",
+          title: "Jio Post-IPO 5G Monetization & Deleveraging",
+          summary: "Net debt paydown funded by Jio public offering proceeds.",
+          author: "Claude 3.7 Sonnet (via EquiGen MCP)",
+          targetPrice: 1243,
+          priorTargetPrice: 1077,
+          wacc: 10.8,
+          filingRef: "BSE-500325-JIO-IPO-SOTP",
+          triggerSource: "BSE Filing / DRHP Prospectus",
+          changes: [
+            {
+              cellId: "Assumptions!B2",
+              metric: "Jio ARPU (₹/subscriber/month)",
+              sheet: "Assumptions",
+              oldValue: "₹195.10",
+              newValue: "₹208.50",
+              delta: "+6.87%",
+              isNegative: false,
+              reason: "Post-IPO 5G uncapped tier tariff hike realization.",
+              citation: "Jio DRHP, Page 14",
+            },
+            {
+              cellId: "DCF Valuation!B8",
+              metric: "Blended Cost of Capital (WACC)",
+              sheet: "DCF Valuation",
+              oldValue: "11.2%",
+              newValue: "10.8%",
+              delta: "-40 bps",
+              isNegative: false,
+              reason: "Deleveraging reducing parent net debt and interest coverage spread.",
+              citation: "Consolidated Balance Sheet Post-OFS",
+            },
+          ],
+        },
+      },
+    });
+
+    expect(resCreate.error).toBeUndefined();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const created = JSON.parse((resCreate.result as any).content[0].text);
+    expect(created.success).toBe(true);
+    expect(created.createdVersion.versionTag).toBe("v3");
+    expect(created.createdVersion.targetPrice).toBe(1243);
+    expect(created.changelogEvent.recordHash).toBeDefined();
+
+    // 2. Compare versions v2 vs v3
+    const resCompare = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-compare",
+      method: "tools/call",
+      params: {
+        name: "workspace_compare_versions",
+        arguments: {
+          ticker: "RELIANCE",
+          baseVersion: "v2",
+          targetVersion: "v3",
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const compared = JSON.parse((resCompare.result as any).content[0].text);
+    expect(compared.comparison.targetPrice.updated).toBe(1243);
+    expect(compared.comparison.sheets.Assumptions.modifiedCount).toBeGreaterThanOrEqual(1);
+
+    // 3. Accept v3 model version
+    const resAccept = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-accept",
+      method: "tools/call",
+      params: {
+        name: "workspace_accept_version",
+        arguments: {
+          ticker: "RELIANCE",
+          versionTag: "v3",
+          author: "Vikram Malhotra (SEBI RA)",
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const accepted = JSON.parse((resAccept.result as any).content[0].text);
+    expect(accepted.status).toBe("accepted");
+    expect(accepted.acceptedVersion.status).toBe("accepted");
+
+    // 4. Reject and rollback to prior baseline
+    const resReject = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-reject",
+      method: "tools/call",
+      params: {
+        name: "workspace_reject_version",
+        arguments: {
+          ticker: "RELIANCE",
+          versionTag: "v3",
+          reason: "Conservative risk adjustment declining aggressive subscriber monetization",
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rejected = JSON.parse((resReject.result as any).content[0].text);
+    expect(rejected.status).toBe("rejected");
+    expect(rejected.revertedToVersion.versionTag).toBe("v2");
+  });
+
+  it("retrieves immutable changelog and evidence pack via workspace MCP tools", async () => {
+    // 1. Get Changelog
+    const resLog = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-log",
+      method: "tools/call",
+      params: {
+        name: "workspace_get_changelog",
+        arguments: { ticker: "RELIANCE" },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const logData = JSON.parse((resLog.result as any).content[0].text);
+    expect(logData.totalEvents).toBeGreaterThanOrEqual(1);
+    expect(logData.isChainVerified).toBe(true);
+
+    // 2. Get Evidence Pack
+    const resEvidence = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-evidence",
+      method: "tools/call",
+      params: {
+        name: "workspace_get_evidence_pack",
+        arguments: {
+          ticker: "RELIANCE",
+          cellId: "Assumptions!B2",
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const evidenceData = JSON.parse((resEvidence.result as any).content[0].text);
+    expect(evidenceData.statutoryDocument).toContain("Reliance Industries Limited");
+    expect(evidenceData.exchangeFilingRef).toBe("BSE-500325-Q2FY26-A");
+    expect(evidenceData.verbatimExcerpt).toContain("Jio ARPU");
+  });
+
+  it("lists workspace files and manages researcher notes via workspace MCP tools", async () => {
+    // 1. List workspace files
+    const resFiles = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-files",
+      method: "tools/call",
+      params: {
+        name: "workspace_list_files",
+        arguments: { ticker: "RELIANCE" },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const filesData = JSON.parse((resFiles.result as any).content[0].text);
+    expect(filesData.files.map((f: { name: string }) => f.name)).toEqual([
+      "Models",
+      "Filings",
+      "Research Docs",
+      "Notes",
+    ]);
+
+    // 2. Manage notes: list
+    const resNotesList = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-notes-list",
+      method: "tools/call",
+      params: {
+        name: "workspace_manage_notes",
+        arguments: { ticker: "RELIANCE", action: "list" },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const notesList = JSON.parse((resNotesList.result as any).content[0].text);
+    expect(notesList.totalNotes).toBeGreaterThanOrEqual(1);
+
+    // 3. Manage notes: create
+    const resNotesCreate = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-notes-create",
+      method: "tools/call",
+      params: {
+        name: "workspace_manage_notes",
+        arguments: {
+          ticker: "RELIANCE",
+          action: "create",
+          title: "ChatGPT Note: Jio 5G FWA Momentum",
+          content: "JioAirFiber installations reaching 1.2M run rate. Positive readthrough for broadband ARPU. #jio #broadband",
+          tags: ["#jio", "#broadband"],
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const createdNote = JSON.parse((resNotesCreate.result as any).content[0].text);
+    expect(createdNote.success).toBe(true);
+    expect(createdNote.createdNote.title).toBe("ChatGPT Note: Jio 5G FWA Momentum");
+    const createdNoteId = createdNote.createdNote.id;
+
+    // 4. Manage notes: delete
+    const resNotesDelete = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-notes-del",
+      method: "tools/call",
+      params: {
+        name: "workspace_manage_notes",
+        arguments: {
+          ticker: "RELIANCE",
+          action: "delete",
+          noteId: createdNoteId,
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const deleteRes = JSON.parse((resNotesDelete.result as any).content[0].text);
+    expect(deleteRes.success).toBe(true);
   });
 });
