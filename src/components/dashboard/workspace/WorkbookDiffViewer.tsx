@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   FileSpreadsheet,
   GitCompare,
@@ -24,7 +24,14 @@ import {
 import { parseExcelFileToSheets } from "./excelParser";
 import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 import { InteractiveExcelGrid } from "./InteractiveExcelGrid";
-import { createWorkspaceVersion } from "@/lib/workspace/workspaceManager";
+import {
+  createWorkspaceVersion,
+  getWorkspaceVersions,
+  acceptWorkspaceVersion,
+  rejectWorkspaceVersion,
+  getWorkspaceVersionComparison,
+  type WorkspaceVersion,
+} from "@/lib/workspace/workspaceManager";
 
 export interface CellChangeDetail {
   cellId: string;
@@ -1802,6 +1809,65 @@ export function WorkbookDiffViewer({
   const companyProfile = getCompanyProfile(ticker);
   const companyName = propCompanyName || companyProfile.name;
 
+  // Load versions from unified workspace manager
+  const [workspaceVersions, setWorkspaceVersions] = useState<WorkspaceVersion[]>(() => {
+    return getWorkspaceVersions(ticker);
+  });
+
+  useEffect(() => {
+    const reload = () => {
+      setWorkspaceVersions(getWorkspaceVersions(ticker));
+    };
+    window.addEventListener("equigen:workspace-updated", reload);
+    window.addEventListener("storage", reload);
+    return () => {
+      window.removeEventListener("equigen:workspace-updated", reload);
+      window.removeEventListener("storage", reload);
+    };
+  }, [ticker]);
+
+  // Selected target version (e.g. "v3", "v2", "v1")
+  const defaultTarget = useMemo(() => {
+    if (selectedVersion && selectedVersion !== "diff") {
+      const clean = selectedVersion.toLowerCase();
+      if (workspaceVersions.some((v) => v.versionTag.toLowerCase() === clean)) {
+        return clean;
+      }
+    }
+    return workspaceVersions[workspaceVersions.length - 1]?.versionTag.toLowerCase() || "v2";
+  }, [selectedVersion, workspaceVersions]);
+
+  const [targetVersion, setTargetVersion] = useState<string>(defaultTarget);
+
+  useEffect(() => {
+    setTargetVersion(defaultTarget);
+  }, [defaultTarget]);
+
+  // Selected base version (the version being compared against, e.g. "v1" or "v2")
+  const defaultBase = useMemo(() => {
+    const targetIdx = workspaceVersions.findIndex((v) => v.versionTag.toLowerCase() === targetVersion);
+    if (targetIdx > 0) {
+      return workspaceVersions[targetIdx - 1].versionTag.toLowerCase();
+    }
+    return "v1";
+  }, [targetVersion, workspaceVersions]);
+
+  const [baseVersion, setBaseVersion] = useState<string>(defaultBase);
+
+  useEffect(() => {
+    setBaseVersion(defaultBase);
+  }, [defaultBase]);
+
+  const currentTargetVer = workspaceVersions.find((v) => v.versionTag.toLowerCase() === targetVersion);
+
+  // Dynamic comparison data between baseVersion and targetVersion
+  const comparisonData = useMemo(() => {
+    if (targetVersion === "v2" && baseVersion === "v1") {
+      return null;
+    }
+    return getWorkspaceVersionComparison(ticker, baseVersion, targetVersion);
+  }, [ticker, baseVersion, targetVersion]);
+
   // Dynamic workbook sheets with persistence and real file loading
   const [sheetsData, setSheetsData] = useState<Record<string, SheetData>>(() => {
     return getInitialSheetsData(ticker);
@@ -1811,13 +1877,31 @@ export function WorkbookDiffViewer({
     setSheetsData(getInitialSheetsData(ticker));
   }, [ticker]);
 
-  const availableSheets = Object.keys(sheetsData);
+  const activeSheetsData: Record<string, SheetData> = useMemo(() => {
+    if (comparisonData?.sheets) {
+      return comparisonData.sheets as unknown as Record<string, SheetData>;
+    }
+    return sheetsData;
+  }, [comparisonData, sheetsData]);
+
+  const availableSheets = Object.keys(activeSheetsData);
   const currentOverview = getModelOverview(ticker);
+
+  const activeOverview = useMemo(() => {
+    if (comparisonData) {
+      return {
+        ...currentOverview,
+        targetPrice: comparisonData.targetPrice,
+        proposals: comparisonData.proposals as unknown as ModelDriverProposal[],
+      };
+    }
+    return currentOverview;
+  }, [comparisonData, currentOverview]);
 
   const [activeSheet, setActiveSheet] = useState<string>(
     selectedSheet && availableSheets.includes(selectedSheet)
       ? selectedSheet
-      : availableSheets[0] || "P&L"
+      : availableSheets[0] || "Assumptions"
   );
 
   useEffect(() => {
@@ -1827,13 +1911,15 @@ export function WorkbookDiffViewer({
   }, [selectedSheet, availableSheets]);
 
   // Primary Workspace View: "excel_grid" (real multi-column modeling) vs "diff_review" (side-by-side reconciliation PR review)
-  const [workbookMode, setWorkbookMode] = useState<"excel_grid" | "diff_review">("excel_grid");
+  const [workbookMode, setWorkbookMode] = useState<"excel_grid" | "diff_review">(
+    selectedVersion && selectedVersion !== "diff" ? "diff_review" : "excel_grid"
+  );
 
-  const [diffMode, setDiffMode] = useState<string>(selectedVersion || "diff");
+  const [diffMode, setDiffMode] = useState<string>("diff");
 
   useEffect(() => {
     if (selectedVersion) {
-      setDiffMode(selectedVersion);
+      setDiffMode("diff");
     }
   }, [selectedVersion]);
   const [viewType, setViewType] = useState<"value" | "formula">("value");
@@ -1878,9 +1964,9 @@ export function WorkbookDiffViewer({
   );
   const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
   const [commitSuccessBanner, setCommitSuccessBanner] = useState<string | null>(null);
-  const [versionHistoryList, setVersionHistoryList] = useState(currentOverview.versionHistory);
+  const [versionHistoryList, setVersionHistoryList] = useState(activeOverview.versionHistory);
 
-  const currentSheetData = sheetsData[activeSheet] || { rows: [], modifiedCount: 0 };
+  const currentSheetData = activeSheetsData[activeSheet] || { rows: [], modifiedCount: 0 };
   const allRows = currentSheetData.rows;
 
   // Sync selectedCellRef if passed via prop (e.g. from Document Viewer)
@@ -1910,7 +1996,7 @@ export function WorkbookDiffViewer({
   // Counts of proposal decisions
   const acceptedCount = Object.values(proposalDecisions).filter((d) => d.status === "accepted" || d.status === "edited").length;
   const rejectedCount = Object.values(proposalDecisions).filter((d) => d.status === "rejected").length;
-  const pendingCount = currentOverview.proposals.length - (acceptedCount + rejectedCount);
+  const pendingCount = activeOverview.proposals.length - (acceptedCount + rejectedCount);
 
   const handleSheetChange = (sheet: string) => {
     setActiveSheet(sheet);
@@ -2085,7 +2171,7 @@ export function WorkbookDiffViewer({
 
   const handleAcceptAll = () => {
     const updated: Record<string, { status: "pending" | "accepted" | "rejected" | "edited" }> = {};
-    currentOverview.proposals.forEach((p) => {
+    activeOverview.proposals.forEach((p: ModelDriverProposal) => {
       updated[p.id] = { status: "accepted" };
     });
     setProposalDecisions(updated);
@@ -2093,7 +2179,7 @@ export function WorkbookDiffViewer({
 
   const handleRejectAll = () => {
     const updated: Record<string, { status: "pending" | "accepted" | "rejected" | "edited" }> = {};
-    currentOverview.proposals.forEach((p) => {
+    activeOverview.proposals.forEach((p: ModelDriverProposal) => {
       updated[p.id] = { status: "rejected" };
     });
     setProposalDecisions(updated);
@@ -2108,6 +2194,38 @@ export function WorkbookDiffViewer({
       handleCellClick(matchingRow);
       setRightPanelTab("inspector");
       setIsRightPanelOpen(true);
+    }
+  };
+
+  const handleAcceptTargetVersion = () => {
+    try {
+      const res = acceptWorkspaceVersion(ticker, targetVersion, reviewerAttestation);
+      setCommitSuccessBanner(
+        `Formally accepted and adopted ${targetVersion.toUpperCase()} model as active canonical baseline (SEBI RA SHA-256: ${res.version.recordHash?.substring(0, 10)}...).`
+      );
+      setWorkspaceVersions(getWorkspaceVersions(ticker));
+      setTimeout(() => setCommitSuccessBanner(null), 8000);
+    } catch (err) {
+      console.warn("Failed to accept version:", err);
+    }
+  };
+
+  const handleRejectTargetVersion = () => {
+    try {
+      const res = rejectWorkspaceVersion(
+        ticker,
+        targetVersion,
+        "Analyst declined model revision assumptions",
+        reviewerAttestation
+      );
+      setCommitSuccessBanner(
+        `Rejected ${targetVersion.toUpperCase()} model. Reverted active model to ${res.revertedToVersion.versionTag.toUpperCase()} (Audit hash: ${res.changelogEvent.recordHash.substring(0, 10)}...).`
+      );
+      setTargetVersion(res.revertedToVersion.versionTag.toLowerCase());
+      setWorkspaceVersions(getWorkspaceVersions(ticker));
+      setTimeout(() => setCommitSuccessBanner(null), 8000);
+    } catch (err) {
+      console.warn("Failed to reject version:", err);
     }
   };
 
@@ -2134,9 +2252,9 @@ export function WorkbookDiffViewer({
       createWorkspaceVersion(ticker, {
         title: commitMessage || `Recalibrated ${ticker} model based on latest filing`,
         author: reviewerAttestation || "Institutional Analyst",
-        targetPrice: currentOverview.targetPrice.updated,
-        priorTargetPrice: currentOverview.targetPrice.baseline,
-        changes: currentOverview.proposals.map((p) => ({
+        targetPrice: activeOverview.targetPrice.updated,
+        priorTargetPrice: activeOverview.targetPrice.baseline,
+        changes: activeOverview.proposals.map((p: ModelDriverProposal) => ({
           cellId: p.targetAddress || `${p.sheet}!${p.cellRef}`,
           metric: p.metricName,
           sheet: p.sheet,
@@ -2258,13 +2376,35 @@ export function WorkbookDiffViewer({
           {/* Diff review specific controls only visible when in diff_review mode */}
           {workbookMode === "diff_review" ? (
             <>
-              {/* Version Diff Indicator */}
+              {/* Version Diff Indicator & Quick Comparison Switcher */}
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-[11px] font-mono text-[#4A453E]">
                 <span className="w-2 h-2 rounded-full bg-slate-400" />
-                <span className="font-semibold">{ticker}_v1</span>
+                <select
+                  value={baseVersion}
+                  onChange={(e) => setBaseVersion(e.target.value)}
+                  className="bg-transparent font-semibold cursor-pointer focus:outline-none"
+                  title="Select baseline version"
+                >
+                  {workspaceVersions.map((v) => (
+                    <option key={`base-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
+                      {ticker}_{v.versionTag.toLowerCase()}
+                    </option>
+                  ))}
+                </select>
                 <span className="text-xs text-[#8C877D] font-bold">↔</span>
                 <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-                <span className="font-bold text-indigo-900">{ticker}_v2</span>
+                <select
+                  value={targetVersion}
+                  onChange={(e) => setTargetVersion(e.target.value)}
+                  className="bg-transparent font-bold text-indigo-900 cursor-pointer focus:outline-none"
+                  title="Select target version to compare"
+                >
+                  {workspaceVersions.map((v) => (
+                    <option key={`target-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
+                      {ticker}_{v.versionTag.toLowerCase()} {v.status === "accepted" ? "✓" : v.status === "rejected" ? "✗" : ""}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Quick Sheet Switcher Dropdown */}
@@ -2279,7 +2419,7 @@ export function WorkbookDiffViewer({
                 >
                   {availableSheets.map((s) => (
                     <option key={s} value={s}>
-                      {s} {sheetsData[s]?.modifiedCount ? `(${sheetsData[s].modifiedCount} diffs)` : ""}
+                      {s} {activeSheetsData[s]?.modifiedCount ? `(${activeSheetsData[s].modifiedCount} diffs)` : ""}
                     </option>
                   ))}
                 </select>
@@ -2294,33 +2434,31 @@ export function WorkbookDiffViewer({
                       ? "bg-white text-[#1A1917] shadow-xs"
                       : "text-[#7A7569] hover:text-[#1A1917]"
                   }`}
-                  title="Side-by-side diff view"
+                  title={`Side-by-side diff: ${baseVersion} vs ${targetVersion}`}
                 >
                   <GitCompare className="w-3 h-3 inline mr-1" />
                   Diff
                 </button>
-                <button
-                  onClick={() => setDiffMode("v2")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                    diffMode === "v2"
-                      ? "bg-white text-[#1A1917] shadow-xs"
-                      : "text-[#7A7569] hover:text-[#1A1917]"
-                  }`}
-                  title="Show updated v2 only"
-                >
-                  v2
-                </button>
-                <button
-                  onClick={() => setDiffMode("v1")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                    diffMode === "v1"
-                      ? "bg-white text-[#1A1917] shadow-xs"
-                      : "text-[#7A7569] hover:text-[#1A1917]"
-                  }`}
-                  title="Show baseline v1 only"
-                >
-                  v1
-                </button>
+                {workspaceVersions.map((v) => {
+                  const vTag = v.versionTag.toLowerCase();
+                  return (
+                    <button
+                      key={`mode-btn-${vTag}`}
+                      onClick={() => {
+                        setDiffMode(vTag);
+                        setTargetVersion(vTag);
+                      }}
+                      className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                        diffMode === vTag
+                          ? "bg-white text-indigo-950 shadow-xs ring-1 ring-indigo-200"
+                          : "text-[#7A7569] hover:text-[#1A1917]"
+                      }`}
+                      title={`Show ${vTag} values only`}
+                    >
+                      {vTag}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Value vs Formula Toggle */}
@@ -2428,20 +2566,69 @@ export function WorkbookDiffViewer({
             </span>
           </button>
 
-          {/* Commit v2 Model */}
-          <button
-            onClick={() => setIsCommitModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
-            title="Digitally sign and commit model version into immutable change log"
-          >
-            <Check className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Commit v2 Model</span>
-            {pendingCount > 0 && (
-              <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-400 text-black">
-                {pendingCount}
+          {/* Version Decision & Commit Actions */}
+          {targetVersion !== "v1" && currentTargetVer?.status !== "accepted" && currentTargetVer?.status !== "rejected" ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={handleAcceptTargetVersion}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                title={`Formally accept and adopt ${targetVersion.toUpperCase()} model as canonical baseline`}
+              >
+                <Check className="w-3.5 h-3.5 text-white" />
+                <span>Accept {targetVersion.toUpperCase()} Model</span>
+              </button>
+              <button
+                onClick={handleRejectTargetVersion}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                title={`Reject ${targetVersion.toUpperCase()} assumptions and revert to ${baseVersion.toUpperCase()}`}
+              >
+                <X className="w-3.5 h-3.5 text-rose-600" />
+                <span>Reject {targetVersion.toUpperCase()}</span>
+              </button>
+            </div>
+          ) : currentTargetVer?.status === "accepted" ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-2xs shrink-0 whitespace-nowrap">
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{targetVersion.toUpperCase()} Accepted</span>
               </span>
-            )}
-          </button>
+              <button
+                onClick={() => setIsCommitModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                title="Commit new calibrated version"
+              >
+                <span>Commit New Version</span>
+              </button>
+            </div>
+          ) : currentTargetVer?.status === "rejected" ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-800 border border-rose-300 shadow-2xs shrink-0 whitespace-nowrap">
+                <X className="w-3.5 h-3.5 text-rose-600" />
+                <span>{targetVersion.toUpperCase()} Rejected (Reverted)</span>
+              </span>
+              <button
+                onClick={handleAcceptTargetVersion}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                title="Re-accept this version"
+              >
+                <span>Re-accept</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setIsCommitModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+              title="Digitally sign and commit model version into immutable change log"
+            >
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Commit {targetVersion === "v1" ? "v2" : targetVersion.toUpperCase()} Model</span>
+              {pendingCount > 0 && (
+                <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-400 text-black">
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -2451,6 +2638,12 @@ export function WorkbookDiffViewer({
           ticker={ticker}
           companyName={companyName}
           selectedSheet={activeSheet}
+          selectedVersion={targetVersion}
+          activeVersion={targetVersion}
+          onSelectVersion={(v) => {
+            setTargetVersion(v);
+            setDiffMode(v);
+          }}
           onSelectSheet={(s) => {
             const mapped = s === "Income Statement" ? "P&L" : s;
             setActiveSheet(mapped);
@@ -2546,22 +2739,22 @@ export function WorkbookDiffViewer({
                 <th className="w-16 px-2 py-2 text-center border-r border-[#E3DFD5]">Cell</th>
                 <th className="min-w-[280px] px-4 py-2 text-left border-r border-[#E3DFD5]">Line Item / Metric</th>
 
-                {/* Left Side: v1 */}
-                {(diffMode === "diff" || diffMode === "v1") && (
+                {/* Left Side: Base Version */}
+                {(diffMode === "diff" || diffMode === baseVersion) && (
                   <th className="w-40 px-3 py-2 text-right border-r border-[#E3DFD5] bg-slate-100/60">
                     <div className="flex items-center justify-end gap-1.5">
-                      <span>Baseline (v1)</span>
-                      <span className="text-[9px] px-1 rounded bg-slate-200 text-slate-700 font-mono">v1</span>
+                      <span>Baseline ({baseVersion.toUpperCase()})</span>
+                      <span className="text-[9px] px-1 rounded bg-slate-200 text-slate-700 font-mono">{baseVersion}</span>
                     </div>
                   </th>
                 )}
 
-                {/* Right Side: v2 */}
-                {(diffMode === "diff" || diffMode === "v2") && (
+                {/* Right Side: Target Version */}
+                {(diffMode === "diff" || diffMode === targetVersion) && (
                   <th className="w-40 px-3 py-2 text-right border-r border-[#E3DFD5] bg-indigo-50/50">
                     <div className="flex items-center justify-end gap-1.5 text-indigo-950">
-                      <span>Updated (v2)</span>
-                      <span className="text-[9px] px-1 rounded bg-indigo-200 text-indigo-800 font-mono">v2</span>
+                      <span>Updated ({targetVersion.toUpperCase()})</span>
+                      <span className="text-[9px] px-1 rounded bg-indigo-200 text-indigo-800 font-mono">{targetVersion}</span>
                     </div>
                   </th>
                 )}
@@ -2645,8 +2838,8 @@ export function WorkbookDiffViewer({
                         </div>
                       </td>
 
-                      {/* Left: v1 Value / Formula (Editable) */}
-                      {(diffMode === "diff" || diffMode === "v1") && (
+                      {/* Left: Base Version Value / Formula (Editable) */}
+                      {(diffMode === "diff" || diffMode === baseVersion) && (
                         <td
                           onClick={(e) => {
                             e.stopPropagation();
@@ -2712,8 +2905,8 @@ export function WorkbookDiffViewer({
                         </td>
                       )}
 
-                      {/* Right: v2 Value / Formula (Editable) */}
-                      {(diffMode === "diff" || diffMode === "v2") && (
+                      {/* Right: Target Version Value / Formula (Editable) */}
+                      {(diffMode === "diff" || diffMode === targetVersion) && (
                         <td
                           onClick={(e) => {
                             e.stopPropagation();
@@ -2880,7 +3073,7 @@ export function WorkbookDiffViewer({
                   <GitPullRequest className="w-3.5 h-3.5 text-indigo-600" />
                   <span>Proposals</span>
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 font-extrabold">
-                    {currentOverview.proposals.length}
+                    {activeOverview.proposals.length}
                   </span>
                 </button>
 
@@ -2944,7 +3137,7 @@ export function WorkbookDiffViewer({
 
                 {/* Proposals Cards List */}
                 <div className="space-y-3">
-                  {currentOverview.proposals.map((prop) => {
+                  {activeOverview.proposals.map((prop: ModelDriverProposal) => {
                     const state = proposalDecisions[prop.id]?.status || "pending";
                     const isAccepted = state === "accepted";
                     const isRejected = state === "rejected";
@@ -3360,9 +3553,9 @@ export function WorkbookDiffViewer({
               <div className="flex justify-between items-center text-[11px]">
                 <span className="text-[#7A7569]">Target Price Impact:</span>
                 <span className="font-mono font-bold text-emerald-700">
-                  ₹{currentOverview.targetPrice.baseline.toLocaleString()} → ₹
-                  {currentOverview.targetPrice.updated.toLocaleString()} (+
-                  {currentOverview.targetPrice.deltaPct.toFixed(2)}%)
+                  ₹{activeOverview.targetPrice.baseline.toLocaleString()} → ₹
+                  {activeOverview.targetPrice.updated.toLocaleString()} (+
+                  {activeOverview.targetPrice.deltaPct.toFixed(2)}%)
                 </span>
               </div>
             </div>
@@ -3452,26 +3645,26 @@ export function WorkbookDiffViewer({
             <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-emerald-950">
-                  {currentOverview.grounding.filingName}
+                  {activeOverview.grounding.filingName}
                 </span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900 uppercase">
-                  {currentOverview.grounding.verdict}
+                  {activeOverview.grounding.verdict}
                 </span>
               </div>
               <div className="text-[11px] text-emerald-800 flex items-center gap-3">
-                <span>Period: <strong>{currentOverview.grounding.period}</strong></span>
+                <span>Period: <strong>{activeOverview.grounding.period}</strong></span>
                 <span>·</span>
-                <span>Ref: <strong>{currentOverview.grounding.filingRef}</strong></span>
+                <span>Ref: <strong>{activeOverview.grounding.filingRef}</strong></span>
               </div>
             </div>
 
             {/* Citations List */}
             <div className="space-y-3 max-h-72 overflow-y-auto">
               <span className="text-[10px] font-bold text-[#8C877D] uppercase tracking-wider block">
-                Source Document Citations ({currentOverview.proposals.length} items)
+                Source Document Citations ({activeOverview.proposals.length} items)
               </span>
 
-              {currentOverview.proposals.map((prop, idx) => (
+              {activeOverview.proposals.map((prop: ModelDriverProposal, idx: number) => (
                 <div
                   key={idx}
                   className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-1.5 text-xs"

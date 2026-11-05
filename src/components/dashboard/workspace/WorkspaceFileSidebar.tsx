@@ -37,6 +37,7 @@ export interface FileTreeNode {
   kind: NodeKind;
   /** v1 = baseline, v2 = updated, etc. */
   version?: string;
+  versionStatus?: "baseline" | "committed" | "active" | "pending_review" | "accepted" | "rejected";
   /** sheets / child files inside this node */
   children?: FileTreeNode[];
   modified?: boolean;   // cell-level changes detected
@@ -285,8 +286,19 @@ function TreeRow({
 
         {/* Version pill */}
         {node.version && (
-          <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-[#2A2724] text-[#6B6560] border border-[#3A3532] shrink-0">
+          <span
+            className={`text-[8px] font-bold px-1 py-0.5 rounded border shrink-0 ${
+              node.versionStatus === "accepted"
+                ? "bg-emerald-950/80 text-emerald-300 border-emerald-700/60"
+                : node.versionStatus === "rejected"
+                ? "bg-rose-950/80 text-rose-300 border-rose-700/60"
+                : node.versionStatus === "baseline"
+                ? "bg-amber-950/40 text-amber-300 border-amber-700/50"
+                : "bg-[#2A2724] text-[#8C877D] border-[#3A3532]"
+            }`}
+          >
             {node.version}
+            {node.versionStatus === "accepted" ? " ✓" : node.versionStatus === "rejected" ? " ✗" : ""}
           </span>
         )}
 

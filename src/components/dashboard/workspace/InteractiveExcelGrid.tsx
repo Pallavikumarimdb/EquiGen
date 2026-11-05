@@ -28,6 +28,10 @@ import {
   type ExcelGridSheet,
   type ExcelCellData,
 } from "./financialModelData";
+import {
+  getWorkspaceVersions,
+  type WorkspaceVersion,
+} from "@/lib/workspace/workspaceManager";
 
 interface InteractiveExcelGridProps {
   ticker: string;
@@ -36,6 +40,9 @@ interface InteractiveExcelGridProps {
   onCommitModel?: () => void;
   selectedSheet?: string;
   onSelectSheet?: (sheet: string) => void;
+  selectedVersion?: string;
+  activeVersion?: string;
+  onSelectVersion?: (version: string) => void;
 }
 
 // Convert column index (0-based) to Excel letter: 0 -> A, 25 -> Z, 26 -> AA
@@ -65,7 +72,27 @@ export function InteractiveExcelGrid({
   onCommitModel: _onCommitModel,
   selectedSheet,
   onSelectSheet,
+  selectedVersion,
+  activeVersion,
+  onSelectVersion,
 }: InteractiveExcelGridProps) {
+  // Load versions from unified workspace manager
+  const [availableVersions, setAvailableVersions] = useState<WorkspaceVersion[]>(() => {
+    return getWorkspaceVersions(ticker);
+  });
+
+  useEffect(() => {
+    const reload = () => {
+      setAvailableVersions(getWorkspaceVersions(ticker));
+    };
+    window.addEventListener("equigen:workspace-updated", reload);
+    window.addEventListener("storage", reload);
+    return () => {
+      window.removeEventListener("equigen:workspace-updated", reload);
+      window.removeEventListener("storage", reload);
+    };
+  }, [ticker]);
+
   // Load initial workbook model from local storage or generated baseline
   const [workbook, setWorkbook] = useState<ExcelWorkbookModel>(() => {
     try {
@@ -122,7 +149,7 @@ export function InteractiveExcelGrid({
   }, [selectedSheet, resolveSheetName, activeSheetName, sheetNames, workbook]);
 
   const currentSheet: ExcelGridSheet = useMemo(() => {
-    return (
+    const sheet =
       workbook[activeSheetName] || {
         name: activeSheetName,
         columns: ["A", "B", "C", "D", "E", "F", "G", "H"],
@@ -131,9 +158,24 @@ export function InteractiveExcelGrid({
         rowCount: 30,
         colCount: 8,
         modifiedCount: 0,
+      };
+
+    if (activeSheetName === "Assumptions") {
+      const vTag = (selectedVersion || activeVersion || "v2").toLowerCase();
+      if (vTag === "v3") {
+        return {
+          ...sheet,
+          columnHeaders: {
+            ...sheet.columnHeaders,
+            B: "v2 Prior",
+            C: "v3 Calibrated",
+          },
+        };
       }
-    );
-  }, [workbook, activeSheetName]);
+    }
+
+    return sheet;
+  }, [workbook, activeSheetName, selectedVersion, activeVersion]);
 
   // Selected cell coordinate: colLetter and rowNumber
   const [selectedCol, setSelectedCol] = useState<string>("B");
@@ -653,6 +695,26 @@ export function InteractiveExcelGrid({
             <Download className="w-3.5 h-3.5 text-indigo-600" />
             <span className="font-sans">Export .xlsx</span>
           </button>
+
+          {/* Active Model Version Selector */}
+          <div className="flex items-center gap-1 px-2 py-0.5 bg-white border border-[#D5D0C5] rounded text-xs font-mono shadow-2xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[10px] text-[#7A7569] font-sans font-bold uppercase">Ver:</span>
+            <select
+              value={(selectedVersion || activeVersion || "v2").toLowerCase()}
+              onChange={(e) => {
+                if (onSelectVersion) onSelectVersion(e.target.value);
+              }}
+              className="bg-transparent font-bold text-xs text-indigo-950 cursor-pointer focus:outline-none"
+              title="Switch active model version in spreadsheet"
+            >
+              {availableVersions.map((v) => (
+                <option key={`grid-ver-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
+                  {v.versionTag.toUpperCase()} {v.status === "accepted" ? "(Accepted)" : v.status === "rejected" ? "(Rejected)" : v.versionTag === "v1" ? "(Baseline)" : "(Active)"}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="h-4 w-px bg-[#D5D0C5] mx-1" />
 

@@ -101,6 +101,7 @@ function buildTree(ticker: string): FileTreeNode[] {
       name: modelName,
       kind: "workbook",
       version: "v1",
+      versionStatus: "baseline",
       isTemplate: templateId !== "custom_upload",
       children: sheetChildren,
     },
@@ -116,6 +117,7 @@ function buildTree(ticker: string): FileTreeNode[] {
         name: ver.fileName || `${ticker}_Model_${vTag}.xlsx`,
         kind: "workbook",
         version: vTag,
+        versionStatus: ver.status,
         modified: true,
         children: [
           { id: `${ticker}-${vTag}-pl`, name: "P&L", kind: "sheet", modified: true },
