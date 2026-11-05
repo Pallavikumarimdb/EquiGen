@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   GitCommit,
   ShieldCheck,
@@ -13,230 +13,47 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { getWorkspaceChangelog, ChangeEventItem } from "@/lib/workspace/workspaceManager";
 
-export interface ChangeEventItem {
-  id: string;
-  versionTag: string;
-  date: string;
-  title: string;
-  trigger: {
-    type: "filing" | "manual" | "consensus";
-    source: string;
-    filingRef?: string;
-    exchange?: string;
-  };
-  actor: {
-    name: string;
-    role: string;
-    sebiRegNo?: string;
-  };
-  recordHash: string;
-  previousHash: string;
-  isVerifiedChain: boolean;
-  changes: {
-    cellId: string;
-    metric: string;
-    sheet: string;
-    oldValue: string;
-    newValue: string;
-    delta: string;
-    isNegative?: boolean;
-    reason: string;
-    citation?: string;
-  }[];
-  valuationImpact?: {
-    priorTP: string;
-    newTP: string;
-    deltaPct: string;
-  };
-  evidencePackMarkdown?: string;
-}
-
-const SAMPLE_CHANGELOG: Record<string, ChangeEventItem[]> = {
-  INFY: [
-    {
-      id: "cl-infy-v2",
-      versionTag: "v2.0",
-      date: "Oct 25, 2025 · 16:42 IST",
-      title: "Q2FY26 Financial Results Model Recalibration",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q2FY26 Financial Results & Management Commentary",
-        filingRef: "BSE-500209-Q2FY26-A",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      previousHash: "8f4810061e5bb8be53556488d927d3b5b5c904fa4b0cb901618f3a38cb5d6e32",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B5",
-          metric: "FY26E Constant Currency Rev Growth",
-          sheet: "Assumptions",
-          oldValue: "6.2%",
-          newValue: "4.1%",
-          delta: "-210 bps",
-          isNegative: true,
-          reason: "Management lower bound revision post discretionary spending pause in BFSI.",
-          citation: "Q2FY26_Results.pdf, Page 4, Table 1.2",
-        },
-        {
-          cellId: "Assumptions!B6",
-          metric: "Target Operating Margin %",
-          sheet: "Assumptions",
-          oldValue: "21.5%",
-          newValue: "20.8%",
-          delta: "-70 bps",
-          isNegative: true,
-          reason: "Impact of staggered offshore compensation revision and subcontractor retention cost.",
-          citation: "Q2FY26_Results.pdf, Page 7, Table 2.4",
-        },
-        {
-          cellId: "P&L!C2",
-          metric: "Revenue from Operations (FY26E)",
-          sheet: "P&L",
-          oldValue: "₹1,64,500 Cr",
-          newValue: "₹1,58,000 Cr",
-          delta: "-3.95%",
-          isNegative: true,
-          reason: "Flow through recalculation from lower CC revenue growth rate.",
-          citation: "Formula Cascade",
-        },
-        {
-          cellId: "P&L!C4",
-          metric: "EBITDA (FY26E)",
-          sheet: "P&L",
-          oldValue: "₹45,237 Cr",
-          newValue: "₹41,238 Cr",
-          delta: "-8.84%",
-          isNegative: true,
-          reason: "Operating deleverage resulting from lower revenue base coupled with fixed cost base.",
-          citation: "Formula Cascade",
-        },
-        {
-          cellId: "P&L!C11",
-          metric: "Profit After Tax (PAT)",
-          sheet: "P&L",
-          oldValue: "₹30,428 Cr",
-          newValue: "₹27,569 Cr",
-          delta: "-9.39%",
-          isNegative: true,
-          reason: "Cascade from reduced operating income.",
-          citation: "Formula Cascade",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹1,840",
-        newTP: "₹1,680",
-        deltaPct: "-8.7%",
-      },
-      evidencePackMarkdown: `# INSTITUTIONAL EVIDENCE PACK: INFOSYS LIMITED (INFY)
-**Filing Event:** Q2 FY26 Results | **Exchange Ref:** BSE-500209-Q2FY26-A
-**Model Version:** v2.0 (Committed) | **Timestamp:** 2025-10-25T16:42:00Z
-**Attestation:** Vikram Malhotra (SEBI Reg No: INH000084321)
-**Chain Hash:** e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-**Parent Hash:** 8f4810061e5bb8be53556488d927d3b5b5c904fa4b0cb901618f3a38cb5d6e32
-
-## 1. Summary of Changes
-- Revenue Growth FY26E calibrated from 6.2% to 4.1% based on official Q2 release.
-- Target Price revised from ₹1,840 to ₹1,680 (-8.7%).
-- All model actuals strictly grounded in BSE submission document.`,
-    },
-    {
-      id: "cl-infy-v1",
-      versionTag: "v1.0",
-      date: "Jul 15, 2025 · 11:15 IST",
-      title: "Q1FY26 Results Ingestion & Base Forecast Setup",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q1FY26 Audited Financials",
-        filingRef: "BSE-500209-Q1FY26-A",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "8f4810061e5bb8be53556488d927d3b5b5c904fa4b0cb901618f3a38cb5d6e32",
-      previousHash: "0000000000000000000000000000000000000000000000000000000000000000",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B5",
-          metric: "FY26E Constant Currency Rev Growth",
-          sheet: "Assumptions",
-          oldValue: "5.5%",
-          newValue: "6.2%",
-          delta: "+70 bps",
-          isNegative: false,
-          reason: "Slight beat on Q1 deal momentum in cloud transformation.",
-          citation: "Q1FY26_Results.pdf, Page 2",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹1,780",
-        newTP: "₹1,840",
-        deltaPct: "+3.4%",
-      },
-    },
-  ],
-  HDFCBANK: [
-    {
-      id: "cl-hdfc-v1",
-      versionTag: "v1.0",
-      date: "Oct 18, 2025 · 14:05 IST",
-      title: "Q2FY26 Financial Results Verification",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q2FY26 Quarterly Financial Statement",
-        filingRef: "BSE-500180-Q2FY26",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "c4ca4238a0b923820dcc509a6f75849b384c3c3a0b923820dcc509a6f75849b3",
-      previousHash: "0000000000000000000000000000000000000000000000000000000000000000",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B2",
-          metric: "Loan Growth % (YoY)",
-          sheet: "Assumptions",
-          oldValue: "13.8%",
-          newValue: "14.2%",
-          delta: "+40 bps",
-          isNegative: false,
-          reason: "Deposit growth catching up; retail advance expansion acceleration.",
-          citation: "Q2FY26_HDFC_Results.pdf, Page 5",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹1,980",
-        newTP: "₹2,050",
-        deltaPct: "+3.5%",
-      },
-    },
-  ],
-};
+export type { ChangeEventItem };
 
 interface ChangeLogTimelineProps {
   ticker: string;
 }
 
 export function ChangeLogTimeline({ ticker }: ChangeLogTimelineProps) {
-  const events = SAMPLE_CHANGELOG[ticker] || SAMPLE_CHANGELOG.INFY;
-  const [expandedEventId, setExpandedEventId] = useState<string>(events[0]?.id || "");
+  const [events, setEvents] = useState<ChangeEventItem[]>(() => getWorkspaceChangelog(ticker));
+  const [expandedEventId, setExpandedEventId] = useState<string>("");
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
   const [evidencePackModal, setEvidencePackModal] = useState<string | null>(null);
+
+  useEffect(() => {
+    const list = getWorkspaceChangelog(ticker);
+    setEvents(list);
+    if (list[0]?.id) {
+      setExpandedEventId(list[0].id);
+    }
+  }, [ticker]);
+
+  useEffect(() => {
+    const handleWorkspaceUpdate = (e: Event) => {
+      const custom = e as CustomEvent<{ ticker: string }>;
+      if (!custom.detail || custom.detail.ticker.toUpperCase() === ticker.toUpperCase()) {
+        const updated = getWorkspaceChangelog(ticker);
+        setEvents(updated);
+        if (updated[0]?.id) {
+          setExpandedEventId(updated[0].id);
+        }
+      }
+    };
+
+    window.addEventListener("equigen:workspace-updated", handleWorkspaceUpdate);
+    window.addEventListener("storage", handleWorkspaceUpdate);
+    return () => {
+      window.removeEventListener("equigen:workspace-updated", handleWorkspaceUpdate);
+      window.removeEventListener("storage", handleWorkspaceUpdate);
+    };
+  }, [ticker]);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard?.writeText(text);
@@ -330,7 +147,7 @@ export function ChangeLogTimeline({ ticker }: ChangeLogTimelineProps) {
                           <span className="line-through text-[#8C877D] font-normal">{ev.valuationImpact.priorTP}</span>
                           <span>→</span>
                           <span className="text-indigo-900">{ev.valuationImpact.newTP}</span>
-                          <span className="text-[10px] text-rose-600 font-bold">({ev.valuationImpact.deltaPct})</span>
+                          <span className="text-[10px] text-emerald-600 font-bold">({ev.valuationImpact.deltaPct})</span>
                         </div>
                       </div>
                     )}

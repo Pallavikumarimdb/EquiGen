@@ -24,6 +24,7 @@ import {
 import { parseExcelFileToSheets } from "./excelParser";
 import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 import { InteractiveExcelGrid } from "./InteractiveExcelGrid";
+import { createWorkspaceVersion } from "@/lib/workspace/workspaceManager";
 
 export interface CellChangeDetail {
   cellId: string;
@@ -1780,7 +1781,7 @@ interface WorkbookDiffViewerProps {
   companyName?: string;
   onOpenCitation?: (filingRef: string, page: number) => void;
   selectedSheet?: string;
-  selectedVersion?: "diff" | "v1" | "v2";
+  selectedVersion?: string;
   selectedCellRef?: string;
   onSelectSheet?: (sheet: string) => void;
   onAskAgent?: (query: string) => void;
@@ -1828,7 +1829,7 @@ export function WorkbookDiffViewer({
   // Primary Workspace View: "excel_grid" (real multi-column modeling) vs "diff_review" (side-by-side reconciliation PR review)
   const [workbookMode, setWorkbookMode] = useState<"excel_grid" | "diff_review">("excel_grid");
 
-  const [diffMode, setDiffMode] = useState<"diff" | "v2" | "v1">(selectedVersion || "diff");
+  const [diffMode, setDiffMode] = useState<string>(selectedVersion || "diff");
 
   useEffect(() => {
     if (selectedVersion) {
@@ -2127,6 +2128,31 @@ export function WorkbookDiffViewer({
     };
 
     setVersionHistoryList([newRecord, ...versionHistoryList]);
+
+    // Persist to unified Workspace Manager so Changelog and File Tree update live
+    try {
+      createWorkspaceVersion(ticker, {
+        title: commitMessage || `Recalibrated ${ticker} model based on latest filing`,
+        author: reviewerAttestation || "Institutional Analyst",
+        targetPrice: currentOverview.targetPrice.updated,
+        priorTargetPrice: currentOverview.targetPrice.baseline,
+        changes: currentOverview.proposals.map((p) => ({
+          cellId: p.targetAddress || `${p.sheet}!${p.cellRef}`,
+          metric: p.metricName,
+          sheet: p.sheet,
+          oldValue: String(p.baselineValue),
+          newValue: String(p.proposedValue),
+          delta: typeof p.proposedValue === "number" && typeof p.baselineValue === "number"
+            ? `${p.proposedValue >= p.baselineValue ? "+" : ""}${(p.proposedValue - p.baselineValue).toFixed(1)}`
+            : "Revised",
+          reason: p.rationale,
+          citation: p.citations?.[0] ? `${p.citations[0].document}, Page ${p.citations[0].page}` : "Filing Excerpt",
+        })),
+      });
+    } catch (err) {
+      console.warn("[WorkbookDiffViewer] Failed to create workspace version:", err);
+    }
+
     setIsCommitModalOpen(false);
     setCommitSuccessBanner(
       `Committed v${newVersionNum} model (${newHash.substring(0, 10)}...) to SHA-256 Change Log signed by ${reviewerAttestation}.`

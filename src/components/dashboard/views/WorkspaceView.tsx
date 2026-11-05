@@ -25,6 +25,7 @@ import {
 import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
 import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
 import { WorkspaceDocumentViewer } from "../workspace/WorkspaceDocumentViewer";
+import { getWorkspaceVersions } from "@/lib/workspace/workspaceManager";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 
@@ -65,7 +66,7 @@ function getStarterTemplateId(ticker: string): string {
 }
 
 function buildTree(ticker: string): FileTreeNode[] {
-  const hasUpdate = ["INFY", "RELIANCE", "HDFCBANK", "TCS", "BHARTIARTL", "TATAMOTORS"].includes(ticker);
+  const versions = getWorkspaceVersions(ticker);
   const templateId = getStarterTemplateId(ticker);
 
   let modelName = `${ticker}_3Statement_DCF.xlsx`;
@@ -94,51 +95,52 @@ function buildTree(ticker: string): FileTreeNode[] {
     ];
   }
 
+  const modelChildren: FileTreeNode[] = [
+    {
+      id: `${ticker}-v1`,
+      name: modelName,
+      kind: "workbook",
+      version: "v1",
+      isTemplate: templateId !== "custom_upload",
+      children: sheetChildren,
+    },
+  ];
+
+  // Add all subsequent versions (v2, v3, v4, etc.)
+  versions
+    .filter((v) => v.versionNumber > 1)
+    .forEach((ver) => {
+      const vTag = ver.versionTag.toLowerCase();
+      modelChildren.push({
+        id: `${ticker}-${vTag}`,
+        name: ver.fileName || `${ticker}_Model_${vTag}.xlsx`,
+        kind: "workbook",
+        version: vTag,
+        modified: true,
+        children: [
+          { id: `${ticker}-${vTag}-pl`, name: "P&L", kind: "sheet", modified: true },
+          { id: `${ticker}-${vTag}-bs`, name: "Balance Sheet", kind: "sheet" },
+          { id: `${ticker}-${vTag}-cf`, name: "Cash Flow", kind: "sheet", modified: true },
+          { id: `${ticker}-${vTag}-ass`, name: "Assumptions", kind: "sheet", modified: true },
+        ],
+      });
+    });
+
   return [
     {
       id: `${ticker}-models`,
       name: "Models",
       kind: "folder",
-      children: [
-        {
-          id: `${ticker}-v1`,
-          name: modelName,
-          kind: "workbook",
-          version: "v1",
-          isTemplate: templateId !== "custom_upload",
-          children: sheetChildren,
-        },
-        ...(hasUpdate
-          ? [
-              {
-                id: `${ticker}-v2`,
-                name: `${ticker}_Model_v2.xlsx`,
-                kind: "workbook" as const,
-                version: "v2",
-                modified: true,
-                children: [
-                  { id: `${ticker}-v2-pl`, name: "P&L", kind: "sheet" as const, modified: true },
-                  { id: `${ticker}-v2-bs`, name: "Balance Sheet", kind: "sheet" as const },
-                  { id: `${ticker}-v2-cf`, name: "Cash Flow", kind: "sheet" as const, modified: true },
-                  { id: `${ticker}-v2-ass`, name: "Assumptions", kind: "sheet" as const, modified: true },
-                ],
-              },
-            ]
-          : []),
-      ],
+      children: modelChildren,
     },
     {
       id: `${ticker}-filings`,
       name: "Filings",
       kind: "folder",
-      children: hasUpdate
-        ? [
-            { id: `${ticker}-f1`, name: "Q2FY26_Results.pdf", kind: "filing", updatedAt: "2025-10-15" },
-            { id: `${ticker}-f2`, name: "Annual_Report_FY25.pdf", kind: "filing", updatedAt: "2025-06-01" },
-          ]
-        : [
-            { id: `${ticker}-f2`, name: "Annual_Report_FY25.pdf", kind: "filing", updatedAt: "2025-06-01" },
-          ],
+      children: [
+        { id: `${ticker}-f1`, name: "Q2FY26_Results.pdf", kind: "filing", updatedAt: "2025-10-15" },
+        { id: `${ticker}-f2`, name: "Annual_Report_FY25.pdf", kind: "filing", updatedAt: "2025-06-01" },
+      ],
     },
     {
       id: `${ticker}-docs`,
@@ -153,14 +155,10 @@ function buildTree(ticker: string): FileTreeNode[] {
       id: `${ticker}-notes`,
       name: "Notes",
       kind: "folder",
-      children: hasUpdate
-        ? [
-            { id: `${ticker}-n1`, name: "Q2 Concall Notes", kind: "note" },
-            { id: `${ticker}-n2`, name: "Mgmt Meeting Oct'25", kind: "note" },
-          ]
-        : [
-            { id: `${ticker}-n1`, name: "Initial Thesis Notes", kind: "note" },
-          ],
+      children: [
+        { id: `${ticker}-n1`, name: "Q2 Concall Notes", kind: "note" },
+        { id: `${ticker}-n2`, name: "Mgmt Meeting Oct'25", kind: "note" },
+      ],
     },
   ];
 }
@@ -176,10 +174,10 @@ const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: "notes", label: "Notes" },
 ];
 
-function parseVersionFromNodeId(nodeId: string | null): "diff" | "v1" | "v2" {
+function parseVersionFromNodeId(nodeId: string | null): string {
   if (!nodeId) return "diff";
-  if (nodeId.includes("-v1")) return "v1";
-  if (nodeId.includes("-v2")) return "v2";
+  const match = nodeId.match(/-v(\d+)/i);
+  if (match) return `v${match[1]}`;
   return "diff";
 }
 
@@ -205,7 +203,7 @@ function WorkbookTab({
 }: {
   ticker: string;
   activeNodeId: string | null;
-  selectedVersion?: "diff" | "v1" | "v2";
+  selectedVersion?: string;
   selectedCellRef?: string;
   workbookReloadKey?: number;
   onAskAgent?: (query: string) => void;
@@ -462,7 +460,7 @@ function CompanyWorkspace({
 }) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("workbook");
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
-  const [selectedVersion, setSelectedVersion] = useState<"diff" | "v1" | "v2">("diff");
+  const [selectedVersion, setSelectedVersion] = useState<string>("diff");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [workbookReloadKey, setWorkbookReloadKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<{
@@ -478,7 +476,22 @@ function CompanyWorkspace({
   const [movedNodeMap, setMovedNodeMap] = useState<Record<string, string>>({});
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  const baseTree = buildTree(ticker);
+  const baseTree = useMemo(() => buildTree(ticker), [ticker, workbookReloadKey]);
+
+  useEffect(() => {
+    const handleWorkspaceUpdate = (e: Event) => {
+      const custom = e as CustomEvent<{ ticker: string }>;
+      if (!custom.detail || custom.detail.ticker.toUpperCase() === ticker.toUpperCase()) {
+        setWorkbookReloadKey((k) => k + 1);
+      }
+    };
+    window.addEventListener("equigen:workspace-updated", handleWorkspaceUpdate);
+    window.addEventListener("storage", handleWorkspaceUpdate);
+    return () => {
+      window.removeEventListener("equigen:workspace-updated", handleWorkspaceUpdate);
+      window.removeEventListener("storage", handleWorkspaceUpdate);
+    };
+  }, [ticker]);
 
   // Dynamically merge replacements, custom files, moves, and custom folders into file tree
   const tree = useMemo(() => {
@@ -604,12 +617,11 @@ function CompanyWorkspace({
     setActiveNodeId(node.id);
     if (node.kind === "sheet" || node.kind === "workbook") {
       setActiveSubTab("workbook");
-      if (node.id.includes("-v1")) {
-        setSelectedVersion("v1");
-      } else if (node.id.includes("-v2")) {
-        setSelectedVersion("v2");
+      if (node.version) {
+        setSelectedVersion(node.version);
       } else {
-        setSelectedVersion("diff");
+        const vMatch = node.id.match(/-v(\d+)/i);
+        setSelectedVersion(vMatch ? `v${vMatch[1]}` : "diff");
       }
     } else if (node.kind === "filing" || node.kind === "doc") {
       setActiveDocument({ id: node.id, name: node.name, kind: node.kind });
@@ -662,7 +674,9 @@ function CompanyWorkspace({
           ? "workbook"
           : ext === "pdf"
           ? "filing"
-          : "doc";
+          : ext === "docx" || ext === "doc"
+          ? "doc"
+          : "filing";
 
       const newNode: FileTreeNode = {
         id: newId,
@@ -674,58 +688,31 @@ function CompanyWorkspace({
 
       setCustomFiles((prev) => [...prev, newNode]);
       setMovedNodeMap((prev) => ({ ...prev, [newId]: targetFolderId }));
-
-      if (ext === "xlsx" || ext === "xls") {
-        try {
-          const { parseExcelFileToSheets, parseExcelFileToWorkbookModel } = await import("../workspace/excelParser");
-          const parsed = await parseExcelFileToSheets(file);
-          if (parsed && Object.keys(parsed).length > 0) {
-            localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
-          }
-          const gridModel = await parseExcelFileToWorkbookModel(file);
-          if (gridModel && Object.keys(gridModel).length > 0) {
-            localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
-          }
-          setWorkbookReloadKey((k) => k + 1);
-          setActiveNodeId(newId);
-          setActiveSubTab("workbook");
-        } catch (_e) {}
-      }
     }
   };
 
   const handleReplaceFile = async (nodeId: string, file: File) => {
-    const ext = file.name.split(".").pop()?.toLowerCase();
     setReplacedNodes((prev) => ({
       ...prev,
-      [nodeId]: { name: file.name, isTemplate: false, modified: true },
+      [nodeId]: {
+        name: file.name,
+        isTemplate: false,
+        modified: true,
+      },
     }));
 
-    if (ext === "xlsx" || ext === "xls") {
+    if (file.name.endsWith(".xlsx") || file.name.endsWith(".xls")) {
       try {
-        const { parseExcelFileToSheets, parseExcelFileToWorkbookModel } = await import("../workspace/excelParser");
+        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
         const parsed = await parseExcelFileToSheets(file);
-        if (parsed && Object.keys(parsed).length > 0) {
-          localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
-        }
-        const gridModel = await parseExcelFileToWorkbookModel(file);
-        if (gridModel && Object.keys(gridModel).length > 0) {
-          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
+        if (typeof window !== "undefined") {
+          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(parsed));
+          localStorage.setItem(`equigen_starter_template_${ticker}`, "custom_upload");
         }
         setWorkbookReloadKey((k) => k + 1);
-        setActiveNodeId(nodeId);
-        setActiveSubTab("workbook");
       } catch (err) {
-        console.error("Failed to parse replacement Excel file:", err);
+        console.error("Failed to parse custom uploaded excel:", err);
       }
-    } else if (ext === "pdf" || ext === "docx" || ext === "doc") {
-      setActiveDocument({
-        id: nodeId,
-        name: file.name,
-        kind: ext === "pdf" ? "filing" : "doc",
-      });
-      setActiveNodeId(nodeId);
-      setActiveSubTab("viewer");
     }
   };
 
@@ -735,67 +722,50 @@ function CompanyWorkspace({
 
     const ext = file.name.split(".").pop()?.toLowerCase();
     const newId = `${ticker}-upload-${Date.now()}`;
+    const kind: NodeKind =
+      ext === "xlsx" || ext === "xls"
+        ? "workbook"
+        : ext === "pdf"
+        ? "filing"
+        : ext === "docx" || ext === "doc"
+        ? "doc"
+        : "filing";
 
-    if (ext === "xlsx" || ext === "xls") {
+    const newNode: FileTreeNode = {
+      id: newId,
+      name: file.name,
+      kind,
+      isCustom: true,
+      added: true,
+    };
+
+    setCustomFiles((prev) => [...prev, newNode]);
+
+    if (kind === "workbook") {
       try {
-        const { parseExcelFileToSheets, parseExcelFileToWorkbookModel } = await import("../workspace/excelParser");
+        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
         const parsed = await parseExcelFileToSheets(file);
-        if (parsed && Object.keys(parsed).length > 0) {
-          localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsed));
-        }
-        const gridModel = await parseExcelFileToWorkbookModel(file);
-        if (gridModel && Object.keys(gridModel).length > 0) {
-          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
+        if (typeof window !== "undefined") {
+          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(parsed));
+          localStorage.setItem(`equigen_starter_template_${ticker}`, "custom_upload");
         }
         setWorkbookReloadKey((k) => k + 1);
+        setActiveNodeId(newId);
+        setActiveSubTab("workbook");
       } catch (err) {
-        console.error("Failed to parse uploaded Excel file:", err);
+        console.error("Failed to parse uploaded excel:", err);
       }
-
-      const newWorkbookNode: FileTreeNode = {
-        id: newId,
-        name: file.name,
-        kind: "workbook",
-        version: "custom",
-        modified: true,
-        isCustom: true,
-        children: [{ id: `${newId}-s1`, name: "Sheet1", kind: "sheet" }],
-      };
-      setCustomFiles((prev) => [...prev, newWorkbookNode]);
-      setActiveNodeId(newId);
-      setActiveSubTab("workbook");
-    } else if (ext === "pdf") {
-      const newFilingNode: FileTreeNode = {
-        id: newId,
-        name: file.name,
-        kind: "filing",
-        isCustom: true,
-        updatedAt: new Date().toISOString().split("T")[0],
-      };
-      setCustomFiles((prev) => [...prev, newFilingNode]);
-      setActiveNodeId(newId);
-      setActiveDocument({ id: newId, name: file.name, kind: "filing" });
-      setActiveSubTab("viewer");
-    } else if (ext === "docx" || ext === "doc") {
-      const newDocNode: FileTreeNode = {
-        id: newId,
-        name: file.name,
-        kind: "doc",
-        isCustom: true,
-        updatedAt: new Date().toISOString().split("T")[0],
-      };
-      setCustomFiles((prev) => [...prev, newDocNode]);
-      setActiveNodeId(newId);
-      setActiveDocument({ id: newId, name: file.name, kind: "doc" });
+    } else if (kind === "filing" || kind === "doc") {
+      setActiveDocument({ id: newId, name: file.name, kind });
       setActiveSubTab("viewer");
     }
 
-    if (e.target) e.target.value = "";
+    if (uploadInputRef.current) uploadInputRef.current.value = "";
   };
 
   return (
     <div className="flex-1 flex overflow-hidden">
-      {/* Hidden file upload input triggered by sidebar Upload button */}
+      {/* Hidden file input for header / sidebar upload */}
       <input
         type="file"
         ref={uploadInputRef}
