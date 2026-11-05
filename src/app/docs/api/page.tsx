@@ -95,6 +95,42 @@ const ENDPOINTS: EndpointDoc[] = [
   },
   {
     method: "POST",
+    path: "/api/mcp (Workspace Direct Integration)",
+    title: "MCP Workspace: Inspect, Mutate & Version Models",
+    description:
+      "Allows ChatGPT, Claude Desktop, and external autonomous agents to read spreadsheet sheets/cells, update model drivers, create new versions, compare pairwise diffs, or execute supervisory sign-offs.",
+    scope: "mcp",
+    curlExample: `curl -X POST https://app.equigen.in/api/mcp \\
+  -H "x-api-key: eq_live_your_api_key_here" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/call",
+    "params": {
+      "name": "workspace_read_model",
+      "arguments": {
+        "ticker": "RELIANCE",
+        "sheetName": "Assumptions",
+        "cellRange": "B2"
+      }
+    }
+  }'`,
+    responseExample: `{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\\n  \\"ticker\\": \\"RELIANCE\\",\\n  \\"sheet\\": \\"Assumptions\\",\\n  \\"cellAddress\\": \\"B2\\",\\n  \\"cellData\\": {\\n    \\"value\\": \\"₹195.10\\",\\n    \\"formula\\": \\"=Headline_Tariff_Hike_v2\\",\\n    \\"isAiModified\\": true,\\n    \\"aiDelta\\": \\"+7.37%\\"\\n  }\\n}"
+      }
+    ]
+  }
+}`,
+  },
+  {
+    method: "POST",
     path: "/api/what-if/rerun",
     title: "What-If Valuation Rerun",
     description:

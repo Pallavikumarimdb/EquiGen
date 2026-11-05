@@ -107,11 +107,17 @@
 * **Residual Income & P/BV Valuation**: Tailored valuation methodology for Indian banks and NBFCs, failing closed on missing driver disclosures.
 * **Working Capital Suppression**: Cleanly suppresses generic non-applicable industrial working capital metrics (DSO, DIO, CCC) from bank research notes.
 
-### 14. 🔄 Living Thesis Ledger, What-If Rerun & MCP Server
+### 14. 🔄 Living Thesis Ledger, What-If Rerun & Complete Workspace MCP Server
 * **Living Thesis Ledger**: Tracks discrete thesis claims (`ThesisClaim`) across research updates, automatically evaluating them as **Intact**, **Drifting**, or **Broken** against new filings and price action.
 * **Interactive What-If Scenario Rerun**: Reruns multi-scenario valuations with custom driver deltas (`/api/what-if`), logging every estimate change and rationale into the audit trail.
 * **Excel Round-Trip Importer**: Re-imports offline Excel spreadsheets modified by analysts (`/api/excel/import`), validating driver bounds and calculating parameter diffs without data drift.
-* **Model Context Protocol (MCP) Server**: Exposes EquiGen's deterministic valuation engine, variance check, and SEBI compliance audit via standard MCP (`/api/mcp`) for integration with Claude Desktop, Cursor, or external quantitative pipelines.
+* **Full-Stack Workspace MCP Server (`/api/mcp`)**: Exposes EquiGen's entire institutional engine and interactive workspace to external AI copilots (ChatGPT, Claude Desktop, Cursor) via the standard Model Context Protocol (MCP) JSON-RPC 2.0 protocol:
+  * **Deterministic Modeling**: `valuation_engine` (3-statement DCF & Banking P/BV-RoE), `variance_check` (beat/miss bps deltas), `compliance_check` (SEBI RA 2014 regulatory audit).
+  * **Multi-Version Workspace Management**: `workspace_list_versions`, `workspace_create_version`, `workspace_accept_version` (SEBI supervisory sign-off), `workspace_reject_version` (rollback to prior baseline).
+  * **Interactive Spreadsheets**: `workspace_read_model` (inspect P&L, Balance Sheet, Cash Flow, Assumptions with formulas & citations), `workspace_update_cell` (in-place cell mutation with audit reasons).
+  * **Pairwise Variance & Diff**: `workspace_compare_versions` (cell diffs, formulas, variance %, target price variance, driver proposals).
+  * **Governance & Provenance**: `workspace_get_changelog` (immutable SHA-256 hash chains), `workspace_get_evidence_pack` (statutory filing excerpts & DRHP quotes).
+  * **Workspace Environment**: `workspace_list_files` (workspace file tree), `workspace_manage_notes` (read, create, and delete tagged thesis notes).
 
 ---
 
@@ -288,7 +294,7 @@ authenticated by provider signature rather than a session.
 | `/api/variance-forecast` | `GET`, `POST` | Computes beat/miss actuals against model forecasts with mathematical provenance. |
 | `/api/what-if` | `POST` | Reruns valuations with driver deltas, returning target price diffs and audit logs. |
 | `/api/excel/import` | `POST` | Round-trip Excel re-import, validating parameter ranges and calculating diffs. |
-| `/api/mcp` | `GET`, `POST` | Model Context Protocol endpoint exposing valuation, variance, and compliance tools. |
+| `/api/mcp` | `GET`, `POST` | Model Context Protocol JSON-RPC 2.0 endpoint exposing deterministic models, SEBI compliance, and complete workspace capabilities (multi-version management, cell edits, pairwise diffs, sign-off/rollback, changelog, and notes) to external AI copilots (ChatGPT, Claude Desktop, Cursor). |
 | `/api/extract` | `POST` | Submits a document for assisted extraction. |
 | `/api/extract/status` | `GET` | Progress and checkpoints of an extraction job (owner-scoped). |
 | `/api/extract/batch` | `GET`, `POST` | Submits and monitors a multi-document batch. |

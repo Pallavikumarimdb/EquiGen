@@ -521,7 +521,12 @@ flowchart TD
 - **Continuous Evaluation**: Following each earnings release or price movement, claims are classified as **Intact**, **Drifting**, or **Broken** based on empirical evidence, creating an immutable history of variant perception.
 
 ### 8. Model Context Protocol (MCP) Server
-- **Tool Exporter** (`src/lib/mcp/server.ts`, `/api/mcp`): Implements the standard Model Context Protocol, exposing `valuation_engine`, `variance_check`, and `compliance_check` to Claude Desktop, Cursor, and internal agent workflows.
+- **Tool Exporter** (`src/lib/mcp/server.ts`, `/api/mcp`): Implements the standard Model Context Protocol (JSON-RPC 2.0), enabling external AI assistants (ChatGPT, Claude Desktop, Cursor) and internal agents to work directly inside EquiGen:
+  * **Institutional Valuation**: `valuation_engine` (deterministic 3-statement DCF & Banking P/BV-RoE), `variance_check` (actuals vs estimates variance), and `compliance_check` (SEBI Research Analysts Regulations 2014 rules).
+  * **Workspace Lifecycle**: `workspace_list_versions`, `workspace_create_version` (SHA-256 chained versions), `workspace_accept_version` (SEBI RA formal sign-off), `workspace_reject_version` (rollback to prior baseline).
+  * **Interactive Spreadsheets**: `workspace_read_model` (sheets, cell ranges, formulas, and citations), `workspace_update_cell` (in-place spreadsheet cell mutation).
+  * **Pairwise Variance & Proposals**: `workspace_compare_versions` (pairwise diffs across any two versions, cell changes, and driver proposals).
+  * **Audit Provenance & Workspace Environment**: `workspace_get_changelog` (immutable cryptographic audit ledger), `workspace_get_evidence_pack` (statutory filing excerpts), `workspace_list_files` (workspace file hierarchy), and `workspace_manage_notes` (analyst thesis notes).
 
 ---
 
