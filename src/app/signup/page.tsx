@@ -96,7 +96,7 @@ export default function SignUpPage() {
 
       // If the visitor arrived from a pricing card, send them straight to checkout.
       const requestedPlan = new URLSearchParams(window.location.search).get("plan");
-      const VALID_PLANS = ["pro", "desk"];
+      const VALID_PLANS = ["starter", "pro", "desk"];
       router.push(
         requestedPlan && VALID_PLANS.includes(requestedPlan)
           ? `/billing?upgrade=${requestedPlan}`

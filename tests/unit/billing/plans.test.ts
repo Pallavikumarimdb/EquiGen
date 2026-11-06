@@ -73,6 +73,13 @@ describe("plan catalog", () => {
   });
 
   it("reads the product id from the env var for the requested cycle", () => {
+    expect(dodoProductEnvNameFor("starter", "monthly")).toBe("DODO_PRODUCT_STARTER_MONTHLY");
+    expect(dodoProductEnvNameFor("starter", "yearly")).toBe("DODO_PRODUCT_STARTER_YEARLY");
+    expect(dodoProductEnvNameFor("pro", "monthly")).toBe("DODO_PRODUCT_PRO_MONTHLY");
+    expect(dodoProductEnvNameFor("pro", "yearly")).toBe("DODO_PRODUCT_PRO_YEARLY");
+    expect(dodoProductEnvNameFor("desk", "monthly")).toBe("DODO_PRODUCT_DESK_MONTHLY");
+    expect(dodoProductEnvNameFor("desk", "yearly")).toBe("DODO_PRODUCT_DESK_YEARLY");
+
     const previous = process.env.DODO_PRODUCT_PRO_MONTHLY;
     process.env.DODO_PRODUCT_PRO_MONTHLY = "pdt_monthly_123";
     try {

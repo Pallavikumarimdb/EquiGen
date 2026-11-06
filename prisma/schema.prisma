@@ -444,7 +444,7 @@ model Subscription {
   id                     String       @id @default(uuid())
   orgId                  String       @unique
   org                    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  /** "free" | "pro" | "desk" — see src/lib/billing/plans.ts */
+  /** "free" | "starter" | "pro" | "desk" — see src/lib/billing/plans.ts */
   planId                 String       @default("free")
   /** "created" | "active" | "pending" | "past_due" | "on_hold" | "paused" | "cancelled" | "failed" | "expired" | "none" */
   status                 String       @default("created")

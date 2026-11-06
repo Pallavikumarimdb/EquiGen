@@ -84,7 +84,7 @@ export const PLANS: Record<PlanId, Plan> = {
     features: [
       "40 research reports per month",
       "3 analyst seats",
-      "Autonomous research + Annual Report/DRHP upload",
+      "Autonomous research + Annual Report/ DRHP upload",
       "Unlimited in-report Copilot chat",
       "SEBI (RA) sign-off & audit trail",
       "Historical valuation multiples bands (±1σ, ±2σ)",
