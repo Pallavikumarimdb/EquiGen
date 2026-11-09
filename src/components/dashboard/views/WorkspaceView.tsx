@@ -28,6 +28,7 @@ import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
 import { WorkspaceDocumentViewer } from "../workspace/WorkspaceDocumentViewer";
 import { WorkspaceCopilotDrawer } from "../workspace/WorkspaceCopilotDrawer";
 import { getWorkspaceVersions } from "@/lib/workspace/workspaceManager";
+import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 
@@ -414,7 +415,7 @@ function NotesTab({ ticker }: { ticker: string }) {
   );
 }
 
-// ─── Report sub-tab ───────────────────────────────────────────────────────────
+// ─── Report sub-tab (Living Institutional Research Note) ──────────────────────
 
 function ReportTab({
   ticker,
@@ -423,25 +424,140 @@ function ReportTab({
   ticker: string;
   onOpenReportTab?: () => void;
 }) {
+  const profile = getCompanyProfile(ticker);
+  const fin = profile.financials;
+  const upside =
+    fin.baselinePrice > 0
+      ? (((fin.targetPrice - fin.baselinePrice) / fin.baselinePrice) * 100).toFixed(1)
+      : null;
+
   return (
-    <div className="flex-1 flex items-center justify-center bg-[#FAF8F5] p-6">
-      <div className="text-center max-w-sm space-y-3.5 bg-white border border-[#E3DFD5] rounded-3xl p-8 shadow-sm">
-        <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto">
-          <BarChart3 className="w-6 h-6" />
+    <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[#FAF8F5]">
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white border border-[#E3DFD5] rounded-2xl shadow-xs">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-black px-2 py-0.5 rounded bg-[#1A1917] text-amber-400 font-mono">
+              {profile.ticker}
+            </span>
+            <span className="text-sm font-extrabold text-[#1A1917]">{profile.name}</span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+              SEBI Compliant
+            </span>
+          </div>
+          <p className="text-xs text-[#7A7569]">
+            {profile.sector} · {profile.industry} · BSE Scrip: {profile.bseScripCode} · CIN: {profile.cin}
+          </p>
         </div>
-        <h3 className="text-sm font-extrabold text-[#1A1917]">{ticker} Research Note & Report</h3>
-        <p className="text-xs text-[#7A7569] leading-relaxed">
-          The living draft institutional equity research report for {ticker} is generated and updated in real-time.
-        </p>
+
         {onOpenReportTab && (
           <button
             onClick={onOpenReportTab}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer whitespace-nowrap self-start md:self-auto"
           >
-            <span>Open Living Draft Report</span>
+            <span>Open Publication View</span>
             <ArrowUpRight className="w-3.5 h-3.5 text-amber-400" />
           </button>
         )}
+      </div>
+
+      {/* Valuation Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="p-4 bg-white border border-[#E3DFD5] rounded-xl shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C877D] mb-1">
+            Recommendation
+          </div>
+          <div className="text-lg font-black text-emerald-700">BUY</div>
+          <div className="text-[10px] text-[#7A7569] mt-0.5">High Conviction Fundamental</div>
+        </div>
+
+        <div className="p-4 bg-white border border-[#E3DFD5] rounded-xl shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C877D] mb-1">
+            Target Price
+          </div>
+          <div className="text-lg font-black text-[#1A1917]">₹{fin.targetPrice.toLocaleString("en-IN")}</div>
+          <div className="text-[10px] text-emerald-600 font-bold mt-0.5">
+            {upside ? `+${upside}% Implied Upside` : "Fundamental DCF"}
+          </div>
+        </div>
+
+        <div className="p-4 bg-white border border-[#E3DFD5] rounded-xl shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C877D] mb-1">
+            Current Market Price (CMP)
+          </div>
+          <div className="text-lg font-black text-[#1A1917]">₹{fin.baselinePrice.toLocaleString("en-IN")}</div>
+          <div className="text-[10px] text-[#7A7569] mt-0.5">BSE / NSE Live Baseline</div>
+        </div>
+
+        <div className="p-4 bg-white border border-[#E3DFD5] rounded-xl shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C877D] mb-1">
+            Operating Margin
+          </div>
+          <div className="text-lg font-black text-indigo-700">{fin.operatingMarginPct}%</div>
+          <div className="text-[10px] text-[#7A7569] mt-0.5">Period: {fin.period}</div>
+        </div>
+      </div>
+
+      {/* Executive Concall Quotes & Management Guidance */}
+      <div className="p-5 bg-white border border-[#E3DFD5] rounded-2xl shadow-xs space-y-3">
+        <div className="text-xs font-black uppercase text-[#1A1917] tracking-wider flex items-center gap-2">
+          <FileText className="w-4 h-4 text-amber-500" />
+          <span>Management Commentary & Concall Guidance</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+          <div className="p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl space-y-1.5">
+            <div className="text-[11px] font-bold text-[#1A1917]">
+              {profile.ceoName} · <span className="text-[#7A7569] font-medium">{profile.ceoTitle}</span>
+            </div>
+            <p className="text-xs text-[#59554A] italic leading-relaxed">
+              &ldquo;{profile.managementQuote.ceoQuote}&rdquo;
+            </p>
+          </div>
+          <div className="p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl space-y-1.5">
+            <div className="text-[11px] font-bold text-[#1A1917]">
+              {profile.cfoName} · <span className="text-[#7A7569] font-medium">Chief Financial Officer</span>
+            </div>
+            <p className="text-xs text-[#59554A] italic leading-relaxed">
+              &ldquo;{profile.managementQuote.cfoQuote}&rdquo;
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Key Drivers & Forecast Bridge */}
+      <div className="p-5 bg-white border border-[#E3DFD5] rounded-2xl shadow-xs space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-black uppercase text-[#1A1917] tracking-wider flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-indigo-600" />
+            <span>Key Valuation Drivers & Assumptions Bridge</span>
+          </div>
+          <span className="text-[10px] text-[#8C877D] font-mono">Linked to Active Model</span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#E3DFD5] text-[#8C877D] text-[10px] font-bold uppercase tracking-wider">
+                <th className="py-2.5 px-3">Driver Metric</th>
+                <th className="py-2.5 px-3">Workbook Cell</th>
+                <th className="py-2.5 px-3">Sheet</th>
+                <th className="py-2.5 px-3 text-right">Baseline Value</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1EFEA]">
+              {profile.keyDrivers.map((driver) => (
+                <tr key={driver.metric} className="hover:bg-[#FAF8F5] transition-colors">
+                  <td className="py-2.5 px-3 font-semibold text-[#1A1917]">{driver.metric}</td>
+                  <td className="py-2.5 px-3 font-mono font-bold text-indigo-700">{driver.cellRef}</td>
+                  <td className="py-2.5 px-3 text-[#7A7569]">{driver.sheet}</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-[#1A1917]">
+                    {driver.baseline}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
