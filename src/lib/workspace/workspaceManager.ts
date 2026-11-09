@@ -554,6 +554,25 @@ ${params.changes.map((c) => `- **${c.metric}** (${c.sheet}): ${c.oldValue} → $
       })
     );
     window.dispatchEvent(new Event("storage"));
+
+    // Background sync to database persistence API
+    if (typeof fetch === "function") {
+      fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          versionTag,
+          title: params.title,
+          targetPrice: newTP,
+          priorTargetPrice: priorTP,
+          wacc: params.wacc,
+          summary: params.summary,
+          changes: params.changes,
+        }),
+      }).catch(() => {
+        // Graceful offline fallback
+      });
+    }
   } catch (e) {
     console.warn("[WorkspaceManager] Failed to persist new model version:", e);
   }

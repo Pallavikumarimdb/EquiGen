@@ -35,6 +35,7 @@ model Organization {
   earningsVariances  EarningsVariance[]
   estimateChanges    EstimateChange[]
   thesisClaims       ThesisClaim[]
+  companyWorkspaces  CompanyWorkspace[]
 }
 
 model User {
@@ -715,3 +716,81 @@ model TenantApiKey {
   @@index([orgId])
   @@index([keyHash])
 }
+
+/**
+ * Institutional Company Workspace (V3 / Workspace-First OS).
+ * Represents the persistent workspace container for a covered ticker.
+ */
+model CompanyWorkspace {
+  id              String          @id @default(uuid())
+  orgId           String
+  org             Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  ticker          String          // e.g. "RELIANCE", "HDFCBANK"
+  companyName     String          // e.g. "Reliance Industries Limited"
+  sector          String?         // "Industrials" | "Banking" | "IT" | etc.
+  currentVersion  String          @default("v1")
+  activeModelId   String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  versions        ModelVersion[]
+  proposals       WorkspaceProposal[]
+
+  @@unique([orgId, ticker])
+  @@index([orgId])
+  @@index([ticker])
+}
+
+/**
+ * Model Version representing a snapshot of the deterministic financial model,
+ * driver assumptions, target price, and SHA-256 SEBI RA audit chain.
+ */
+model ModelVersion {
+  id               String           @id @default(uuid())
+  workspaceId      String
+  workspace        CompanyWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versionTag       String           // "v1", "v2", "v3"
+  versionNumber    Int              @default(1)
+  title            String           // e.g. "Baseline Model", "Q2 Post-Earnings Recalibration"
+  author           String           @default("Research Analyst")
+  status           String           @default("active") // "baseline" | "committed" | "active" | "pending_review" | "accepted" | "rejected"
+  workbookJson     Json?            // Full deterministic spreadsheet state (sheets, cells, formulas)
+  targetPrice      Float?
+  priorTargetPrice Float?
+  wacc             Float?
+  summary          String?
+  changes          Json?            // ModelChangeDetail[] (diffs from previous version)
+  recordHash       String?          // Cryptographic SHA-256 hash of this version record
+  previousHash     String?          // Chained hash of the predecessor version
+  createdAt        DateTime         @default(now())
+
+  @@unique([workspaceId, versionTag])
+  @@index([workspaceId])
+}
+
+/**
+ * AI Copilot & Swarm proposal pending analyst acceptance or rejection.
+ */
+model WorkspaceProposal {
+  id          String           @id @default(uuid())
+  workspaceId String
+  workspace   CompanyWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source      String           @default("copilot") // "copilot" | "earnings_swarm" | "variance_detector"
+  title       String           // e.g. "Net Interest Margin Revision"
+  cellId      String           // e.g. "Assumptions!C14"
+  metric      String           // e.g. "NIM FY26E"
+  sheet       String           @default("Assumptions")
+  oldValue    String
+  newValue    String
+  delta       String?
+  reason      String?
+  citation    String?
+  status      String           @default("pending") // "pending" | "approved" | "rejected"
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+}
+
