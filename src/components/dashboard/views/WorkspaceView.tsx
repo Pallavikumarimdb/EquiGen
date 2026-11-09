@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   LayoutGrid,
   BarChart3,
@@ -16,6 +16,7 @@ import {
   Check,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
 } from "lucide-react";
 import {
   WorkspaceFileSidebar,
@@ -25,6 +26,7 @@ import {
 import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
 import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
 import { WorkspaceDocumentViewer } from "../workspace/WorkspaceDocumentViewer";
+import { WorkspaceCopilotDrawer } from "../workspace/WorkspaceCopilotDrawer";
 import { getWorkspaceVersions } from "@/lib/workspace/workspaceManager";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
@@ -478,6 +480,40 @@ function CompanyWorkspace({
   const [movedNodeMap, setMovedNodeMap] = useState<Record<string, string>>({});
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Embedded Copilot Drawer state
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [copilotPrompt, setCopilotPrompt] = useState<string | null>(null);
+
+  // Global hotkey: ⌘J / Ctrl+J toggles the Copilot drawer
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setIsCopilotOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Listen for copilot open events dispatched from external triggers or HeaderNav
+  useEffect(() => {
+    const handleOpenCopilot = (e: Event) => {
+      const custom = e as CustomEvent<{ prompt?: string }>;
+      if (custom.detail?.prompt) {
+        setCopilotPrompt(custom.detail.prompt);
+      }
+      setIsCopilotOpen(true);
+    };
+    window.addEventListener("equigen:open-copilot", handleOpenCopilot);
+    return () => window.removeEventListener("equigen:open-copilot", handleOpenCopilot);
+  }, []);
+
+  const handleAskCopilot = useCallback((query?: string) => {
+    if (query) setCopilotPrompt(query);
+    setIsCopilotOpen(true);
+  }, []);
+
   const baseTree = useMemo(() => buildTree(ticker), [ticker, workbookReloadKey]);
 
   useEffect(() => {
@@ -864,8 +900,26 @@ function CompanyWorkspace({
             )}
           </div>
 
-          <div className="text-[11px] text-[#8C877D] font-mono pr-2 hidden sm:block">
-            {ticker} · {activeSubTab.toUpperCase()}
+          <div className="flex items-center gap-2 pr-2">
+            <button
+              id={`workspace-copilot-toggle-${ticker.toLowerCase()}`}
+              onClick={() => setIsCopilotOpen(!isCopilotOpen)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                isCopilotOpen
+                  ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
+                  : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs"
+              }`}
+              title="Toggle AI Research Copilot (⌘J)"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+              <span>Copilot</span>
+              <kbd className={`text-[10px] font-mono px-1 py-0.2 rounded border ${isCopilotOpen ? "bg-zinc-800 text-zinc-300 border-zinc-700" : "bg-white text-amber-900 border-amber-300"}`}>
+                ⌘J
+              </kbd>
+            </button>
+            <div className="text-[11px] text-[#8C877D] font-mono hidden sm:block">
+              {ticker} · {activeSubTab.toUpperCase()}
+            </div>
           </div>
         </div>
 
@@ -880,8 +934,12 @@ function CompanyWorkspace({
                 selectedCellRef={selectedCellTarget?.cellRef}
                 workbookReloadKey={workbookReloadKey}
                 onAskAgent={(query) => {
+                  handleAskCopilot(query);
                   if (onAskAgent) onAskAgent(query);
-                  else if (onNavigateToCopilot) onNavigateToCopilot(query);
+                }}
+                onAskCopilot={(query) => {
+                  handleAskCopilot(query);
+                  if (onNavigateToCopilot) onNavigateToCopilot(query);
                 }}
               />
             ) : (
@@ -932,6 +990,18 @@ function CompanyWorkspace({
           {activeSubTab === "notes" && <NotesTab ticker={ticker} />}
         </div>
       </div>
+
+      {/* Embedded AI Copilot Right Drawer */}
+      <WorkspaceCopilotDrawer
+        ticker={ticker}
+        companyName={name}
+        isOpen={isCopilotOpen}
+        onClose={() => setIsCopilotOpen(false)}
+        activeSheet={parseSheetFromNodeId(activeNodeId)}
+        activeCellRef={selectedCellTarget?.cellRef}
+        pendingPrompt={copilotPrompt}
+        onClearPendingPrompt={() => setCopilotPrompt(null)}
+      />
     </div>
   );
 }

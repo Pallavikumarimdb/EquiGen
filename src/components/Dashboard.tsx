@@ -33,7 +33,7 @@ interface DashboardProps {
   initialViewMode?: "report" | "agent" | "screener" | "events" | "workspace";
 }
 
-export default function Dashboard({ initialReportId, initialViewMode = "report" }: DashboardProps) {
+export default function Dashboard({ initialReportId, initialViewMode = "workspace" }: DashboardProps) {
   const router = useRouter();
 
   // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Workspace)
@@ -115,7 +115,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
     setReportData(null);
     setReportPdfBase64(null);
     setActiveReportStatus("draft");
-    setActiveViewMode("report");
+    setActiveViewMode("workspace");
     try {
       if (typeof window !== "undefined") {
         localStorage.removeItem("equigen_active_report_id");
@@ -395,8 +395,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
         if (targetItem) {
           const targetMode = targetItem.status === "running" || targetItem.status === "pending"
-            ? "agent"
-            : (initialReportId ? initialViewMode : activeViewMode);
+            ? "workspace"
+            : (initialReportId ? initialViewMode : "workspace");
           const cleanTargetId = targetItem.id.replace(/^rep_/, "");
           setActiveReportId(cleanTargetId);
           setActiveSessionId(cleanTargetId);
@@ -453,8 +453,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
 
   // Select Report
   const handleSelectReport = (item: DashboardHistoryItem) => {
-    // Retain user's current view mode (Report vs Agent) unless target item is actively running
-    const targetMode = item.status === "running" || item.status === "pending" ? "agent" : activeViewMode;
+    // Retain user's current view mode (Report vs Workspace)
+    const targetMode = activeViewMode === "report" ? "report" : "workspace";
     const cleanId = item.id.replace(/^rep_/, "");
     setActiveReportId(cleanId);
     try {
@@ -1141,6 +1141,11 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
         hasActiveReport={!!reportData}
         onOpenSignoff={() => setIsSignoffOpen(true)}
         activeReportStatus={activeReportStatus}
+        onToggleCopilot={() => {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("equigen:open-copilot", { detail: {} }));
+          }
+        }}
       />
 
       {/* ── Main Workspace Body ─────────────────────────────────────────── */}
@@ -1219,8 +1224,11 @@ export default function Dashboard({ initialReportId, initialViewMode = "report" 
                 setCompanyName(nameSelected);
               }}
               onAskAgent={(prompt) => {
-                if (prompt) setPendingAgentPrompt(prompt);
-                setActiveViewMode("agent");
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(
+                    new CustomEvent("equigen:open-copilot", { detail: { prompt } })
+                  );
+                }
               }}
               onOpenReportTab={() => {
                 setActiveViewMode("report");
