@@ -9,18 +9,12 @@ import {
   Square,
   RotateCcw,
   PanelRightClose,
-  ChevronDown,
-  ChevronRight,
   Check,
-  ArrowRight,
-  TrendingUp,
   FileSpreadsheet,
-  AlertCircle,
-  Copy,
   Zap,
 } from "lucide-react";
 import { EquityResearchData } from "@/types";
-import { useConversationManager, ChatNode } from "@/hooks/useConversationManager";
+import { useConversationManager } from "@/hooks/useConversationManager";
 import { FormattedChatMessage } from "../shared/FormattedChatMessage";
 import {
   createWorkspaceVersion,

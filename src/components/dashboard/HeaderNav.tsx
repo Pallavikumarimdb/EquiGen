@@ -44,8 +44,8 @@ interface HeaderNavProps {
 export function HeaderNav({
   activeViewMode,
   onViewModeChange,
-  activeCompanyName,
-  activeTicker,
+  activeCompanyName: _activeCompanyName,
+  activeTicker: _activeTicker,
   onOpenNewResearch,
   user,
   onSignOut,
@@ -54,7 +54,7 @@ export function HeaderNav({
   hasActiveReport,
   onOpenSignoff,
   activeReportStatus: _activeReportStatus,
-  onToggleCopilot,
+  onToggleCopilot: _onToggleCopilot,
 }: HeaderNavProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");

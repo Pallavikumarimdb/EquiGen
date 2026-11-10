@@ -35,7 +35,6 @@ import {
   ModelChangeDetail,
   queryWorkspaceAuditTrail,
   formatWorkspaceChangelogMarkdown,
-  formatWorkspaceModelSummaryMarkdown,
 } from "../workspace/workspaceManager";
 import { getCompanyProfile } from "../companies/companyRegistry";
 import { buildReportContextMarkdown } from "../ai/central-client";
@@ -1035,7 +1034,7 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
             filteredData = reportData.forensicAnalysis;
             break;
           case "concall":
-            filteredData = (reportData as any).concallTranscript;
+            filteredData = reportData.concallTranscript;
             break;
           case "swot":
             filteredData = reportData.swotAnalysis;

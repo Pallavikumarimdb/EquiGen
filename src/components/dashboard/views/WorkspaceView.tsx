@@ -422,7 +422,7 @@ function CompanyWorkspace({
   name,
   onAskAgent,
   onNavigateToCopilot,
-  onOpenReportTab,
+  onOpenReportTab: _onOpenReportTab,
 }: {
   ticker: string;
   name: string;
@@ -482,6 +482,7 @@ function CompanyWorkspace({
     setIsCopilotOpen(true);
   }, []);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const baseTree = useMemo(() => buildTree(ticker), [ticker, workbookReloadKey]);
 
   useEffect(() => {

@@ -9,9 +9,22 @@
 import {
   generateCompanyExcelWorkbook,
   ExcelWorkbookModel,
-  ExcelGridSheet,
-  ExcelCellData,
 } from "../../components/dashboard/workspace/financialModelData";
+
+export interface VersionComparisonRow {
+  rowNum: number;
+  metric: string;
+  cellRef: string;
+  isHeader?: boolean;
+  v1: string;
+  v2: string;
+  v1Formula: string;
+  v2Formula: string;
+  hasChanged: boolean;
+  delta?: string;
+  isNegative?: boolean;
+  changeDetail?: ModelChangeDetail;
+}
 
 export interface ModelChangeDetail {
   cellId: string;
@@ -846,20 +859,7 @@ export interface VersionComparisonData {
     string,
     {
       modifiedCount: number;
-      rows: Array<{
-        rowNum: number;
-        metric: string;
-        cellRef: string;
-        isHeader?: boolean;
-        v1: string;
-        v2: string;
-        v1Formula: string;
-        v2Formula: string;
-        hasChanged: boolean;
-        delta?: string;
-        isNegative?: boolean;
-        changeDetail?: ModelChangeDetail;
-      }>;
+      rows: VersionComparisonRow[];
     }
   >;
   proposals: Array<{
@@ -1184,7 +1184,7 @@ export function getWorkspaceVersionComparison(
   const targetChanges = targetVer.changes || [];
   const modifiedCount = targetChanges.length;
 
-  const rows: any[] = [
+  const rows: VersionComparisonRow[] = [
     {
       rowNum: 1,
       metric: `${cleanTicker} OPERATIONAL ASSUMPTIONS & DRIVERS`,
