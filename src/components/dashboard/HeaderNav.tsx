@@ -111,7 +111,7 @@ export function HeaderNav({
         {/* Vertical Divider */}
         <div className="h-6 w-px bg-[#E3DFD5]" />
 
-        {/* ── Primary Canvas Switcher: Workspace vs Screener vs Disclosures ── */}
+        {/* ── Research Core Group: Workspace, Agent, Report (Together) ── */}
         <div className="flex items-center bg-[#F4F1EA] p-1 rounded-xl border border-[#E2DFD6] text-xs font-semibold shadow-2xs">
           <button
             id="nav-tab-workspace"
@@ -127,6 +127,38 @@ export function HeaderNav({
             <span>Workspace</span>
           </button>
 
+          <button
+            id="nav-tab-agent"
+            onClick={() => onViewModeChange("agent")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+              activeViewMode === "agent"
+                ? "bg-[#1A1917] text-white font-bold shadow-xs"
+                : "text-[#6E695E] hover:text-[#1A1917]"
+            }`}
+            title="Switch to interactive AI research agent"
+          >
+            <Bot className="w-3.5 h-3.5 text-amber-500" />
+            <span>Agent</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          </button>
+
+          <button
+            id="nav-tab-report"
+            onClick={() => onViewModeChange("report")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+              activeViewMode === "report"
+                ? "bg-[#1A1917] text-white font-bold shadow-xs"
+                : "text-[#6E695E] hover:text-[#1A1917]"
+            }`}
+            title="Switch to equity research report view"
+          >
+            <FileText className="w-3.5 h-3.5 text-blue-500" />
+            <span>Report</span>
+          </button>
+        </div>
+
+        {/* ── Market Intelligence Group: Screener & Disclosures (Separate) ── */}
+        <div className="flex items-center bg-[#F4F1EA] p-1 rounded-xl border border-[#E2DFD6] text-xs font-semibold shadow-2xs">
           <button
             id="nav-tab-screener"
             onClick={() => onViewModeChange("screener")}
