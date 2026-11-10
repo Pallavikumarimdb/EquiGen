@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   FileSpreadsheet,
   GitCompare,
@@ -20,6 +21,8 @@ import {
   Bot,
   GitPullRequest,
   X,
+  ChevronDown,
+  Tag,
 } from "lucide-react";
 import { parseExcelFileToSheets } from "./excelParser";
 import { getCompanyProfile } from "@/lib/companies/companyRegistry";
@@ -1966,6 +1969,25 @@ export function WorkbookDiffViewer({
   const [commitSuccessBanner, setCommitSuccessBanner] = useState<string | null>(null);
   const [versionHistoryList, setVersionHistoryList] = useState(activeOverview.versionHistory);
 
+  // Scalable Version Selector Popover & File Action Dropdowns
+  const [isVersionMenuOpen, setIsVersionMenuOpen] = useState(false);
+  const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
+  const versionMenuRef = useRef<HTMLDivElement>(null);
+  const fileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (versionMenuRef.current && !versionMenuRef.current.contains(e.target as Node)) {
+        setIsVersionMenuOpen(false);
+      }
+      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) {
+        setIsFileMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const currentSheetData = activeSheetsData[activeSheet] || { rows: [], modifiedCount: 0 };
   const allRows = currentSheetData.rows;
 
@@ -2335,15 +2357,15 @@ export function WorkbookDiffViewer({
       )}
 
       {/* ─── Top Model Controls & Actions Toolbar ──────────────────────────────── */}
-      <div className="shrink-0 bg-white border-b border-[#E3DFD5] px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto min-w-0 select-none shadow-2xs">
-        {/* Left: Primary View Switcher & View-Specific Controls */}
-        <div className="flex items-center gap-2 shrink-0">
+      <div className="shrink-0 bg-white border-b border-[#E3DFD5] px-3.5 py-1.5 flex items-center justify-between gap-2 relative z-30 min-w-0 select-none shadow-2xs overflow-x-auto no-scrollbar">
+        {/* Left: Primary View Switcher + Scalable Version Popover */}
+        <div className="flex items-center gap-1.5 shrink-0 min-w-0">
           {/* Primary View Switcher: Real Excel Grid vs AI Diff Review */}
           <div className="flex items-center bg-[#ECE8DF] p-0.5 rounded-lg border border-[#D5D0C5] shrink-0">
             <button
               id="workbook-mode-excel-grid"
               onClick={() => setWorkbookMode("excel_grid")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-md transition-all cursor-pointer ${
                 workbookMode === "excel_grid"
                   ? "bg-[#107C41] text-white shadow-xs"
                   : "text-[#5A554E] hover:text-[#1A1917]"
@@ -2351,12 +2373,12 @@ export function WorkbookDiffViewer({
               title="Full interactive Microsoft Excel spreadsheet modeling environment"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>Interactive Excel Grid</span>
+              <span>Excel Grid</span>
             </button>
             <button
               id="workbook-mode-diff-review"
               onClick={() => setWorkbookMode("diff_review")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-md transition-all cursor-pointer ${
                 workbookMode === "diff_review"
                   ? "bg-indigo-600 text-white shadow-xs"
                   : "text-[#5A554E] hover:text-[#1A1917]"
@@ -2364,7 +2386,7 @@ export function WorkbookDiffViewer({
               title="Side-by-side reconciliation comparison and audit sign-off"
             >
               <GitCompare className="w-3.5 h-3.5" />
-              <span>AI Diff Review</span>
+              <span>Diff Review</span>
               {pendingCount > 0 && (
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400 text-black font-extrabold">
                   {pendingCount}
@@ -2373,109 +2395,191 @@ export function WorkbookDiffViewer({
             </button>
           </div>
 
-          {/* Diff review specific controls only visible when in diff_review mode */}
-          {workbookMode === "diff_review" ? (
-            <>
-              {/* Version Diff Indicator & Quick Comparison Switcher */}
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-[11px] font-mono text-[#4A453E]">
-                <span className="w-2 h-2 rounded-full bg-slate-400" />
-                <select
-                  value={baseVersion}
-                  onChange={(e) => setBaseVersion(e.target.value)}
-                  className="bg-transparent font-semibold cursor-pointer focus:outline-none"
-                  title="Select baseline version"
-                >
-                  {workspaceVersions.map((v) => (
-                    <option key={`base-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
-                      {ticker}_{v.versionTag.toLowerCase()}
-                    </option>
-                  ))}
-                </select>
-                <span className="text-xs text-[#8C877D] font-bold">↔</span>
-                <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-                <select
-                  value={targetVersion}
-                  onChange={(e) => setTargetVersion(e.target.value)}
-                  className="bg-transparent font-bold text-indigo-900 cursor-pointer focus:outline-none"
-                  title="Select target version to compare"
-                >
-                  {workspaceVersions.map((v) => (
-                    <option key={`target-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
-                      {ticker}_{v.versionTag.toLowerCase()} {v.status === "accepted" ? "✓" : v.status === "rejected" ? "✗" : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* ── Scalable Version Popover (Never overflows horizontally!) ── */}
+          <div className="relative shrink-0" ref={versionMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsVersionMenuOpen(!isVersionMenuOpen)}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                isVersionMenuOpen
+                  ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
+                  : "bg-[#FAF8F5] hover:bg-[#F2EFE8] text-[#1A1917] border-[#DDD9CE] hover:border-[#1A1917] shadow-2xs"
+              }`}
+              title="Select active financial model version or compare baseline"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  currentTargetVer?.status === "accepted"
+                    ? "bg-emerald-500"
+                    : currentTargetVer?.status === "rejected"
+                    ? "bg-rose-500"
+                    : "bg-amber-500 animate-pulse"
+                }`}
+              />
+              <span className="font-mono font-black">{targetVersion.toUpperCase()}</span>
+              <span className="text-[10px] text-[#7A7569] font-medium hidden sm:inline">
+                {currentTargetVer?.status === "accepted"
+                  ? "Accepted"
+                  : currentTargetVer?.status === "rejected"
+                  ? "Rejected"
+                  : targetVersion === "v1"
+                  ? "Base"
+                  : "Draft"}
+              </span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform duration-200 ${
+                  isVersionMenuOpen ? "rotate-180 text-white" : "text-[#7A7569]"
+                }`}
+              />
+            </button>
 
+            {/* Version Dropdown Popover (Portaled to document.body so horizontal scroll never clips it) */}
+            {isVersionMenuOpen && typeof document !== "undefined" && versionMenuRef.current && createPortal(
+              <>
+                <div className="fixed inset-0 z-[9998]" onClick={() => setIsVersionMenuOpen(false)} />
+                <div
+                  style={{
+                    position: "fixed",
+                    top: (versionMenuRef.current.getBoundingClientRect().bottom ?? 0) + 6,
+                    left: Math.max(8, Math.min(versionMenuRef.current.getBoundingClientRect().left ?? 0, (typeof window !== "undefined" ? window.innerWidth : 1200) - 300)),
+                    zIndex: 9999,
+                  }}
+                  className="w-72 bg-white rounded-xl border border-[#E2DFD6] shadow-2xl p-2 animate-fadeIn"
+                >
+                  <div className="px-2.5 py-2 border-b border-[#EAE6DE] flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-black text-[#1A1917]">Model Version History</div>
+                      <div className="text-[10px] text-[#7A7569] font-medium">
+                        {workspaceVersions.length} versions recorded for {ticker}
+                      </div>
+                    </div>
+                    <Tag className="w-3.5 h-3.5 text-[#7A7569]" />
+                  </div>
+
+                  <div className="py-1 max-h-52 overflow-y-auto space-y-0.5">
+                    {workspaceVersions.map((v) => {
+                      const vTag = v.versionTag.toLowerCase();
+                      const isSelected = targetVersion === vTag;
+                      return (
+                        <button
+                          key={`popover-ver-${vTag}`}
+                          type="button"
+                          onClick={() => {
+                            setTargetVersion(vTag);
+                            setDiffMode(vTag);
+                            setIsVersionMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-[#FAF8F5] border border-[#DDD9CE]"
+                              : "hover:bg-[#F7F5EE]"
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                v.status === "accepted"
+                                  ? "bg-emerald-500"
+                                  : v.status === "rejected"
+                                  ? "bg-rose-500"
+                                  : "bg-amber-500"
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-xs font-black text-[#1A1917]">
+                                  {v.versionTag.toUpperCase()}
+                                </span>
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                                    v.status === "accepted"
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : v.status === "rejected"
+                                      ? "bg-rose-100 text-rose-800"
+                                      : "bg-amber-100 text-amber-900"
+                                  }`}
+                                >
+                                  {v.status === "accepted"
+                                    ? "Accepted"
+                                    : v.status === "rejected"
+                                    ? "Rejected"
+                                    : vTag === "v1"
+                                    ? "Baseline"
+                                    : "Working Draft"}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-[#7A7569] truncate">
+                                {v.summary || v.title || (vTag === "v1" ? "Initial starter model" : "AI calibrated changes")}
+                              </div>
+                            </div>
+                          </div>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Popover Footer: Quick Compare Selector */}
+                  <div className="pt-2 mt-1 border-t border-[#EAE6DE] px-1 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-[#59554A]">
+                      <span className="font-semibold">Compare Against:</span>
+                      <select
+                        value={baseVersion}
+                        onChange={(e) => setBaseVersion(e.target.value)}
+                        className="bg-[#F1EFEA] border border-[#DDD9CE] rounded px-1.5 py-0.5 text-[11px] font-mono font-bold text-[#1A1917] cursor-pointer focus:outline-none"
+                      >
+                        {workspaceVersions.map((v) => (
+                          <option key={`comp-base-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
+                            {v.versionTag.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </>,
+              document.body
+            )}
+          </div>
+
+          {/* Diff review specific controls only visible when in diff_review mode */}
+          {workbookMode === "diff_review" && (
+            <>
               {/* Quick Sheet Switcher Dropdown */}
-              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-xs">
+              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F4F1EA] border border-[#E3DFD5] text-xs shrink-0">
                 <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span className="text-[10px] font-bold text-[#8C877D] uppercase">Sheet:</span>
                 <select
                   value={activeSheet}
                   onChange={(e) => handleSheetChange(e.target.value)}
-                  className="bg-transparent font-bold text-xs text-indigo-950 cursor-pointer focus:outline-none"
+                  className="bg-transparent font-bold text-xs text-indigo-950 cursor-pointer focus:outline-none max-w-[130px] truncate"
                   title="Switch worksheet"
                 >
                   {availableSheets.map((s) => (
                     <option key={s} value={s}>
-                      {s} {activeSheetsData[s]?.modifiedCount ? `(${activeSheetsData[s].modifiedCount} diffs)` : ""}
+                      {s} {activeSheetsData[s]?.modifiedCount ? `(${activeSheetsData[s].modifiedCount})` : ""}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Diff Mode Switcher */}
-              <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
+              {/* View Options: Values vs fx & Filter Changed */}
+              <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5] shrink-0">
                 <button
-                  onClick={() => setDiffMode("diff")}
-                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                    diffMode === "diff"
-                      ? "bg-white text-[#1A1917] shadow-xs"
-                      : "text-[#7A7569] hover:text-[#1A1917]"
-                  }`}
-                  title={`Side-by-side diff: ${baseVersion} vs ${targetVersion}`}
-                >
-                  <GitCompare className="w-3 h-3 inline mr-1" />
-                  Diff
-                </button>
-                {workspaceVersions.map((v) => {
-                  const vTag = v.versionTag.toLowerCase();
-                  return (
-                    <button
-                      key={`mode-btn-${vTag}`}
-                      onClick={() => {
-                        setDiffMode(vTag);
-                        setTargetVersion(vTag);
-                      }}
-                      className={`px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                        diffMode === vTag
-                          ? "bg-white text-indigo-950 shadow-xs ring-1 ring-indigo-200"
-                          : "text-[#7A7569] hover:text-[#1A1917]"
-                      }`}
-                      title={`Show ${vTag} values only`}
-                    >
-                      {vTag}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Value vs Formula Toggle */}
-              <div className="flex items-center bg-[#F4F1EA] p-0.5 rounded-lg border border-[#E3DFD5]">
-                <button
+                  type="button"
                   onClick={() => setViewType("value")}
-                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded transition-all cursor-pointer ${
                     viewType === "value"
                       ? "bg-white text-[#1A1917] shadow-xs"
                       : "text-[#7A7569] hover:text-[#1A1917]"
                   }`}
+                  title="Show numerical values"
                 >
-                  Values
+                  Val
                 </button>
                 <button
+                  type="button"
                   onClick={() => setViewType("formula")}
-                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded transition-all cursor-pointer ${
                     viewType === "formula"
                       ? "bg-white text-indigo-700 shadow-xs"
                       : "text-[#7A7569] hover:text-[#1A1917]"
@@ -2486,10 +2590,10 @@ export function WorkbookDiffViewer({
                 </button>
               </div>
 
-              {/* Filter Changed Rows Only */}
               <button
+                type="button"
                 onClick={() => setFilterChangedOnly(!filterChangedOnly)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
                   filterChangedOnly
                     ? "bg-amber-100 text-amber-900 border-amber-300 shadow-xs"
                     : "bg-white text-[#5A554E] border-[#E3DFD5] hover:border-[#1A1917]"
@@ -2497,58 +2601,106 @@ export function WorkbookDiffViewer({
                 title="Toggle modified rows only"
               >
                 <Filter className="w-3 h-3" />
-                <span>Changed</span>
+                <span className="hidden xs:inline">Changed</span>
               </button>
             </>
-          ) : null}
+          )}
         </div>
 
-        {/* Right: Actions (Evidence, Export, Proposals Drawer, Commit) */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Evidence Pack */}
+        {/* Right: Actions (Evidence, File Menu, Proposals Drawer, Commit) */}
+        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+          {/* Statutory Evidence Pack Button */}
           <button
+            type="button"
             onClick={() => setIsEvidenceModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
             title="View Grounded Exchange Filing Evidence Pack"
           >
             <FileText className="w-3.5 h-3.5 text-amber-600" />
-            <span>Evidence</span>
+            <span className="hidden md:inline">Evidence</span>
           </button>
 
-          {/* Real Microsoft Excel (.xlsx) Upload */}
-          <input
-            type="file"
-            ref={excelInputRef}
-            onChange={handleFileUpload}
-            accept=".xlsx,.xls"
-            className="hidden"
-          />
-          <button
-            onClick={() => excelInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
-            title="Upload and work on real Microsoft Excel (.xlsx) file"
-          >
-            <Upload className="w-3.5 h-3.5 text-emerald-600" />
-            <span className="hidden sm:inline">Upload Excel</span>
-          </button>
+          {/* ── File Menu Dropdown (Export / Upload Excel) ── */}
+          <div className="relative" ref={fileMenuRef}>
+            <input
+              type="file"
+              ref={excelInputRef}
+              onChange={handleFileUpload}
+              accept=".xlsx,.xls"
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => setIsFileMenuOpen(!isFileMenuOpen)}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                isFileMenuOpen
+                  ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
+                  : "bg-white hover:bg-[#F4F1EA] text-[#4A453E] border-[#E3DFD5] shadow-2xs"
+              }`}
+              title="Excel file actions: download or upload"
+            >
+              <Download className="w-3.5 h-3.5 text-[#7A7569]" />
+              <span>File</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform ${isFileMenuOpen ? "rotate-180 text-white" : "text-[#7A7569]"}`}
+              />
+            </button>
 
-          {/* Real Microsoft Excel (.xlsx) Export */}
-          <button
-            onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F4F1EA] text-[#4A453E] border border-[#E3DFD5] transition-all cursor-pointer shadow-2xs"
-            title="Download real Microsoft Excel (.xlsx) model file"
-          >
-            <Download className="w-3.5 h-3.5 text-indigo-600" />
-            <span>Export</span>
-          </button>
+            {/* File Dropdown Menu (Portaled to document.body so horizontal scroll never clips it) */}
+            {isFileMenuOpen && typeof document !== "undefined" && fileMenuRef.current && createPortal(
+              <>
+                <div className="fixed inset-0 z-[9998]" onClick={() => setIsFileMenuOpen(false)} />
+                <div
+                  style={{
+                    position: "fixed",
+                    top: (fileMenuRef.current.getBoundingClientRect().bottom ?? 0) + 6,
+                    left: Math.max(8, Math.min((fileMenuRef.current.getBoundingClientRect().right ?? 0) - 224, (typeof window !== "undefined" ? window.innerWidth : 1200) - 232)),
+                    zIndex: 9999,
+                  }}
+                  className="w-56 bg-white rounded-xl border border-[#E2DFD6] shadow-2xl p-1.5 animate-fadeIn"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFileMenuOpen(false);
+                      handleExportExcel();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#1A1917] hover:bg-[#FAF8F5] transition-colors text-left cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-indigo-600" />
+                    <div>
+                      <div className="font-bold">Export to Excel (.xlsx)</div>
+                      <div className="text-[10px] text-[#7A7569]">Download active model workbook</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFileMenuOpen(false);
+                      excelInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#1A1917] hover:bg-[#FAF8F5] transition-colors text-left cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 text-emerald-600" />
+                    <div>
+                      <div className="font-bold">Upload Excel (.xlsx)</div>
+                      <div className="text-[10px] text-[#7A7569]">Load custom model spreadsheet</div>
+                    </div>
+                  </button>
+                </div>
+              </>,
+              document.body
+            )}
+          </div>
 
           {/* Toggle Driver Proposals Drawer */}
           <button
+            type="button"
             onClick={() => {
               setIsRightPanelOpen(!isRightPanelOpen);
               if (!isRightPanelOpen) setRightPanelTab("proposals");
             }}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
               isRightPanelOpen
                 ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
                 : "bg-white hover:bg-indigo-50 text-indigo-900 border-indigo-300 shadow-2xs"
@@ -2556,45 +2708,48 @@ export function WorkbookDiffViewer({
             title="Toggle Driver Proposals review panel"
           >
             <GitPullRequest className="w-3.5 h-3.5" />
-            <span>Proposals</span>
+            <span className="hidden sm:inline">Proposals</span>
             <span
               className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
                 isRightPanelOpen ? "bg-indigo-700 text-white" : "bg-indigo-100 text-indigo-800"
               }`}
             >
-              {currentOverview.proposals.length}
+              {activeOverview.proposals.length}
             </span>
           </button>
 
-          {/* Version Decision & Commit Actions */}
+          {/* Version Decision & Commit Actions (Compact Space-Efficient Design) */}
           {targetVersion !== "v1" && currentTargetVer?.status !== "accepted" && currentTargetVer?.status !== "rejected" ? (
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
+                type="button"
                 onClick={handleAcceptTargetVersion}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all cursor-pointer shadow-xs whitespace-nowrap"
                 title={`Formally accept and adopt ${targetVersion.toUpperCase()} model as canonical baseline`}
               >
                 <Check className="w-3.5 h-3.5 text-white" />
-                <span>Accept {targetVersion.toUpperCase()} Model</span>
+                <span>Accept {targetVersion.toUpperCase()}</span>
               </button>
               <button
+                type="button"
                 onClick={handleRejectTargetVersion}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
                 title={`Reject ${targetVersion.toUpperCase()} assumptions and revert to ${baseVersion.toUpperCase()}`}
               >
                 <X className="w-3.5 h-3.5 text-rose-600" />
-                <span>Reject {targetVersion.toUpperCase()}</span>
+                <span className="hidden md:inline">Reject</span>
               </button>
             </div>
           ) : currentTargetVer?.status === "accepted" ? (
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-2xs shrink-0 whitespace-nowrap">
+              <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-2xs whitespace-nowrap">
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
                 <span>{targetVersion.toUpperCase()} Accepted</span>
               </span>
               <button
+                type="button"
                 onClick={() => setIsCommitModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs whitespace-nowrap"
                 title="Commit new calibrated version"
               >
                 <span>Commit New Version</span>
@@ -2602,13 +2757,14 @@ export function WorkbookDiffViewer({
             </div>
           ) : currentTargetVer?.status === "rejected" ? (
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-800 border border-rose-300 shadow-2xs shrink-0 whitespace-nowrap">
+              <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-800 border border-rose-300 shadow-2xs whitespace-nowrap">
                 <X className="w-3.5 h-3.5 text-rose-600" />
-                <span>{targetVersion.toUpperCase()} Rejected (Reverted)</span>
+                <span>{targetVersion.toUpperCase()} Rejected</span>
               </span>
               <button
+                type="button"
                 onClick={handleAcceptTargetVersion}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
                 title="Re-accept this version"
               >
                 <span>Re-accept</span>
@@ -2616,8 +2772,9 @@ export function WorkbookDiffViewer({
             </div>
           ) : (
             <button
+              type="button"
               onClick={() => setIsCommitModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1A1917] hover:bg-[#2C2A26] text-white transition-all cursor-pointer shadow-2xs whitespace-nowrap"
               title="Digitally sign and commit model version into immutable change log"
             >
               <Check className="w-3.5 h-3.5 text-emerald-400" />
