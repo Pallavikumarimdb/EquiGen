@@ -111,18 +111,6 @@ export function HeaderNav({
         {/* Vertical Divider */}
         <div className="h-6 w-px bg-[#E3DFD5]" />
 
-        {/* ── Active Coverage Target Context Pill ────────────────────── */}
-        {activeTicker ? (
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F6F4EE] border border-[#DDD9CE] shadow-2xs">
-            <span className="text-[11px] font-black px-1.5 py-0.5 rounded bg-[#1A1917] text-amber-400 font-mono tracking-tight">
-              {activeTicker}
-            </span>
-            <span className="text-xs font-bold text-[#1A1917] truncate max-w-[160px]" title={activeCompanyName}>
-              {activeCompanyName || `${activeTicker} Ltd.`}
-            </span>
-          </div>
-        ) : null}
-
         {/* ── Primary Canvas Switcher: Workspace vs Screener vs Disclosures ── */}
         <div className="flex items-center bg-[#F4F1EA] p-1 rounded-xl border border-[#E2DFD6] text-xs font-semibold shadow-2xs">
           <button
@@ -187,28 +175,8 @@ export function HeaderNav({
         </div>
       </div>
 
-      {/* ── Right: AI Copilot, Sign-Off, New Coverage & Profile ─────────── */}
+      {/* ── Right: Sign-Off, New Coverage & Profile ───────────────────── */}
       <div className="flex items-center gap-2.5">
-        {/* AI Copilot Drawer Trigger */}
-        <button
-          id="nav-toggle-copilot"
-          onClick={() => {
-            if (onToggleCopilot) {
-              onToggleCopilot();
-            } else if (typeof window !== "undefined") {
-              window.dispatchEvent(new CustomEvent("equigen:open-copilot", { detail: {} }));
-            }
-          }}
-          className="h-10 flex items-center gap-1.5 px-3 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer whitespace-nowrap"
-          title="Open AI Research Copilot (⌘J)"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-          <span>Copilot</span>
-          <kbd className="text-[10px] font-mono text-amber-800 bg-white px-1 py-0.2 rounded border border-amber-300">
-            ⌘J
-          </kbd>
-        </button>
-
         {/* SEBI Compliance Sign-off Button (shown when report or model is active) */}
         {hasActiveReport && onOpenSignoff && (
           <button
