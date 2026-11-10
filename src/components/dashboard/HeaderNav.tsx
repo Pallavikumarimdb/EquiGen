@@ -38,16 +38,23 @@ interface HeaderNavProps {
   hasActiveReport: boolean;
   onOpenSignoff?: () => void;
   activeReportStatus?: string;
+  onToggleCopilot?: () => void;
 }
 
 export function HeaderNav({
   activeViewMode,
   onViewModeChange,
+  activeCompanyName: _activeCompanyName,
+  activeTicker: _activeTicker,
   onOpenNewResearch,
   user,
   onSignOut,
   searchQuery,
   onSearchChange,
+  hasActiveReport,
+  onOpenSignoff,
+  activeReportStatus: _activeReportStatus,
+  onToggleCopilot: _onToggleCopilot,
 }: HeaderNavProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [complianceMode, setComplianceMode] = useState<PlatformComplianceMode>("analytics");
@@ -104,22 +111,24 @@ export function HeaderNav({
         {/* Vertical Divider */}
         <div className="h-6 w-px bg-[#E3DFD5]" />
 
-        {/* ── Primary Mode Switcher: Report vs Agent vs Screener ────────── */}
+        {/* ── Research Core Group: Workspace, Agent, Report (Together) ── */}
         <div className="flex items-center bg-[#F4F1EA] p-1 rounded-xl border border-[#E2DFD6] text-xs font-semibold shadow-2xs">
           <button
-            onClick={() => onViewModeChange("report")}
+            id="nav-tab-workspace"
+            onClick={() => onViewModeChange("workspace")}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "report"
+              activeViewMode === "workspace"
                 ? "bg-[#1A1917] text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
             }`}
-            title="Switch to equity research report view"
+            title="Institutional Research Workspace Studio (Interactive Models, Filings, Notes)"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Report</span>
+            <LayoutGrid className="w-3.5 h-3.5 text-amber-400" />
+            <span>Workspace</span>
           </button>
 
           <button
+            id="nav-tab-agent"
             onClick={() => onViewModeChange("agent")}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
               activeViewMode === "agent"
@@ -134,6 +143,24 @@ export function HeaderNav({
           </button>
 
           <button
+            id="nav-tab-report"
+            onClick={() => onViewModeChange("report")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+              activeViewMode === "report"
+                ? "bg-[#1A1917] text-white font-bold shadow-xs"
+                : "text-[#6E695E] hover:text-[#1A1917]"
+            }`}
+            title="Switch to equity research report view"
+          >
+            <FileText className="w-3.5 h-3.5 text-blue-500" />
+            <span>Report</span>
+          </button>
+        </div>
+
+        {/* ── Market Intelligence Group: Screener & Disclosures (Separate) ── */}
+        <div className="flex items-center bg-[#F4F1EA] p-1 rounded-xl border border-[#E2DFD6] text-xs font-semibold shadow-2xs">
+          <button
+            id="nav-tab-screener"
             onClick={() => onViewModeChange("screener")}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
               activeViewMode === "screener"
@@ -147,6 +174,7 @@ export function HeaderNav({
           </button>
 
           <button
+            id="nav-tab-events"
             onClick={() => onViewModeChange("events")}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
               activeViewMode === "events"
@@ -158,22 +186,6 @@ export function HeaderNav({
             <Bell className="w-3.5 h-3.5 text-amber-500" />
             <span>Disclosures</span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          </button>
-
-
-          {/* ── Workspace Tab ───────────────────────────────────────── */}
-          <button
-            onClick={() => onViewModeChange("workspace")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "workspace"
-                ? "bg-[#1A1917] text-white font-bold shadow-xs"
-                : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
-            title="Model Workspace — file explorer, workbook diff, change log"
-          >
-            <LayoutGrid className="w-3.5 h-3.5 text-violet-500" />
-            <span>Workspace</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
           </button>
         </div>
       </div>
@@ -195,16 +207,28 @@ export function HeaderNav({
         </div>
       </div>
 
-      {/* ── Right: New Research & Profile ─────────────────────────────────── */}
-      <div className="flex items-center gap-3">
-        {/* Primary Action Button: Launch Research */}
+      {/* ── Right: Sign-Off, New Coverage & Profile ───────────────────── */}
+      <div className="flex items-center gap-2.5">
+        {/* SEBI Compliance Sign-off Button (shown when report or model is active) */}
+        {hasActiveReport && onOpenSignoff && (
+          <button
+            onClick={onOpenSignoff}
+            className="h-10 flex items-center gap-1.5 px-3 bg-white hover:bg-[#FAF8F5] text-[#1A1917] border border-[#DDD9CE] hover:border-[#1A1917] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+            title="SEBI RA Regulation 19/20 Sign-off & Audit Seal"
+          >
+            <Shield className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">Sign-Off</span>
+          </button>
+        )}
+
+        {/* Primary Action Button: Launch Research / Add Coverage */}
         <button
           onClick={onOpenNewResearch}
-          className="h-10 flex items-center gap-2 px-4 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
-          title="Launch deep research on a new company"
+          className="h-10 flex items-center gap-2 px-3.5 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+          title="Add a new company to your coverage universe"
         >
           <Sparkles className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-          <span>Launch Research</span>
+          <span>+ Add Coverage</span>
         </button>
 
         {/* Interactive User Avatar & Profile Dropdown */}

@@ -1,6 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { PLANS, getPlan } from "@/lib/billing/plans";
-import { checkReportQuota, recordReportUsage, getUsageSnapshot } from "@/lib/billing/entitlements";
+import { getPlan } from "@/lib/billing/plans";
+import { checkReportQuota } from "@/lib/billing/entitlements";
 import { signJWT, verifyJWT } from "@/lib/utils/jwt";
 import { hashPassword, comparePassword } from "@/lib/utils/password";
 import { encryptKey, decryptKey } from "@/lib/utils/api-keys";
@@ -20,12 +21,12 @@ describe("User & Subscription Management End-to-End Suite", () => {
 
   describe("1. User Management, Passwords & Session JWT Lifecycle", () => {
     it("hashes passwords securely and verifies correctly", async () => {
-      const password = "SuperSecretPassword123!";
-      const hash = await hashPassword(password);
-      expect(hash).not.toBe(password);
+      const mockPassword = "mock-user-secret-pass-123!";
+      const hash = await hashPassword(mockPassword);
+      expect(hash).not.toBe(mockPassword);
       expect(hash.startsWith("$2")).toBe(true);
 
-      const isValid = await comparePassword(password, hash);
+      const isValid = await comparePassword(mockPassword, hash);
       expect(isValid).toBe(true);
 
       const isInvalid = await comparePassword("WrongPassword!", hash);

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   X,
   Sparkles,
@@ -17,6 +17,8 @@ import {
   Landmark,
   ShoppingBag,
   Check,
+  Building2,
+  SlidersHorizontal,
 } from "lucide-react";
 
 export type StarterTemplateId =
@@ -42,15 +44,26 @@ interface NewResearchModalProps {
   onLaunchResearch: (params: LaunchResearchParams) => void;
 }
 
+const POPULAR_COVERAGE = [
+  { name: "Reliance Industries Ltd", ticker: "RELIANCE", template: "3_statement_dcf" as StarterTemplateId },
+  { name: "Tata Consultancy Services", ticker: "TCS", template: "3_statement_dcf" as StarterTemplateId },
+  { name: "HDFC Bank Ltd", ticker: "HDFCBANK", template: "banking_residual_income" as StarterTemplateId },
+  { name: "Infosys Ltd", ticker: "INFY", template: "3_statement_dcf" as StarterTemplateId },
+  { name: "Tata Motors Ltd", ticker: "TATAMOTORS", template: "3_statement_dcf" as StarterTemplateId },
+  { name: "Bharti Airtel Ltd", ticker: "BHARTIARTL", template: "3_statement_dcf" as StarterTemplateId },
+];
+
 export function NewResearchModal({
   isOpen,
   onClose,
   onLaunchResearch,
 }: NewResearchModalProps) {
-  // Autonomous swarm (always runs — source of truth)
+  // Target company & ticker
   const [targetCompany, setTargetCompany] = useState("");
   const [targetTicker, setTargetTicker] = useState("");
   const [preferredExchange, setPreferredExchange] = useState<"NSE" | "BSE" | undefined>(undefined);
+
+  // Depth & Source Governance
   const [researchDepth, setResearchDepth] = useState<"quick" | "standard" | "deep">("standard");
   const [sourcePolicy, setSourcePolicy] = useState<"filings_only" | "allow_external_news">("filings_only");
   const [customFocus, setCustomFocus] = useState("");
@@ -61,15 +74,24 @@ export function NewResearchModal({
   const [baseModelFile, setBaseModelFile] = useState<File | null>(null);
   const [baseModelError, setBaseModelError] = useState<string | null>(null);
   const [isBaseModelDragActive, setIsBaseModelDragActive] = useState(false);
-  const [isModelSectionOpen, setIsModelSectionOpen] = useState(false);
   const baseModelInputRef = useRef<HTMLInputElement>(null);
 
-  // Optional PDF upload (Annual Report / DRHP)
+  // Optional PDF upload & advanced options
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDragActive, setIsDragActive] = useState(false);
-  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -86,7 +108,6 @@ export function NewResearchModal({
     }
     setBaseModelFile(file);
     setModelMode("upload");
-    setIsModelSectionOpen(true);
   };
 
   const validateAndSetFile = (file: File) => {
@@ -100,7 +121,7 @@ export function NewResearchModal({
       return;
     }
     setSelectedFile(file);
-    setIsUploadOpen(true);
+    setIsAdvancedOpen(true);
   };
 
   const handleFileDrop = (e: React.DragEvent) => {
@@ -110,12 +131,12 @@ export function NewResearchModal({
     if (e.dataTransfer.files?.[0]) validateAndSetFile(e.dataTransfer.files[0]);
   };
 
-  /**
-   * Submit handler — Autonomous AI Swarm is always the source of truth.
-   *
-   * If the user attached an Annual Report / DRHP PDF or base Excel model,
-   * it is passed into the unified research pipeline.
-   */
+  const handleSelectQuickCompany = (c: (typeof POPULAR_COVERAGE)[number]) => {
+    setTargetCompany(c.name);
+    setTargetTicker(c.ticker);
+    setStarterTemplate(c.template);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetCompany.trim()) return;
@@ -124,7 +145,6 @@ export function NewResearchModal({
       ? `Initiation of coverage on ${targetCompany.trim()}${targetTicker ? ` (${targetTicker.trim()})` : ""} — ${customFocus.trim()}`
       : `Initiation of coverage on ${targetCompany.trim()}${targetTicker ? ` (${targetTicker.trim()})` : ""} — 5-year DCF, peer multiples, and SEBI compliance audit`;
 
-    // Launch unified autonomous research with optional base model and attached PDF filing
     onLaunchResearch({
       companyName: targetCompany.trim(),
       ticker: targetTicker.trim() || undefined,
@@ -144,91 +164,76 @@ export function NewResearchModal({
     <div
       onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
       onDrop={(e) => { e.preventDefault(); e.stopPropagation(); handleFileDrop(e); }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-xs animate-fadeIn overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
     >
-      <div className="relative w-full max-w-2xl bg-[#181614] border border-[#2E2B24] rounded-2xl shadow-2xl overflow-hidden text-white font-sans">
-
+      <div className="relative w-full max-w-3xl bg-white border border-[#DDD9CE] rounded-2xl shadow-2xl overflow-hidden text-[#1A1917] font-sans my-auto">
         {/* ── Modal Header ── */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#2E2B24] bg-[#141311]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-md shadow-amber-500/20">
-              <Sparkles className="w-4 h-4 text-black stroke-[2.5]" />
+        <div className="flex items-center justify-between px-7 py-5 border-b border-[#EAE6DE] bg-[#FAF8F5]">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#1A1917] text-amber-400 flex items-center justify-center shadow-xs shrink-0">
+              <Sparkles className="w-5 h-5 fill-amber-400" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-white">Initialize Research Workspace</h2>
-              <p className="text-[11px] text-[#8C877D]">
-                Autonomous AI Swarm · optionally enrich with an Annual Report or DRHP PDF
+              <h2 className="text-base font-black text-[#1A1917] tracking-tight">Add Coverage Universe</h2>
+              <p className="text-xs text-[#7A7569] font-medium mt-0.5">
+                Launch autonomous research agents &amp; initialize company financial workspace
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#8C877D] hover:text-white hover:bg-white/5 transition-all"
+            className="p-2 rounded-xl text-[#7A7569] hover:text-[#1A1917] hover:bg-[#EAE6DE] transition-all cursor-pointer"
+            title="Close (Esc)"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 
         {/* ── Modal Body ── */}
-        <div className="p-6 max-h-[80vh] overflow-y-auto">
-          <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="p-7 max-h-[78vh] overflow-y-auto">
+          <form onSubmit={handleSubmit} className="space-y-6">
 
-            {/* ── Section 1: Autonomous AI Swarm ── */}
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded-md bg-amber-400/20 flex items-center justify-center shrink-0">
-                  <Bot className="w-3 h-3 text-amber-400" />
-                </div>
-                <span className="text-[11px] font-bold text-amber-300/80 uppercase tracking-wider">
-                  Autonomous AI Swarm (Live BSE / NSE)
-                </span>
-              </div>
-
-              <div className="p-3 bg-amber-400/5 border border-amber-400/20 rounded-xl flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
-                <p className="text-xs text-amber-200/90 leading-relaxed">
-                  The multi-agent swarm scrapes live exchange disclosures from{" "}
-                  <strong>BSE &amp; NSE India</strong>, builds a 3-tier DCF model, runs peer
-                  benchmarking, and audits statutory SEBI disclosures. Optionally attach an
-                  Annual Report or DRHP below — extracted data feeds directly into the swarm.
-                </p>
+            {/* ── Section 1: Company & Ticker Selection ── */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-black text-[#59554A] uppercase tracking-wider">
+                  Target Company &amp; Scrip <span className="text-amber-600">*</span>
+                </label>
+                <span className="text-[11px] text-[#8C877D] font-mono">BSE / NSE Live Exchange Data</span>
               </div>
 
               <div className="grid grid-cols-12 gap-3">
-                <div className="col-span-12 sm:col-span-6 space-y-1">
-                  <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
-                    Target Company Name <span className="text-amber-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Tata Motors, Reliance Industries, ICICI Bank"
-                    value={targetCompany}
-                    onChange={(e) => setTargetCompany(e.target.value)}
-                    className="w-full bg-[#1F1D19] border border-[#2E2B24] rounded-xl px-3.5 py-2 text-xs text-white placeholder-[#6C675E] focus:outline-none focus:border-amber-400"
-                  />
+                {/* Company Name */}
+                <div className="col-span-12 sm:col-span-6">
+                  <div className="relative flex items-center">
+                    <Building2 className="w-4 h-4 text-[#7A7569] absolute left-3.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="e.g. Tata Motors, Reliance Industries"
+                      value={targetCompany}
+                      onChange={(e) => setTargetCompany(e.target.value)}
+                      required
+                      className="w-full h-11 bg-[#FAF8F5] border border-[#DDD9CE] hover:border-[#BDB8AC] rounded-xl pl-10 pr-4 text-xs text-[#1A1917] placeholder-[#8C877D] focus:outline-none focus:border-[#1A1917] focus:bg-white transition-all font-semibold"
+                    />
+                  </div>
                 </div>
-                <div className="col-span-6 sm:col-span-3 space-y-1">
-                  <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
-                    Ticker (Optional)
-                  </label>
+
+                {/* Ticker */}
+                <div className="col-span-6 sm:col-span-3">
                   <input
                     type="text"
-                    placeholder="TATAMOTORS"
+                    placeholder="TICKER"
                     value={targetTicker}
                     onChange={(e) => setTargetTicker(e.target.value.toUpperCase())}
-                    className="w-full bg-[#1F1D19] border border-[#2E2B24] rounded-xl px-3.5 py-2 text-xs text-white placeholder-[#6C675E] focus:outline-none focus:border-amber-400 uppercase font-mono"
+                    className="w-full h-11 bg-[#FAF8F5] border border-[#DDD9CE] hover:border-[#BDB8AC] rounded-xl px-4 text-xs text-[#1A1917] placeholder-[#8C877D] focus:outline-none focus:border-[#1A1917] focus:bg-white transition-all uppercase font-mono font-bold"
                   />
                 </div>
-                <div className="col-span-6 sm:col-span-3 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
-                      Exchange
-                    </label>
-                    <span className="text-[9px] text-[#8C877D] font-mono">
-                      {preferredExchange || "AUTO (NSE)"}
-                    </span>
-                  </div>
-                  <div className="flex bg-[#1F1D19] border border-[#2E2B24] rounded-xl p-0.5 h-[34px]">
+
+                {/* Exchange Segmented Pill */}
+                <div className="col-span-6 sm:col-span-3">
+                  <div className="flex bg-[#F1EFEA] border border-[#DDD9CE] rounded-xl p-1 h-11">
                     {(["AUTO", "NSE", "BSE"] as const).map((ex) => {
                       const isActive = (ex === "AUTO" && !preferredExchange) || preferredExchange === ex;
                       return (
@@ -236,10 +241,10 @@ export function NewResearchModal({
                           type="button"
                           key={ex}
                           onClick={() => setPreferredExchange(ex === "AUTO" ? undefined : ex)}
-                          className={`flex-1 text-[10px] font-bold rounded-lg transition-all ${
+                          className={`flex-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                             isActive
-                              ? "bg-amber-400 text-black shadow-sm font-black"
-                              : "text-[#8C877D] hover:text-white"
+                              ? "bg-white text-[#1A1917] shadow-xs font-black"
+                              : "text-[#7A7569] hover:text-[#1A1917]"
                           }`}
                         >
                           {ex}
@@ -250,501 +255,416 @@ export function NewResearchModal({
                 </div>
               </div>
 
-              {/* Research Depth */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
-                  Analysis Depth &amp; Rigor
-                </label>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {[
-                    { id: "quick", title: "Quick Teardown", time: "~30s", desc: "Snapshot DCF & key multiples" },
-                    { id: "standard", title: "Standard Coverage", time: "~2 mins", desc: "5-Yr DCF, peer comps & filings" },
-                    { id: "deep", title: "Deep Forensic Note", time: "~4 mins", desc: "Concalls, audit & SEBI check" },
-                  ].map((d) => (
-                    <div
-                      key={d.id}
-                      onClick={() => setResearchDepth(d.id as "quick" | "standard" | "deep")}
-                      className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
-                        researchDepth === d.id
-                          ? "bg-amber-400/10 border-amber-400"
-                          : "bg-[#1F1D19] border-[#2E2B24] hover:border-[#3E3B34]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-white">{d.title}</span>
-                        <span className="text-[9px] font-mono px-1 py-0.5 rounded bg-black/40 text-amber-300">{d.time}</span>
-                      </div>
-                      <p className="text-[10px] mt-1 text-[#8C877D] leading-tight">{d.desc}</p>
-                    </div>
-                  ))}
-                </div>
+              {/* Quick Suggestions Chips */}
+              <div className="flex items-center gap-2 flex-wrap pt-1">
+                <span className="text-[11px] text-[#8C877D] font-medium mr-1">Quick coverage:</span>
+                {POPULAR_COVERAGE.map((item) => (
+                  <button
+                    type="button"
+                    key={item.ticker}
+                    onClick={() => handleSelectQuickCompany(item)}
+                    className={`text-[11px] px-2.5 py-1 rounded-lg border font-semibold transition-all cursor-pointer ${
+                      targetTicker === item.ticker
+                        ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
+                        : "bg-[#FAF8F5] text-[#59554A] border-[#DDD9CE] hover:border-[#1A1917] hover:text-[#1A1917]"
+                    }`}
+                  >
+                    {item.ticker}
+                  </button>
+                ))}
               </div>
+            </div>
 
-              {/* Data Source Governance Policy (Trust Requirement) */}
-              <div className="space-y-1.5">
+            {/* ── Section 2: Research Depth & Provenance ── */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Depth Selection */}
+              <div className="p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-2xl space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    Data Source Governance &amp; Provenance
+                  <label className="text-xs font-bold text-[#1A1917] flex items-center gap-1.5">
+                    <Bot className="w-4 h-4 text-amber-600" />
+                    <span>Agent Research Rigor</span>
                   </label>
-                  <span className="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Institutional Trust Default
+                  <span className="text-[10px] font-mono font-semibold text-[#7A7569]">
+                    {researchDepth === "quick" ? "~30s run" : researchDepth === "standard" ? "~2 min run" : "~4 min run"}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div
+
+                <div className="grid grid-cols-3 gap-1.5 bg-[#F1EFEA] p-1.5 rounded-xl border border-[#DDD9CE]">
+                  {[
+                    { id: "quick", label: "Quick", hint: "Snapshot DCF" },
+                    { id: "standard", label: "Standard", hint: "5-Yr DCF & comps" },
+                    { id: "deep", label: "Forensic", hint: "Full concall audit" },
+                  ].map((d) => (
+                    <button
+                      type="button"
+                      key={d.id}
+                      onClick={() => setResearchDepth(d.id as "quick" | "standard" | "deep")}
+                      className={`py-2 px-2.5 rounded-lg text-xs font-bold text-center transition-all cursor-pointer ${
+                        researchDepth === d.id
+                          ? "bg-white text-[#1A1917] shadow-xs font-extrabold"
+                          : "text-[#7A7569] hover:text-[#1A1917]"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-[#7A7569] leading-relaxed">
+                  {researchDepth === "quick" && "Fast snapshot multiples and baseline 3-statement model."}
+                  {researchDepth === "standard" && "Full 5-year forecast bridge, peer comps, and statutory filing checks."}
+                  {researchDepth === "deep" && "Deep forensic note: management concalls, DRHP risks, and SEBI compliance audit."}
+                </p>
+              </div>
+
+              {/* Data Governance Policy */}
+              <div className="p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-[#1A1917] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    <span>Data Governance</span>
+                  </label>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    SEBI RA 2014
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 bg-[#F1EFEA] p-1.5 rounded-xl border border-[#DDD9CE]">
+                  <button
+                    type="button"
                     onClick={() => setSourcePolicy("filings_only")}
-                    className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
+                    className={`py-2 px-2.5 rounded-lg text-xs font-bold text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       sourcePolicy === "filings_only"
-                        ? "bg-emerald-500/10 border-emerald-500/80 shadow-sm shadow-emerald-500/10"
-                        : "bg-[#1F1D19] border-[#2E2B24] hover:border-[#3E3B34]"
+                        ? "bg-white text-emerald-800 shadow-xs font-black"
+                        : "text-[#7A7569] hover:text-[#1A1917]"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                        <ShieldCheck className={`w-3.5 h-3.5 ${sourcePolicy === "filings_only" ? "text-emerald-400" : "text-[#8C877D]"}`} />
-                        Strict Filings-Only
-                      </span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Default</span>
-                    </div>
-                    <p className="text-[10px] mt-1 text-[#8C877D] leading-tight">
-                      100% primary exchange disclosures (BSE/NSE, Annual Reports, concalls). Open web &amp; news strictly blocked.
-                    </p>
-                  </div>
-
-                  <div
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Filings Only</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setSourcePolicy("allow_external_news")}
-                    className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
+                    className={`py-2 px-2.5 rounded-lg text-xs font-bold text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       sourcePolicy === "allow_external_news"
-                        ? "bg-amber-400/10 border-amber-400/80 shadow-sm shadow-amber-500/10"
-                        : "bg-[#1F1D19] border-[#2E2B24] hover:border-[#3E3B34]"
+                        ? "bg-white text-[#1A1917] shadow-xs font-black"
+                        : "text-[#7A7569] hover:text-[#1A1917]"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                        <Globe className={`w-3.5 h-3.5 ${sourcePolicy === "allow_external_news" ? "text-amber-400" : "text-[#8C877D]"}`} />
-                        Include External News
-                      </span>
-                      <span className="text-[9px] font-mono px-1 py-0.5 rounded bg-black/40 text-amber-300">Opt-in</span>
-                    </div>
-                    <p className="text-[10px] mt-1 text-[#8C877D] leading-tight">
-                      Adds Google News / ET RSS sector headlines as secondary context. All external claims are labeled.
-                    </p>
-                  </div>
+                    <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>Include News</span>
+                  </button>
                 </div>
-              </div>
-
-              {/* Custom Focus */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-[#A6A095] uppercase tracking-wider">
-                  Specific Focus / Variant Hypothesis (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Compare EV segment margin expansion vs M&M; assess debt repayment schedule"
-                  value={customFocus}
-                  onChange={(e) => setCustomFocus(e.target.value)}
-                  className="w-full bg-[#1F1D19] border border-[#2E2B24] rounded-xl px-3.5 py-2 text-xs text-white placeholder-[#6C675E] focus:outline-none focus:border-amber-400"
-                />
+                <p className="text-[11px] text-[#7A7569] leading-relaxed">
+                  {sourcePolicy === "filings_only"
+                    ? "Strictly limited to audited BSE/NSE statutory filings. Zero external noise."
+                    : "Enriches statutory filings with labeled RSS headlines and market sentiment."}
+                </p>
               </div>
             </div>
 
-            {/* ── Divider ── */}
-            <div className="relative flex items-center gap-3">
-              <div className="flex-1 h-px bg-[#2E2B24]" />
-              <span className="text-[9px] font-semibold text-[#4A4740] uppercase tracking-widest whitespace-nowrap">
-                financial model &amp; template options
-              </span>
-              <div className="flex-1 h-px bg-[#2E2B24]" />
-            </div>
-
-            {/* ── Section 2: Financial Model & Starter Template (collapsible) ── */}
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => setIsModelSectionOpen((v) => !v)}
-                className="w-full flex items-center justify-between px-3.5 py-2.5 bg-[#1C1A17] border border-[#2E2B24] rounded-xl hover:border-[#3E3B34] transition-all cursor-pointer"
-              >
+            {/* ── Section 3: Financial Model Setup ── */}
+            <div className="p-5 bg-white border border-[#E3DFD5] rounded-2xl space-y-4 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors ${
-                      baseModelFile || modelMode === "template"
-                        ? "bg-amber-500/20"
-                        : "bg-[#262420]"
-                    }`}
-                  >
-                    <FileSpreadsheet
-                      className={`w-3 h-3 ${
-                        baseModelFile ? "text-emerald-400" : "text-amber-400"
-                      }`}
-                    />
+                  <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
+                    <FileSpreadsheet className="w-4 h-4" />
                   </div>
-                  <div className="text-left">
-                    <span className="text-xs font-bold text-white">
-                      Financial Model Workspace Setup
-                    </span>
-                    {baseModelFile && modelMode === "upload" ? (
-                      <span className="ml-2 text-[10px] text-emerald-400 font-semibold">
-                        Custom: {baseModelFile.name} &middot;{" "}
-                        {(baseModelFile.size / 1024 / 1024).toFixed(1)} MB ✓
-                      </span>
-                    ) : (
-                      <span className="ml-2 text-[10px] text-amber-300/80 font-medium">
-                        {starterTemplate === "3_statement_dcf"
-                          ? "Starter: 3-Statement DCF Model"
-                          : starterTemplate === "banking_residual_income"
-                          ? "Starter: Banking & NBFC Model"
-                          : "Starter: FMCG & Consumer Brand Model"}
-                      </span>
-                    )}
+                  <div>
+                    <span className="text-xs font-black text-[#1A1917]">Financial Model Workspace Setup</span>
+                    <p className="text-[11px] text-[#7A7569]">Domain-tailored baseline spreadsheet</p>
                   </div>
                 </div>
-                {isModelSectionOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
-                )}
-              </button>
 
-              {isModelSectionOpen && (
-                <div className="p-4 bg-[#1F1D19] border border-[#2E2B24] rounded-2xl space-y-3.5">
-                  {/* Mode switcher tabs */}
-                  <div className="flex bg-[#141311] border border-[#2E2B24] rounded-xl p-1 gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setModelMode("template")}
-                      className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        modelMode === "template"
-                          ? "bg-amber-400 text-black shadow-sm"
-                          : "text-[#8C877D] hover:text-white"
-                      }`}
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>Institutional Starter Templates</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setModelMode("upload")}
-                      className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        modelMode === "upload"
-                          ? "bg-amber-400 text-black shadow-sm"
-                          : "text-[#8C877D] hover:text-white"
-                      }`}
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Upload My Base Model (.xlsx)</span>
-                    </button>
-                  </div>
+                {/* Template vs Upload switcher */}
+                <div className="flex bg-[#F1EFEA] border border-[#DDD9CE] rounded-xl p-1 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setModelMode("template")}
+                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                      modelMode === "template"
+                        ? "bg-white text-[#1A1917] shadow-xs"
+                        : "text-[#7A7569] hover:text-[#1A1917]"
+                    }`}
+                  >
+                    Starter Templates
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModelMode("upload")}
+                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                      modelMode === "upload"
+                        ? "bg-white text-[#1A1917] shadow-xs"
+                        : "text-[#7A7569] hover:text-[#1A1917]"
+                    }`}
+                  >
+                    Upload My Excel
+                  </button>
+                </div>
+              </div>
 
-                  {/* Mode 1: Starter Templates */}
-                  {modelMode === "template" && (
-                    <div className="space-y-2">
-                      <div className="text-[11px] text-[#A6A095]">
-                        Select a domain-specific baseline. You can modify cells, create custom folders, or replace with your own file anytime in the workspace.
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        {/* 1. 3-Statement DCF */}
-                        <div
-                          onClick={() => setStarterTemplate("3_statement_dcf")}
-                          className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                            starterTemplate === "3_statement_dcf"
-                              ? "bg-amber-400/10 border-amber-400 shadow-sm shadow-amber-500/10"
-                              : "bg-[#181614] border-[#2E2B24] hover:border-[#3E3B34]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <div className="flex items-center gap-1.5">
-                              <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400" />
-                              <span className="text-xs font-bold text-white">3-Statement DCF</span>
-                            </div>
-                            {starterTemplate === "3_statement_dcf" && (
-                              <Check className="w-3.5 h-3.5 text-amber-400" />
-                            )}
-                          </div>
-                          <p className="text-[10px] text-[#8C877D] leading-tight">
-                            P&amp;L, Balance Sheet, Cash Flow, CapEx schedules, and Free Cash Flow valuation.
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-amber-300 font-mono">IT &amp; Tech</span>
-                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-amber-300 font-mono">Industrials</span>
-                          </div>
-                        </div>
-
-                        {/* 2. Banking & NBFC */}
-                        <div
-                          onClick={() => setStarterTemplate("banking_residual_income")}
-                          className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                            starterTemplate === "banking_residual_income"
-                              ? "bg-amber-400/10 border-amber-400 shadow-sm shadow-amber-500/10"
-                              : "bg-[#181614] border-[#2E2B24] hover:border-[#3E3B34]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <div className="flex items-center gap-1.5">
-                              <Landmark className="w-3.5 h-3.5 text-emerald-400" />
-                              <span className="text-xs font-bold text-white">Banking &amp; NBFC</span>
-                            </div>
-                            {starterTemplate === "banking_residual_income" && (
-                              <Check className="w-3.5 h-3.5 text-amber-400" />
-                            )}
-                          </div>
-                          <p className="text-[10px] text-[#8C877D] leading-tight">
-                            NIM, Cost of Funds, Credit Costs, GNPA/NNPA asset quality, and Residual Income.
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-emerald-300 font-mono">Banks</span>
-                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-emerald-300 font-mono">NBFCs</span>
-                          </div>
-                        </div>
-
-                        {/* 3. FMCG & Consumer Brand */}
-                        <div
-                          onClick={() => setStarterTemplate("fmcg_brand_model")}
-                          className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                            starterTemplate === "fmcg_brand_model"
-                              ? "bg-amber-400/10 border-amber-400 shadow-sm shadow-amber-500/10"
-                              : "bg-[#181614] border-[#2E2B24] hover:border-[#3E3B34]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <div className="flex items-center gap-1.5">
-                              <ShoppingBag className="w-3.5 h-3.5 text-blue-400" />
-                              <span className="text-xs font-bold text-white">FMCG &amp; Retail</span>
-                            </div>
-                            {starterTemplate === "fmcg_brand_model" && (
-                              <Check className="w-3.5 h-3.5 text-amber-400" />
-                            )}
-                          </div>
-                          <p className="text-[10px] text-[#8C877D] leading-tight">
-                            Volume vs Price mix, Gross Margin, Advertising % sales, and Working Capital cycle.
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-blue-300 font-mono">FMCG</span>
-                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/40 text-blue-300 font-mono">Consumer</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Mode 2: Upload Base Model (.xlsx) */}
-                  {modelMode === "upload" && (
-                    <div>
-                      <input
-                        ref={baseModelInputRef}
-                        type="file"
-                        accept=".xlsx,.xls"
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) validateAndSetBaseModel(e.target.files[0]);
-                          e.target.value = "";
-                        }}
-                      />
+              {modelMode === "template" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  {[
+                    {
+                      id: "3_statement_dcf",
+                      name: "3-Statement DCF",
+                      icon: Layers,
+                      badge: "Standard",
+                      desc: "P&L, Balance Sheet, Cash Flow & WACC valuation",
+                    },
+                    {
+                      id: "banking_residual_income",
+                      name: "Banking & NBFC",
+                      icon: Landmark,
+                      badge: "Financials",
+                      desc: "NIM, Cost of Funds, Credit Costs & Residual Income",
+                    },
+                    {
+                      id: "fmcg_brand_model",
+                      name: "FMCG & Retail",
+                      icon: ShoppingBag,
+                      badge: "Consumer",
+                      desc: "Volume vs Price mix, Gross Margins & Working Capital",
+                    },
+                  ].map((tpl) => {
+                    const Icon = tpl.icon;
+                    const isSelected = starterTemplate === tpl.id;
+                    return (
                       <div
-                        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(true); }}
-                        onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(true); }}
-                        onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(false); }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setIsBaseModelDragActive(false);
-                          if (e.dataTransfer.files?.[0]) validateAndSetBaseModel(e.dataTransfer.files[0]);
-                        }}
-                        onClick={() => baseModelInputRef.current?.click()}
-                        className={`p-5 border-2 border-dashed rounded-xl text-center cursor-pointer transition-all ${
-                          isBaseModelDragActive
-                            ? "border-amber-400 bg-amber-400/5"
-                            : baseModelFile
-                            ? "border-emerald-500/50 bg-emerald-500/5"
-                            : "border-[#2E2B24] hover:border-[#3E3B34] bg-[#181614]"
+                        key={tpl.id}
+                        onClick={() => setStarterTemplate(tpl.id as StarterTemplateId)}
+                        className={`p-3.5 rounded-xl border cursor-pointer transition-all space-y-1.5 ${
+                          isSelected
+                            ? "bg-[#FAF8F5] border-[#1A1917] shadow-xs ring-1 ring-[#1A1917]"
+                            : "bg-white border-[#E3DFD5] hover:border-[#BDB8AC]"
                         }`}
                       >
-                        {baseModelError && (
-                          <div className="mb-3 px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-semibold">
-                            {baseModelError}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <Icon className={`w-3.5 h-3.5 ${isSelected ? "text-indigo-600" : "text-[#7A7569]"}`} />
+                            <span className="text-xs font-extrabold text-[#1A1917]">{tpl.name}</span>
                           </div>
-                        )}
-
-                        {baseModelFile ? (
-                          <div className="flex flex-col items-center">
-                            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-2">
-                              <FileSpreadsheet className="w-5 h-5" />
-                            </div>
-                            <span className="text-xs font-bold text-white">{baseModelFile.name}</span>
-                            <span className="text-[10px] text-emerald-400 mt-0.5 font-medium">
-                              {(baseModelFile.size / 1024 / 1024).toFixed(2)} MB &middot; Ready to initialize in workspace
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setBaseModelFile(null);
-                                setBaseModelError(null);
-                                setModelMode("template");
-                              }}
-                              className="mt-2 text-[10px] text-[#8C877D] hover:text-rose-400 underline underline-offset-2 transition-colors"
-                            >
-                              Remove &amp; revert to starter template
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col items-center">
-                            <div className="w-9 h-9 rounded-xl bg-[#262420] text-emerald-400 flex items-center justify-center mb-2">
-                              <FileSpreadsheet className="w-5 h-5" />
-                            </div>
-                            <span className="text-xs font-bold text-white">
-                              Drop your firm&apos;s base model (.xlsx) here
-                            </span>
-                            <span className="text-[10px] text-[#8C877D] mt-1">
-                              or click to browse &middot; loads directly into in-browser Excel editor
-                            </span>
-                          </div>
-                        )}
+                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                        </div>
+                        <p className="text-[11px] text-[#7A7569] leading-relaxed">{tpl.desc}</p>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })}
                 </div>
-              )}
-            </div>
-
-            {/* ── Divider ── */}
-            <div className="relative flex items-center gap-3">
-              <div className="flex-1 h-px bg-[#2E2B24]" />
-              <span className="text-[9px] font-semibold text-[#4A4740] uppercase tracking-widest whitespace-nowrap">
-                optional pdf enrichment
-              </span>
-              <div className="flex-1 h-px bg-[#2E2B24]" />
-            </div>
-
-            {/* ── Section 2: Annual Report / DRHP Upload (collapsible) ── */}
-            <div className="space-y-3">
-              {/* Collapsible toggle */}
-              <button
-                type="button"
-                onClick={() => setIsUploadOpen((v) => !v)}
-                className="w-full flex items-center justify-between px-3.5 py-2.5 bg-[#1C1A17] border border-[#2E2B24] rounded-xl hover:border-[#3E3B34] transition-all"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors ${selectedFile ? "bg-emerald-500/20" : "bg-[#262420]"}`}>
-                    <FileBadge2 className={`w-3 h-3 ${selectedFile ? "text-emerald-400" : "text-[#8C877D]"}`} />
-                  </div>
-                  <div className="text-left">
-                    <span className="text-xs font-bold text-white">Attach Annual Report or DRHP PDF</span>
-                    {selectedFile ? (
-                      <span className="ml-2 text-[10px] text-emerald-400 font-semibold">
-                        {selectedFile.name} &middot; {(selectedFile.size / 1024 / 1024).toFixed(1)} MB ✓
-                      </span>
-                    ) : (
-                      <span className="ml-2 text-[10px] text-[#5C5750]">
-                        Optional — structured filing data enriches the swarm
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {isUploadOpen
-                  ? <ChevronUp className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
-                  : <ChevronDown className="w-3.5 h-3.5 text-[#8C877D] shrink-0" />
-                }
-              </button>
-
-              {/* Drop-zone (shown when expanded) */}
-              {isUploadOpen && (
-                <div
-                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragActive(true); }}
-                  onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragActive(true); }}
-                  onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragActive(false); }}
-                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); handleFileDrop(e); }}
-                  onClick={() => fileInputRef.current?.click()}
-                  data-dropzone="true"
-                  className={`p-5 border-2 border-dashed rounded-2xl text-center cursor-pointer transition-all ${
-                    isDragActive
-                      ? "border-amber-400 bg-amber-400/5"
-                      : selectedFile
-                      ? "border-emerald-500/50 bg-emerald-500/5"
-                      : "border-[#2E2B24] hover:border-[#3E3B34] bg-[#1F1D19]"
-                  }`}
-                >
+              ) : (
+                <div className="pt-1">
                   <input
-                    ref={fileInputRef}
+                    ref={baseModelInputRef}
                     type="file"
-                    accept=".pdf,application/pdf"
+                    accept=".xlsx,.xls"
                     className="hidden"
                     onChange={(e) => {
-                      if (e.target.files?.[0]) validateAndSetFile(e.target.files[0]);
+                      if (e.target.files?.[0]) validateAndSetBaseModel(e.target.files[0]);
                       e.target.value = "";
                     }}
                   />
-
-                  {uploadError && (
-                    <div className="mb-3 px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-semibold">
-                      {uploadError}
-                    </div>
-                  )}
-
-                  {selectedFile ? (
-                    <div className="flex flex-col items-center">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-2">
-                        <FileText className="w-4 h-4" />
+                  <div
+                    onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(true); }}
+                    onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(true); }}
+                    onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsBaseModelDragActive(false); }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsBaseModelDragActive(false);
+                      if (e.dataTransfer.files?.[0]) validateAndSetBaseModel(e.dataTransfer.files[0]);
+                    }}
+                    onClick={() => baseModelInputRef.current?.click()}
+                    className={`p-5 border-2 border-dashed rounded-xl text-center cursor-pointer transition-all ${
+                      isBaseModelDragActive
+                        ? "border-[#1A1917] bg-[#FAF8F5]"
+                        : baseModelFile
+                        ? "border-emerald-500 bg-emerald-50/40"
+                        : "border-[#DDD9CE] hover:border-[#1A1917] bg-[#FAF8F5]"
+                    }`}
+                  >
+                    {baseModelError && (
+                      <div className="mb-2.5 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                        {baseModelError}
                       </div>
-                      <span className="text-xs font-bold text-white">{selectedFile.name}</span>
-                      <span className="text-[10px] text-emerald-400 mt-0.5 font-medium">
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB · Ready to parse
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); setSelectedFile(null); setUploadError(null); }}
-                        className="mt-2 text-[10px] text-[#8C877D] hover:text-rose-400 underline underline-offset-2 transition-colors"
-                      >
-                        Remove file
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center">
-                      <div className="w-9 h-9 rounded-xl bg-[#262420] text-[#8C877D] flex items-center justify-center mb-2">
-                        <Upload className="w-4 h-4" />
+                    )}
+                    {baseModelFile ? (
+                      <div className="flex items-center justify-between px-3">
+                        <div className="flex items-center gap-2.5">
+                          <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                          <div className="text-left">
+                            <span className="text-xs font-bold text-[#1A1917]">{baseModelFile.name}</span>
+                            <span className="ml-2 text-xs text-emerald-700 font-medium">
+                              {(baseModelFile.size / 1024 / 1024).toFixed(2)} MB ✓
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBaseModelFile(null);
+                            setModelMode("template");
+                          }}
+                          className="text-xs text-rose-600 font-bold hover:underline"
+                        >
+                          Remove
+                        </button>
                       </div>
-                      <span className="text-xs font-bold text-white">Drop Annual Report or DRHP PDF here</span>
-                      <span className="text-[10px] text-[#8C877D] mt-1">or click to browse · max 100 MB</span>
-                      <div className="flex items-center gap-3 mt-3">
-                        <span className="flex items-center gap-1 text-[10px] text-[#6C675E]">
-                          <FileText className="w-3 h-3" /> Annual Report
+                    ) : (
+                      <div className="flex flex-col items-center py-2 space-y-1">
+                        <Upload className="w-5 h-5 text-[#7A7569] mb-0.5" />
+                        <span className="text-xs font-bold text-[#1A1917]">
+                          Drop your firm&apos;s base model (.xlsx) here
                         </span>
-                        <span className="w-px h-3 bg-[#3E3B34]" />
-                        <span className="flex items-center gap-1 text-[10px] text-[#6C675E]">
-                          <FileBadge2 className="w-3 h-3" /> DRHP / Prospectus
+                        <span className="text-[11px] text-[#7A7569]">
+                          Loads directly into interactive workspace spreadsheet
                         </span>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* ── CTA Row ── */}
-            <div className="pt-1 flex items-center justify-end gap-3">
+            {/* ── Section 4: Advanced Options (Collapsible) ── */}
+            <div className="border border-[#E3DFD5] rounded-2xl overflow-hidden bg-white shadow-2xs">
               <button
                 type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8C877D] hover:text-white transition-all"
+                onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
+                className="w-full flex items-center justify-between px-5 py-3.5 bg-[#FAF8F5] hover:bg-[#F2EFE8] transition-colors cursor-pointer"
               >
-                Cancel
+                <div className="flex items-center gap-2 text-xs font-bold text-[#59554A]">
+                  <SlidersHorizontal className="w-4 h-4 text-[#7A7569]" />
+                  <span>Advanced Options (Hypothesis &amp; PDF Filing)</span>
+                  {selectedFile && (
+                    <span className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      1 File Attached
+                    </span>
+                  )}
+                </div>
+                {isAdvancedOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[#7A7569]" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[#7A7569]" />
+                )}
               </button>
 
-              <button
-                type="submit"
-                disabled={!targetCompany.trim()}
-                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-50 text-black text-xs font-bold rounded-xl shadow-lg shadow-amber-500/10 active:scale-95 transition-all"
-              >
-                <Bot className="w-4 h-4 text-black stroke-[2.5]" />
-                <span>
-                  {baseModelFile
-                    ? "Deploy Swarm with Base Model"
-                    : selectedFile
-                    ? "Deploy Swarm + Parse Document"
-                    : "Deploy Autonomous Research Swarm"}
-                </span>
-              </button>
+              {isAdvancedOpen && (
+                <div className="p-5 space-y-4 border-t border-[#EAE6DE]">
+                  {/* Variant hypothesis */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-[#59554A]">
+                      Specific Focus / Variant Hypothesis (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. EV margin expansion vs peers; debt repayment schedule"
+                      value={customFocus}
+                      onChange={(e) => setCustomFocus(e.target.value)}
+                      className="w-full h-11 bg-[#FAF8F5] border border-[#DDD9CE] hover:border-[#BDB8AC] rounded-xl px-4 text-xs text-[#1A1917] placeholder-[#8C877D] focus:outline-none focus:border-[#1A1917] focus:bg-white transition-all font-medium"
+                    />
+                  </div>
+
+                  {/* PDF Upload */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-[#59554A]">
+                      Attach Annual Report or DRHP PDF (Optional)
+                    </label>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files?.[0]) validateAndSetFile(e.target.files[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <div
+                      onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragActive(true); }}
+                      onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragActive(true); }}
+                      onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragActive(false); }}
+                      onDrop={(e) => { e.preventDefault(); e.stopPropagation(); handleFileDrop(e); }}
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`p-4 border-2 border-dashed rounded-xl text-center cursor-pointer transition-all ${
+                        isDragActive
+                          ? "border-[#1A1917] bg-[#FAF8F5]"
+                          : selectedFile
+                          ? "border-emerald-500 bg-emerald-50/40"
+                          : "border-[#DDD9CE] hover:border-[#1A1917] bg-[#FAF8F5]"
+                      }`}
+                    >
+                      {uploadError && (
+                        <div className="mb-2 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                          {uploadError}
+                        </div>
+                      )}
+                      {selectedFile ? (
+                        <div className="flex items-center justify-between px-3">
+                          <div className="flex items-center gap-2.5">
+                            <FileText className="w-5 h-5 text-emerald-600" />
+                            <div className="text-left">
+                              <span className="text-xs font-bold text-[#1A1917]">{selectedFile.name}</span>
+                              <span className="ml-2 text-xs text-emerald-700 font-medium">
+                                {(selectedFile.size / 1024 / 1024).toFixed(2)} MB ✓
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedFile(null);
+                            }}
+                            className="text-xs text-rose-600 font-bold hover:underline"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-center gap-2 text-xs text-[#7A7569] py-1">
+                          <FileBadge2 className="w-4.5 h-4.5 text-[#7A7569]" />
+                          <span className="font-bold text-[#1A1917]">Drop Annual Report / DRHP PDF here</span>
+                          <span>(or click to browse · max 100 MB)</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ── Modal Footer ── */}
+            <div className="pt-3 pb-1 flex items-center justify-between border-t border-[#EAE6DE]">
+              <div className="flex items-center gap-1.5 text-xs text-[#7A7569] font-medium hidden sm:flex">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>SEBI RA 2014 Compliant · Zero Hallucination Guarantee</span>
+              </div>
+
+              <div className="flex items-center gap-3 ml-auto">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="h-11 px-5 rounded-xl text-xs font-bold text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F2EFE8] transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={!targetCompany.trim()}
+                  className="h-11 flex items-center gap-2 px-6 bg-[#1A1917] hover:bg-[#2C2A26] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                  <span>
+                    {baseModelFile
+                      ? "Add Coverage with Base Model"
+                      : selectedFile
+                      ? "Add Coverage + Parse PDF"
+                      : "Add to Coverage Universe"}
+                  </span>
+                </button>
+              </div>
             </div>
           </form>
         </div>

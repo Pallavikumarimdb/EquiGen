@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   LayoutGrid,
   BarChart3,
@@ -16,6 +16,7 @@ import {
   Check,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
 } from "lucide-react";
 import {
   WorkspaceFileSidebar,
@@ -25,6 +26,7 @@ import {
 import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
 import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
 import { WorkspaceDocumentViewer } from "../workspace/WorkspaceDocumentViewer";
+import { WorkspaceCopilotDrawer } from "../workspace/WorkspaceCopilotDrawer";
 import { getWorkspaceVersions } from "@/lib/workspace/workspaceManager";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
@@ -167,12 +169,11 @@ function buildTree(ticker: string): FileTreeNode[] {
 
 // ─── Sub-tab types ────────────────────────────────────────────────────────────
 
-type SubTab = "workbook" | "changelog" | "report" | "notes" | "viewer";
+type SubTab = "workbook" | "changelog" | "notes" | "viewer";
 
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: "workbook", label: "Workbook" },
   { id: "changelog", label: "Change Log" },
-  { id: "report", label: "Living Report" },
   { id: "notes", label: "Notes" },
 ];
 
@@ -412,38 +413,7 @@ function NotesTab({ ticker }: { ticker: string }) {
   );
 }
 
-// ─── Report sub-tab ───────────────────────────────────────────────────────────
 
-function ReportTab({
-  ticker,
-  onOpenReportTab,
-}: {
-  ticker: string;
-  onOpenReportTab?: () => void;
-}) {
-  return (
-    <div className="flex-1 flex items-center justify-center bg-[#FAF8F5] p-6">
-      <div className="text-center max-w-sm space-y-3.5 bg-white border border-[#E3DFD5] rounded-3xl p-8 shadow-sm">
-        <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto">
-          <BarChart3 className="w-6 h-6" />
-        </div>
-        <h3 className="text-sm font-extrabold text-[#1A1917]">{ticker} Research Note & Report</h3>
-        <p className="text-xs text-[#7A7569] leading-relaxed">
-          The living draft institutional equity research report for {ticker} is generated and updated in real-time.
-        </p>
-        {onOpenReportTab && (
-          <button
-            onClick={onOpenReportTab}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-          >
-            <span>Open Living Draft Report</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-amber-400" />
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 // ─── Company workspace (sidebar + sub-tabs) ───────────────────────────────────
 
@@ -452,7 +422,7 @@ function CompanyWorkspace({
   name,
   onAskAgent,
   onNavigateToCopilot,
-  onOpenReportTab,
+  onOpenReportTab: _onOpenReportTab,
 }: {
   ticker: string;
   name: string;
@@ -478,6 +448,41 @@ function CompanyWorkspace({
   const [movedNodeMap, setMovedNodeMap] = useState<Record<string, string>>({});
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Embedded Copilot Drawer state
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [copilotPrompt, setCopilotPrompt] = useState<string | null>(null);
+
+  // Global hotkey: ⌘J / Ctrl+J toggles the Copilot drawer
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setIsCopilotOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Listen for copilot open events dispatched from external triggers or HeaderNav
+  useEffect(() => {
+    const handleOpenCopilot = (e: Event) => {
+      const custom = e as CustomEvent<{ prompt?: string }>;
+      if (custom.detail?.prompt) {
+        setCopilotPrompt(custom.detail.prompt);
+      }
+      setIsCopilotOpen(true);
+    };
+    window.addEventListener("equigen:open-copilot", handleOpenCopilot);
+    return () => window.removeEventListener("equigen:open-copilot", handleOpenCopilot);
+  }, []);
+
+  const handleAskCopilot = useCallback((query?: string) => {
+    if (query) setCopilotPrompt(query);
+    setIsCopilotOpen(true);
+  }, []);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const baseTree = useMemo(() => buildTree(ticker), [ticker, workbookReloadKey]);
 
   useEffect(() => {
@@ -864,8 +869,26 @@ function CompanyWorkspace({
             )}
           </div>
 
-          <div className="text-[11px] text-[#8C877D] font-mono pr-2 hidden sm:block">
-            {ticker} · {activeSubTab.toUpperCase()}
+          <div className="flex items-center gap-2 pr-2">
+            <button
+              id={`workspace-copilot-toggle-${ticker.toLowerCase()}`}
+              onClick={() => setIsCopilotOpen(!isCopilotOpen)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                isCopilotOpen
+                  ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
+                  : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs"
+              }`}
+              title="Toggle AI Research Copilot (⌘J)"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+              <span>Copilot</span>
+              <kbd className={`text-[10px] font-mono px-1 py-0.2 rounded border ${isCopilotOpen ? "bg-zinc-800 text-zinc-300 border-zinc-700" : "bg-white text-amber-900 border-amber-300"}`}>
+                ⌘J
+              </kbd>
+            </button>
+            <div className="text-[11px] text-[#8C877D] font-mono hidden sm:block">
+              {ticker} · {activeSubTab.toUpperCase()}
+            </div>
           </div>
         </div>
 
@@ -880,8 +903,12 @@ function CompanyWorkspace({
                 selectedCellRef={selectedCellTarget?.cellRef}
                 workbookReloadKey={workbookReloadKey}
                 onAskAgent={(query) => {
+                  handleAskCopilot(query);
                   if (onAskAgent) onAskAgent(query);
-                  else if (onNavigateToCopilot) onNavigateToCopilot(query);
+                }}
+                onAskCopilot={(query) => {
+                  handleAskCopilot(query);
+                  if (onNavigateToCopilot) onNavigateToCopilot(query);
                 }}
               />
             ) : (
@@ -928,10 +955,21 @@ function CompanyWorkspace({
             />
           )}
           {activeSubTab === "changelog" && <ChangeLogTab ticker={ticker} />}
-          {activeSubTab === "report" && <ReportTab ticker={ticker} onOpenReportTab={onOpenReportTab} />}
           {activeSubTab === "notes" && <NotesTab ticker={ticker} />}
         </div>
       </div>
+
+      {/* Embedded AI Copilot Right Drawer */}
+      <WorkspaceCopilotDrawer
+        ticker={ticker}
+        companyName={name}
+        isOpen={isCopilotOpen}
+        onClose={() => setIsCopilotOpen(false)}
+        activeSheet={parseSheetFromNodeId(activeNodeId)}
+        activeCellRef={selectedCellTarget?.cellRef}
+        pendingPrompt={copilotPrompt}
+        onClearPendingPrompt={() => setCopilotPrompt(null)}
+      />
     </div>
   );
 }

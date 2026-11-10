@@ -12,6 +12,10 @@ import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { createLangChainChatModel } from "./langchain-service";
 import { fetchNewsAndFilings, NewsArticle } from "./tools/news-search-tool";
 import { compactConversationHistory } from "./context-compactor";
+import {
+  formatWorkspaceChangelogMarkdown,
+  formatWorkspaceModelSummaryMarkdown,
+} from "../workspace/workspaceManager";
 
 export interface ChatHistoryTurn {
   role: "user" | "agent" | "assistant" | "system";
@@ -215,6 +219,23 @@ ${reportData.headlineTakeaway ? `**Headline Takeaway**: ${reportData.headlineTak
     sections.push(concallText.trim());
   }
 
+  // 10. Immutable SEBI RA Audit Ledger & 5W Model Change Log
+  const activeTicker = (req.ticker || reportData?.company?.ticker || "RELIANCE").toUpperCase().trim();
+  try {
+    const changelogMd = formatWorkspaceChangelogMarkdown(activeTicker);
+    if (changelogMd) {
+      sections.push(changelogMd);
+    }
+  } catch (_e) {}
+
+  // 11. Active Multi-Statement Workspace Financial Model State
+  try {
+    const modelSummaryMd = formatWorkspaceModelSummaryMarkdown(activeTicker);
+    if (modelSummaryMd) {
+      sections.push(modelSummaryMd);
+    }
+  } catch (_e) {}
+
   return sections.join("\n\n");
 }
 
@@ -286,7 +307,17 @@ Guidelines:
 9. DIRECT STRUCTURED MARKDOWN OUTPUT ONLY (STRICTLY NO TOOL CALLS):
    - You MUST NEVER invoke or output external tool calls, functions, or execution commands (such as "web.run", browsing actions, or JSON tool syntax).
    - All necessary web research, company filings, and market news context have already been fetched and provided to you directly as reference text.
-   - Formulate your entire answer directly as comprehensive institutional markdown text with clear headings, analysis, and tables.`;
+   - Formulate your entire answer directly as comprehensive institutional markdown text with clear headings, analysis, and tables.
+10. Immutable SEBI RA 5W Audit Trail & Change Log Governance:
+   - You have full, transparent, real-time access to the company's Immutable SEBI RA Change Log and Active Financial Model (Sections 10 & 11).
+   - When an analyst, supervisor, or user asks "Who changed [metric] and why?", "What changed between v2 and v3?", "Why was Jio ARPU or WACC updated?", "Show me the audit trail / change history", or "Verify cryptographic provenance / SEBI compliance":
+     * WHO: Identify the exact attesting actor, role, and SEBI RA registration number (e.g. Vikram Malhotra, Lead Equity Research Analyst, SEBI Reg No: INH000084321).
+     * WHAT: Quote the exact financial metric, baseline/prior value, recalibrated value, and delta percentage/bps (e.g. Jio ARPU from ₹181.70 to ₹195.10, +7.37%).
+     * WHY: State the exact corporate trigger or regulatory justification, statutory filing citation (e.g. BSE Filing BSE-500325-Q2FY26-A, Table 1.3), or management concall guidance.
+     * WHEN: State the exact date and IST timestamp (e.g. Oct 25, 2025 · 16:42 IST).
+     * WHERE: State the exact worksheet and cell address (e.g. Assumptions!B2).
+     * PROVENANCE: Reference the SHA-256 cryptographic record hash seal (e.g. f7d9a1c438be29d10842bfd210543e8a71926c4598072134e6b52a10df81e954) confirming that the ledger is mathematically tamper-evident and SEBI RA 2014 compliant.
+   - Zero arithmetic hallucination: all quantitative changes, multiples, and target price deltas must strictly reflect the verified financial model and ledger records.`;
 }
 
 export type ChatStreamEvent =

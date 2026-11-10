@@ -32,7 +32,7 @@ describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
     expect(res.jsonrpc).toBe("2.0");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const tools = (res.result as any).tools;
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(17);
     const toolNames = tools.map((t: { name: string }) => t.name);
     expect(toolNames).toContain("valuation_engine");
     expect(toolNames).toContain("variance_check");
@@ -45,6 +45,9 @@ describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
     expect(toolNames).toContain("workspace_accept_version");
     expect(toolNames).toContain("workspace_reject_version");
     expect(toolNames).toContain("workspace_get_changelog");
+    expect(toolNames).toContain("workspace_query_audit_trail");
+    expect(toolNames).toContain("report_get_data");
+    expect(toolNames).toContain("workspace_get_overview");
     expect(toolNames).toContain("workspace_get_evidence_pack");
     expect(toolNames).toContain("workspace_list_files");
     expect(toolNames).toContain("workspace_manage_notes");
@@ -410,8 +413,74 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     const logData = JSON.parse((resLog.result as any).content[0].text);
     expect(logData.totalEvents).toBeGreaterThanOrEqual(1);
     expect(logData.isChainVerified).toBe(true);
+    expect(logData.events5W).toBeDefined();
+    expect(logData.events5W.length).toBeGreaterThanOrEqual(1);
+    expect(logData.events5W[0].who.name).toBe("Vikram Malhotra");
+    expect(logData.events5W[0].when).toContain("Oct 25, 2025");
+    expect(logData.auditMarkdown).toContain("Immutable SEBI RA Audit Ledger & 5W Model Change Log");
 
-    // 2. Get Evidence Pack
+    // 2. Query Audit Trail for pinpoint cell coordinate (Assumptions!B2)
+    const resAuditQuery = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-query",
+      method: "tools/call",
+      params: {
+        name: "workspace_query_audit_trail",
+        arguments: {
+          ticker: "RELIANCE",
+          metricOrCell: "Assumptions!B2",
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const queryData = JSON.parse((resAuditQuery.result as any).content[0].text);
+    expect(queryData.matchCount).toBeGreaterThanOrEqual(1);
+    expect(queryData.matches[0].fiveW.who).toContain("Vikram Malhotra");
+    expect(queryData.matches[0].fiveW.where).toBe("Assumptions!B2");
+    expect(queryData.matches[0].fiveW.what).toContain("Jio ARPU");
+
+    // 3. Get Complete Institutional Report Data
+    const resReport = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-report",
+      method: "tools/call",
+      params: {
+        name: "report_get_data",
+        arguments: {
+          ticker: "RELIANCE",
+          section: "all",
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const reportRes = JSON.parse((resReport.result as any).content[0].text);
+    expect(reportRes.ticker).toBe("RELIANCE");
+    expect(reportRes.reportData.recommendation.rating).toBe("BUY");
+    expect(reportRes.reportMarkdown).toContain("Reliance Industries");
+
+    // 4. Get 360-Degree Company Workspace Overview
+    const resOverview = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-overview",
+      method: "tools/call",
+      params: {
+        name: "workspace_get_overview",
+        arguments: {
+          ticker: "RELIANCE",
+        },
+      },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const overviewRes = JSON.parse((resOverview.result as any).content[0].text);
+    expect(overviewRes.ticker).toBe("RELIANCE");
+    expect(overviewRes.totalVersions).toBeGreaterThanOrEqual(2);
+    expect(overviewRes.sheets["P&L"]).toBeDefined();
+    expect(overviewRes.isAuditChainVerified).toBe(true);
+
+    // 5. Get Evidence Pack
     const resEvidence = await handleMcpRequest({
       jsonrpc: "2.0",
       id: "ws-evidence",
