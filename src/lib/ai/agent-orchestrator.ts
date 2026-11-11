@@ -104,6 +104,7 @@ export class AgentOrchestrator {
       provider: "groq" | "openai";
       apiKey?: string;
       modelName?: string;
+      workspaceContext?: string;
     },
   ): Promise<{
     response: string;
@@ -214,7 +215,7 @@ export class AgentOrchestrator {
     const systemPrompt = `You are EquiGen's AI Co-Pilot, an elite, senior buy-side equity research analyst. Your responses should be professional, highly analytical, clear, and insightful—similar to top-tier financial research reports or a dialogue with a top analyst (e.g. ChatGPT).
 Current report data:
 ${JSON.stringify(reportData, null, 2)}
-
+${options.workspaceContext ? `\nLIVE WORKSPACE, UPLOADED EXCEL MODELS, FILE TREE & NOTES CONTEXT:\n${options.workspaceContext}\n(NOTE: When the user asks about uploaded Excel models, sheet names, layout, formulas, workspace files, or change log, inspect the LIVE WORKSPACE SNAPSHOT above directly — NEVER ask the user to manually paste sheets/assumptions already shown above.)\n` : ""}
 You can answer questions or propose field updates.
 If you need to search source PDF text, fetch live quotes, compare sector peers, or check recent news, you MUST use one of the read-only tools below.
 

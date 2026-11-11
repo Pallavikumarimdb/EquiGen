@@ -2307,6 +2307,7 @@ export function formatWorkspaceChangelogMarkdown(ticker: string, events?: Change
   return sections.join("\n");
 }
 
+
 /**
  * Renders active multi-statement financial model workspace state into structured Markdown.
  */
@@ -2350,5 +2351,194 @@ export function formatWorkspaceModelSummaryMarkdown(ticker: string): string {
 
   return sections.join("\n");
 }
+
+function formatWorkbookSheetsDetailedMarkdown(
+  workbook: ExcelWorkbookModel,
+  maxCharsPerWorkbook = 7500
+): string {
+  const sheetEntries = Object.entries(workbook || {});
+  if (sheetEntries.length === 0) return "No sheets found in workbook.";
+
+  const lines: string[] = [
+    `- **Sheet Tabs (${sheetEntries.length}, in order)**: ${sheetEntries.map(([name]) => `\`${name}\``).join(" → ")}`,
+  ];
+
+  let usedChars = lines[0].length;
+
+  for (const [sheetName, sheet] of sheetEntries) {
+    if (!sheet || typeof sheet !== "object" || !sheet.data) continue;
+    const cols = Array.isArray(sheet.columns) && sheet.columns.length > 0 ? sheet.columns : ["A", "B", "C", "D", "E"];
+    const header = `\n#### Sheet: "${sheetName}" (${sheet.rowCount || 0} rows × ${cols.length} cols [${cols.join(", ")}])`;
+    if (usedChars + header.length > maxCharsPerWorkbook) {
+      lines.push(`\n#### Sheet: "${sheetName}" (${cols.length} cols — summary omitted due to budget)`);
+      break;
+    }
+    lines.push(header);
+    usedChars += header.length;
+
+    // Extract populated row indices from cell keys (e.g. "B12" -> 12)
+    const rowMap = new Map<number, string[]>();
+    for (const [coord, cell] of Object.entries(sheet.data)) {
+      if (!cell) continue;
+      const match = coord.match(/^([A-Z]+)(\d+)$/i);
+      if (!match) continue;
+      const rowNum = parseInt(match[2], 10);
+      const valStr = cell.value !== undefined && cell.value !== null ? String(cell.value).trim() : "";
+      const formStr = cell.formula ? ` (${cell.formula})` : "";
+      if (!valStr && !formStr) continue;
+
+      const formatted = `${coord}: ${valStr}${formStr}`;
+      if (!rowMap.has(rowNum)) rowMap.set(rowNum, []);
+      rowMap.get(rowNum)!.push(formatted);
+    }
+
+    const sortedRowNums = Array.from(rowMap.keys()).sort((a, b) => a - b);
+    if (sortedRowNums.length === 0) {
+      lines.push("  (Empty sheet — no populated cells)");
+      continue;
+    }
+
+    let rowsAdded = 0;
+    for (const rNum of sortedRowNums) {
+      if (rowsAdded >= 45) {
+        lines.push(`  ... (${sortedRowNums.length - rowsAdded} additional populated rows omitted)`);
+        break;
+      }
+      const rowLine = `  - Row ${rNum}: ${rowMap.get(rNum)!.join(" | ")}`;
+      if (usedChars + rowLine.length > maxCharsPerWorkbook) {
+        lines.push(`  ... (Remaining rows truncated for context budget)`);
+        break;
+      }
+      lines.push(rowLine);
+      usedChars += rowLine.length;
+      rowsAdded++;
+    }
+  }
+
+  return lines.join("\n");
+}
+
+/**
+ * Builds a complete live markdown snapshot of the user's browser Workspace
+ * (including uploaded Excel workbooks, sheet structure, formulas, file tree,
+ * custom folders/docs, notes, workspace settings, and 5W Change Log) so Agent
+ * Chat and Workspace Copilot have full live visibility into uploaded models.
+ */
+export function buildLiveWorkspaceContextMarkdown(
+  primaryTicker?: string,
+  maxChars = 14000
+): string {
+  const discoveredTickers = new Set<string>();
+  const cleanPrimary = primaryTicker?.trim().toUpperCase();
+  if (cleanPrimary) {
+    discoveredTickers.add(cleanPrimary);
+  }
+
+  if (typeof localStorage !== "undefined" && typeof localStorage.length === "number" && typeof localStorage.key === "function") {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (key.startsWith("equigen_uploaded_excel_meta_")) {
+          discoveredTickers.add(key.replace("equigen_uploaded_excel_meta_", "").toUpperCase());
+        } else if (key.startsWith("equigen_starter_template_") && localStorage.getItem(key) === "custom_upload") {
+          discoveredTickers.add(key.replace("equigen_starter_template_", "").toUpperCase());
+        } else if (key.startsWith("equigen_excel_grid_") && !cleanPrimary) {
+          discoveredTickers.add(key.replace("equigen_excel_grid_", "").toUpperCase());
+        }
+      }
+    } catch (_e) {}
+  }
+
+  if (discoveredTickers.size === 0) {
+    return "";
+  }
+
+  const parts: string[] = [];
+
+  for (const t of discoveredTickers) {
+    const config = getWorkspaceConfig(t);
+    const tmpl =
+      SECTOR_TEMPLATE_DEFINITIONS[config.sectorTemplate] ||
+      SECTOR_TEMPLATE_DEFINITIONS["3_statement_dcf"];
+    const tree = getWorkspaceFileTree(t);
+    const customTree = getWorkspaceTreeCustomization(t);
+    const notes = getWorkspaceNotes(t);
+
+    let uploadedMeta: { fileName?: string; uploadedAt?: string; sheetNames?: string[] } | null = null;
+    if (typeof localStorage !== "undefined") {
+      try {
+        const rawMeta = localStorage.getItem(`equigen_uploaded_excel_meta_${t}`);
+        if (rawMeta) uploadedMeta = JSON.parse(rawMeta);
+      } catch (_e) {}
+    }
+
+    const sectionLines: string[] = [
+      `## LIVE WORKSPACE SNAPSHOT: ${t}`,
+      `- **Sector Template**: ${tmpl.label} (\`${config.sectorTemplate}\`) | **Reporting Unit**: \`${config.currencyUnit}\``,
+    ];
+
+    if (uploadedMeta?.fileName) {
+      sectionLines.push(
+        `- **Uploaded Custom Excel Workbook**: \`${uploadedMeta.fileName}\` (Uploaded: ${uploadedMeta.uploadedAt || "recently"} | Worksheets: ${(uploadedMeta.sheetNames || []).join(", ")})`
+      );
+    }
+
+    // File Tree Hierarchy
+    sectionLines.push(`- **Workspace File Tree**:`);
+    for (const folder of tree) {
+      const childSummary = (folder.children || [])
+        .map((c) => {
+          const subSheets = c.children?.length ? ` [${c.children.map((s) => s.name).join(", ")}]` : "";
+          return `${c.name}${subSheets}`;
+        })
+        .join("; ");
+      sectionLines.push(`  * **${folder.name}/**: ${childSummary || "(empty)"}`);
+    }
+
+    // Active Workbook Grid Contents (including uploaded Excel files!)
+    const workbook = getWorkspaceWorkbook(t);
+    sectionLines.push("");
+    sectionLines.push(`### Active Workbook Layout & Cell Contents (${t})`);
+    sectionLines.push(formatWorkbookSheetsDetailedMarkdown(workbook, discoveredTickers.size > 1 ? 4500 : 7500));
+
+    // Notes
+    if (notes.length > 0) {
+      sectionLines.push("");
+      sectionLines.push(`### Workspace Notes (${notes.length})`);
+      for (const n of notes.slice(0, 6)) {
+        sectionLines.push(`- **${n.title}** (${n.date}) [${n.tags.join(" ")}]: ${n.content.slice(0, 300)}`);
+      }
+    }
+
+    // Custom Uploaded Text/MD/CSV Documents
+    const docEntries = Object.entries(customTree.customDocContents || {});
+    if (docEntries.length > 0) {
+      sectionLines.push("");
+      sectionLines.push(`### Uploaded Research Documents Content`);
+      for (const [docId, docText] of docEntries.slice(0, 3)) {
+        const matchedFile = customTree.customFiles.find((f) => f.id === docId);
+        sectionLines.push(`- **${matchedFile?.name || docId}**:\n\`\`\`\n${docText.slice(0, 1200)}\n\`\`\``);
+      }
+    }
+
+    // Include 5W Changelog summary for primary ticker
+    if (!cleanPrimary || t === cleanPrimary) {
+      const changelogMd = formatWorkspaceChangelogMarkdown(t);
+      if (changelogMd) {
+        sectionLines.push("");
+        sectionLines.push(changelogMd);
+      }
+    }
+
+    parts.push(sectionLines.join("\n"));
+  }
+
+  const combined = parts.join("\n\n---\n\n");
+  return combined.length > maxChars
+    ? `${combined.slice(0, maxChars)}\n... [Workspace snapshot truncated at ${maxChars} chars]`
+    : combined;
+}
+
 
 

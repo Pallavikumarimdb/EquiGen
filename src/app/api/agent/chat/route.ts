@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
       companyName,
       ticker,
       reportData,
+      workspaceContext,
       currentPersona,
     } = body;
 
@@ -108,6 +109,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const validatedWorkspaceContext =
+      typeof workspaceContext === "string" && workspaceContext.trim().length > 0
+        ? workspaceContext.trim().slice(0, 20000)
+        : undefined;
+
     // 1. If a valid DB ResearchSession exists and no custom history is provided, try agent orchestrator
     if (dbSession && (!validatedHistory || validatedHistory.length === 0)) {
       try {
@@ -115,6 +121,7 @@ export async function POST(req: NextRequest) {
           provider: (validatedProvider as "groq" | "openai") || "groq",
           apiKey: validatedApiKey,
           modelName: validatedModelName,
+          workspaceContext: validatedWorkspaceContext,
         });
 
         if (result && result.response) {
@@ -171,6 +178,7 @@ export async function POST(req: NextRequest) {
       rating: rec?.rating ?? undefined,
       persona: currentPersona || "Institutional Research",
       reportData: reportData || undefined,
+      workspaceContext: validatedWorkspaceContext,
     };
 
     const wantsStream = body.stream !== false;

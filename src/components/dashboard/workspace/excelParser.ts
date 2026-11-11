@@ -266,6 +266,14 @@ export async function persistUploadedExcelToWorkspace(
     if (isValidExcelWorkbookModel(gridModel)) {
       localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
     }
+    localStorage.setItem(
+      `equigen_uploaded_excel_meta_${ticker}`,
+      JSON.stringify({
+        fileName: file.name,
+        uploadedAt: new Date().toISOString(),
+        sheetNames: Object.keys(gridModel),
+      })
+    );
     localStorage.setItem(`equigen_starter_template_${ticker}`, "custom_upload");
     window.dispatchEvent(new CustomEvent("equigen:workspace-updated"));
   }

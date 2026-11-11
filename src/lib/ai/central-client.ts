@@ -43,6 +43,8 @@ export interface CentralizedChatRequest {
   // Full report context for agent intelligence
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   reportData?: any;
+  // Live browser workspace snapshot (uploaded Excel workbooks, sheets, file tree, notes, 5W changelog)
+  workspaceContext?: string;
 }
 
 export interface CentralizedChatResponse {
@@ -257,6 +259,16 @@ export function buildInstitutionalSystemPrompt(req: CentralizedChatRequest): str
   const persona = req.persona || "Institutional Research (Buy-Side & Sell-Side)";
 
   const reportContextMarkdown = req.reportData ? buildReportContextMarkdown(req.reportData, req) : "";
+  let liveWorkspaceBlock = req.workspaceContext?.trim() || "";
+  if (!liveWorkspaceBlock && !req.reportData && req.ticker) {
+    try {
+      const fallbackParts = [
+        formatWorkspaceChangelogMarkdown(req.ticker.toUpperCase().trim()),
+        formatWorkspaceModelSummaryMarkdown(req.ticker.toUpperCase().trim()),
+      ].filter(Boolean);
+      liveWorkspaceBlock = fallbackParts.join("\n\n");
+    } catch (_e) {}
+  }
 
   const companyContextBlock = company
     ? `Context of Active Company:
@@ -272,7 +284,7 @@ export function buildInstitutionalSystemPrompt(req: CentralizedChatRequest): str
 ${companyContextBlock}
 - Audience Persona: ${persona}
 
-${reportContextMarkdown ? `\n======================================================\n[FULL ACTIVE REPORT DATA CONTEXT & METRICS]:\n${reportContextMarkdown}\n======================================================\n` : ""}
+${reportContextMarkdown ? `\n======================================================\n[FULL ACTIVE REPORT DATA CONTEXT & METRICS]:\n${reportContextMarkdown}\n======================================================\n` : ""}${liveWorkspaceBlock ? `\n======================================================\n[LIVE USER WORKSPACE, UPLOADED EXCEL MODELS, FILE TREE & AUDIT CONTEXT]:\n${liveWorkspaceBlock}\n======================================================\n` : ""}
 
 Guidelines:
 1. Answer all analytical, financial, accounting, macroeconomic, valuation, and company-specific questions with extreme depth, accuracy, and clarity.
@@ -294,8 +306,10 @@ Guidelines:
    - Never truncate or cut off mid-response; ensure every section and risk table is fully written out.
 7. REAL RETRIEVED SOURCES ONLY (STRICTLY NO DUMMY OR PLACEHOLDER URLS):
    - In your '### Sources & Reference Verification' section, format links as markdown: [Article Title or Publisher Name](Exact Reference URL).
-8. Workspace, Versions & Financial Model Recalibration Operations:
-   - You operate directly alongside EquiGen's interactive Workspace (Interactive Excel Grid, Multi-statement models, DCF Valuation, and SHA-256 SEBI Audit Change Log).
+8. Workspace, Uploaded Excel Models & Financial Model Recalibration Operations:
+   - You operate directly alongside EquiGen's interactive Workspace (Interactive Excel Grid, Multi-statement models, uploaded custom .xlsx workbooks, file tree, notes, DCF Valuation, and SHA-256 SEBI Audit Change Log).
+   - You have DIRECT live visibility into [LIVE USER WORKSPACE, UPLOADED EXCEL MODELS, FILE TREE & AUDIT CONTEXT] above — including the user's uploaded Excel file name, exact worksheet tab order, row-by-row cell values and formulas, workspace files/folders, notes, and 5W change log.
+   - When the user asks you to review, audit, or check the layout/sections/formulas of an uploaded model or workspace workbook, analyze the sheets, headers, rows, and formulas directly from that snapshot and provide a concrete cell-by-cell assessment. NEVER ask the user to paste a sheet list or assumptions table that is already present in the live workspace snapshot above.
    - When users ask you to create a new model version (e.g. v3, v4), recalibrate the model, or assess corporate actions (e.g. IPOs, demergers, results, acquisitions):
      * Deliver the complete financial analysis, valuation mechanics, SOTP breakdown, and driver deltas in structured tables.
      * State the exact cell updates (Target Price, WACC, Multiple, Net Debt, Growth/ARPU) clearly with prior vs recommended values and justification.

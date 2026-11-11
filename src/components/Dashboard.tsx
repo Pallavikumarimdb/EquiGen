@@ -1300,8 +1300,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
             <AgentChatView
               key={activeSessionId || activeReportId?.replace(/^rep_/, "") || "agent_view_empty"}
               reportId={activeReportId}
-              companyName={companyName}
-              ticker={ticker}
+              companyName={companyName || resolvedCompany}
+              ticker={ticker || resolvedTicker || undefined}
               reportData={reportData}
               status={activeReportStatus}
               onUpdateReportData={handleUpdateReportData}

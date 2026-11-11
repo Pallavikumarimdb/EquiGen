@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { EquityResearchData } from "@/types";
+import { buildLiveWorkspaceContextMarkdown } from "@/lib/workspace/workspaceManager";
 
 export interface ChatNode {
   id: string;
@@ -356,6 +357,14 @@ export function useConversationManager({
           }
         } catch {}
 
+        let workspaceContext: string | undefined;
+        try {
+          const snapshot = buildLiveWorkspaceContextMarkdown(ticker || undefined);
+          if (snapshot && snapshot.trim().length > 0) {
+            workspaceContext = snapshot;
+          }
+        } catch {}
+
         const response = await fetch("/api/agent/chat", {
           method: "POST",
           headers: {
@@ -370,6 +379,7 @@ export function useConversationManager({
             companyName,
             ticker,
             reportData,
+            workspaceContext,
             currentPersona: "institutional",
             provider: userProvider,
             baseUrl: userBaseUrl,
