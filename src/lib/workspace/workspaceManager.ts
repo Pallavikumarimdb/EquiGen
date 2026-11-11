@@ -2354,7 +2354,7 @@ export function formatWorkspaceModelSummaryMarkdown(ticker: string): string {
 
 function formatWorkbookSheetsDetailedMarkdown(
   workbook: ExcelWorkbookModel,
-  maxCharsPerWorkbook = 7500
+  maxCharsPerWorkbook = 13500
 ): string {
   const sheetEntries = Object.entries(workbook || {});
   if (sheetEntries.length === 0) return "No sheets found in workbook.";
@@ -2363,36 +2363,61 @@ function formatWorkbookSheetsDetailedMarkdown(
     `- **Sheet Tabs (${sheetEntries.length}, in order)**: ${sheetEntries.map(([name]) => `\`${name}\``).join(" → ")}`,
   ];
 
-  let usedChars = lines[0].length;
+  // Guarantee every single sheet gets a dedicated share of the budget so early sheets
+  // (e.g. Read Me, Assumptions) never starve later sheets (Income Statement, Balance Sheet, Cash Flow, DCF Valuation).
+  const perSheetBudget = Math.max(850, Math.floor((maxCharsPerWorkbook - 150) / sheetEntries.length));
 
   for (const [sheetName, sheet] of sheetEntries) {
     if (!sheet || typeof sheet !== "object" || !sheet.data) continue;
     const cols = Array.isArray(sheet.columns) && sheet.columns.length > 0 ? sheet.columns : ["A", "B", "C", "D", "E"];
-    const header = `\n#### Sheet: "${sheetName}" (${sheet.rowCount || 0} rows × ${cols.length} cols [${cols.join(", ")}])`;
-    if (usedChars + header.length > maxCharsPerWorkbook) {
-      lines.push(`\n#### Sheet: "${sheetName}" (${cols.length} cols — summary omitted due to budget)`);
-      break;
-    }
-    lines.push(header);
-    usedChars += header.length;
 
-    // Extract populated row indices from cell keys (e.g. "B12" -> 12)
+    let formulaCount = 0;
+    const crossSheetRefs = new Set<string>();
+    const formulaSamples: string[] = [];
     const rowMap = new Map<number, string[]>();
+
     for (const [coord, cell] of Object.entries(sheet.data)) {
       if (!cell) continue;
       const match = coord.match(/^([A-Z]+)(\d+)$/i);
       if (!match) continue;
       const rowNum = parseInt(match[2], 10);
       const valStr = cell.value !== undefined && cell.value !== null ? String(cell.value).trim() : "";
-      const formStr = cell.formula ? ` (${cell.formula})` : "";
+      const formStr = cell.formula ? String(cell.formula).trim() : "";
       if (!valStr && !formStr) continue;
 
-      const formatted = `${coord}: ${valStr}${formStr}`;
+      if (formStr) {
+        formulaCount++;
+        const refMatches = formStr.match(/(?:'([^']+)'|([A-Za-z0-9_&.\- ]+))!/g);
+        if (refMatches) {
+          for (const rm of refMatches) {
+            crossSheetRefs.add(rm.replace(/!$/, "").replace(/^'|'$/g, "").trim());
+          }
+        }
+        if (formulaSamples.length < 5) {
+          formulaSamples.push(`${coord}:${formStr}`);
+        }
+      }
+
+      const cellSummary = formStr ? `${coord}=${valStr || "0"}(${formStr})` : `${coord}:${valStr}`;
       if (!rowMap.has(rowNum)) rowMap.set(rowNum, []);
-      rowMap.get(rowNum)!.push(formatted);
+      rowMap.get(rowNum)!.push(cellSummary);
     }
 
     const sortedRowNums = Array.from(rowMap.keys()).sort((a, b) => a - b);
+    const refsStr =
+      crossSheetRefs.size > 0
+        ? ` | Cross-sheet refs: ${Array.from(crossSheetRefs).join(", ")}`
+        : "";
+    const sheetHeader = `\n#### Sheet: "${sheetName}" (${sortedRowNums.length} populated rows × ${cols.length} cols [${cols.join(",")}] | Formulas: ${formulaCount}${refsStr})`;
+    lines.push(sheetHeader);
+
+    let sheetUsed = sheetHeader.length;
+    if (formulaSamples.length > 0) {
+      const sampleLine = `  - Sample Formulas: ${formulaSamples.join(" ; ")}`;
+      lines.push(sampleLine);
+      sheetUsed += sampleLine.length;
+    }
+
     if (sortedRowNums.length === 0) {
       lines.push("  (Empty sheet — no populated cells)");
       continue;
@@ -2400,17 +2425,29 @@ function formatWorkbookSheetsDetailedMarkdown(
 
     let rowsAdded = 0;
     for (const rNum of sortedRowNums) {
-      if (rowsAdded >= 45) {
-        lines.push(`  ... (${sortedRowNums.length - rowsAdded} additional populated rows omitted)`);
-        break;
+      const rawCells = rowMap.get(rNum)!;
+      // Deduplicate consecutive identical merged-cell values on the same row (e.g. A1 and B1 merged title)
+      const dedupedCells: string[] = [];
+      let prevValOnly: string | null = null;
+      for (const entry of rawCells) {
+        const colonIdx = entry.indexOf(":");
+        const eqIdx = entry.indexOf("=");
+        const sepIdx = colonIdx !== -1 && (eqIdx === -1 || colonIdx < eqIdx) ? colonIdx : eqIdx;
+        const valOnly = sepIdx !== -1 ? entry.slice(sepIdx + 1) : entry;
+        if (prevValOnly !== null && valOnly === prevValOnly && !entry.includes("(")) {
+          continue;
+        }
+        dedupedCells.push(entry);
+        prevValOnly = valOnly;
       }
-      const rowLine = `  - Row ${rNum}: ${rowMap.get(rNum)!.join(" | ")}`;
-      if (usedChars + rowLine.length > maxCharsPerWorkbook) {
-        lines.push(`  ... (Remaining rows truncated for context budget)`);
+
+      const rowLine = `  - R${rNum}: ${dedupedCells.slice(0, 8).join(" | ")}${dedupedCells.length > 8 ? ` (+${dedupedCells.length - 8} cols)` : ""}`;
+      if (sheetUsed + rowLine.length > perSheetBudget && rowsAdded >= 4) {
+        lines.push(`  ... (${sortedRowNums.length - rowsAdded} more rows in "${sheetName}")`);
         break;
       }
       lines.push(rowLine);
-      usedChars += rowLine.length;
+      sheetUsed += rowLine.length;
       rowsAdded++;
     }
   }
@@ -2426,7 +2463,7 @@ function formatWorkbookSheetsDetailedMarkdown(
  */
 export function buildLiveWorkspaceContextMarkdown(
   primaryTicker?: string,
-  maxChars = 14000
+  maxChars = 18000
 ): string {
   const discoveredTickers = new Set<string>();
   const cleanPrimary = primaryTicker?.trim().toUpperCase();
@@ -2499,8 +2536,10 @@ export function buildLiveWorkspaceContextMarkdown(
     // Active Workbook Grid Contents (including uploaded Excel files!)
     const workbook = getWorkspaceWorkbook(t);
     sectionLines.push("");
-    sectionLines.push(`### Active Workbook Layout & Cell Contents (${t})`);
-    sectionLines.push(formatWorkbookSheetsDetailedMarkdown(workbook, discoveredTickers.size > 1 ? 4500 : 7500));
+    sectionLines.push(`### Active Workbook Layout, Formulas & Cell Contents (${t})`);
+    sectionLines.push(
+      formatWorkbookSheetsDetailedMarkdown(workbook, discoveredTickers.size > 1 ? 6500 : 13500)
+    );
 
     // Notes
     if (notes.length > 0) {
@@ -2518,16 +2557,16 @@ export function buildLiveWorkspaceContextMarkdown(
       sectionLines.push(`### Uploaded Research Documents Content`);
       for (const [docId, docText] of docEntries.slice(0, 3)) {
         const matchedFile = customTree.customFiles.find((f) => f.id === docId);
-        sectionLines.push(`- **${matchedFile?.name || docId}**:\n\`\`\`\n${docText.slice(0, 1200)}\n\`\`\``);
+        sectionLines.push(`- **${matchedFile?.name || docId}**:\n\`\`\`\n${docText.slice(0, 1000)}\n\`\`\``);
       }
     }
 
-    // Include 5W Changelog summary for primary ticker
+    // Include 5W Changelog summary for primary ticker (keep compact if uploaded workbook took primary budget)
     if (!cleanPrimary || t === cleanPrimary) {
       const changelogMd = formatWorkspaceChangelogMarkdown(t);
       if (changelogMd) {
         sectionLines.push("");
-        sectionLines.push(changelogMd);
+        sectionLines.push(changelogMd.slice(0, 3000));
       }
     }
 

@@ -167,8 +167,10 @@ export function InteractiveExcelGrid({
     };
 
     if (activeSheetName === "Assumptions") {
+      const isStarterAssumptions =
+        rawSheet?.columnHeaders && Object.keys(rawSheet.columnHeaders).length > 0;
       const vTag = (selectedVersion || activeVersion || "v2").toLowerCase();
-      if (vTag === "v3") {
+      if (isStarterAssumptions && vTag === "v3") {
         return {
           ...sheet,
           columnHeaders: {
