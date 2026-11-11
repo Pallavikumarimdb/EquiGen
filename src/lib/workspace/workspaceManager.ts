@@ -312,11 +312,118 @@ function generatePseudoHash(seed: string): string {
 
 // ─── Version Retrieval & Creation ─────────────────────────────────────────────
 
+export type SectorTemplateId =
+  | "3_statement_dcf"
+  | "banking_residual_income"
+  | "conglomerate_sotp"
+  | "it_saas_arr"
+  | "fmcg_brand_model"
+  | "custom_upload";
+
+export type CurrencyDisplayUnit = "INR_Cr" | "INR_Lakhs" | "USD_Mn";
+
+export interface WorkspaceConfig {
+  sectorTemplate: SectorTemplateId;
+  currencyUnit: CurrencyDisplayUnit;
+  defaultSubTab: "workbook" | "changelog" | "notes";
+  defaultWorkbookMode: "grid" | "diff";
+  visibleTabs: {
+    workbook: boolean;
+    changelog: boolean;
+    notes: boolean;
+  };
+  defaultSidebarOpen: boolean;
+  researchTags: string[];
+}
+
+export interface WorkspaceTreeCustomization {
+  customFiles: WorkspaceFileNode[];
+  customFolders: WorkspaceFileNode[];
+  replacedNodes: Record<string, { name: string; isTemplate: boolean; modified: boolean }>;
+  deletedNodeIds: string[];
+  movedNodeMap: Record<string, string>;
+  renamedNodes: Record<string, string>;
+  customDocContents: Record<string, string>;
+}
+
+export const SECTOR_TEMPLATE_DEFINITIONS: Record<
+  SectorTemplateId,
+  {
+    id: SectorTemplateId;
+    label: string;
+    shortLabel: string;
+    description: string;
+    fileSuffix: string;
+    sheets: string[];
+  }
+> = {
+  "3_statement_dcf": {
+    id: "3_statement_dcf",
+    label: "3-Statement + DCF (Industrials / General)",
+    shortLabel: "3-Statement DCF",
+    description: "P&L, Balance Sheet, Cash Flow & WACC/DCF valuation assumptions",
+    fileSuffix: "3Statement_DCF.xlsx",
+    sheets: ["P&L", "Balance Sheet", "Cash Flow", "Assumptions"],
+  },
+  banking_residual_income: {
+    id: "banking_residual_income",
+    label: "Banking / NBFC (P/BV & RoE)",
+    shortLabel: "Banking & NBFC",
+    description: "NII, NIM, Credit Costs, GNPA/NNPA, CASA & Residual Income P/BV",
+    fileSuffix: "Banking_NBFC_Model.xlsx",
+    sheets: ["P&L (NII)", "Balance Sheet", "Asset Quality & Provisions", "Assumptions"],
+  },
+  conglomerate_sotp: {
+    id: "conglomerate_sotp",
+    label: "Conglomerate SOTP (Multi-Segment)",
+    shortLabel: "Conglomerate SOTP",
+    description: "Division EV/EBITDA valuation bridges, HoldCo discount & Net Debt",
+    fileSuffix: "SOTP_Valuation_Model.xlsx",
+    sheets: ["SOTP Valuation", "Segment Breakdown", "Consolidated P&L", "Assumptions"],
+  },
+  it_saas_arr: {
+    id: "it_saas_arr",
+    label: "IT Services / SaaS (TCV & ARR)",
+    shortLabel: "IT / SaaS",
+    description: "Deal TCV, Utilization, Attrition, CC Revenue Growth & Free Cash Flow",
+    fileSuffix: "IT_SaaS_Model.xlsx",
+    sheets: ["Revenue & TCV", "Margin & Utilization", "Cash Flow & Payouts", "Assumptions"],
+  },
+  fmcg_brand_model: {
+    id: "fmcg_brand_model",
+    label: "FMCG / Consumer (Volume & Brand)",
+    shortLabel: "FMCG / Consumer",
+    description: "Volume vs Realization growth, Gross Margin, A&P Spend & Working Capital",
+    fileSuffix: "FMCG_Brand_Model.xlsx",
+    sheets: ["P&L", "Volume vs Pricing", "Working Capital & OCF", "Assumptions"],
+  },
+  custom_upload: {
+    id: "custom_upload",
+    label: "Custom Proprietary Excel Workbook",
+    shortLabel: "Custom Workbook",
+    description: "Preserves analyst-uploaded spreadsheet tabs, formulas, and layout",
+    fileSuffix: "Custom_Model.xlsx",
+    sheets: ["P&L", "Balance Sheet", "Cash Flow", "Assumptions"],
+  },
+};
+
+export const DEFAULT_RESEARCH_TAGS = [
+  "#thesis",
+  "#mgmt-meet",
+  "#concall",
+  "#channel-check",
+  "#margins",
+  "#valuation",
+  "#risks",
+];
+
 // In-memory fallback stores for non-browser / SSR / test environments
 const memoryVersionStore: Record<string, WorkspaceVersion[]> = {};
 const memoryChangelogStore: Record<string, ChangeEventItem[]> = {};
 const memoryWorkbookStore: Record<string, ExcelWorkbookModel> = {};
 const memoryNotesStore: Record<string, WorkspaceNote[]> = {};
+const memoryConfigStore: Record<string, WorkspaceConfig> = {};
+const memoryTreeCustomizationStore: Record<string, WorkspaceTreeCustomization> = {};
 
 /**
  * Resets in-memory stores (useful for testing and workspace purges)
@@ -328,11 +435,15 @@ export function resetWorkspaceStores(ticker?: string) {
     delete memoryChangelogStore[cleanTicker];
     delete memoryWorkbookStore[cleanTicker];
     delete memoryNotesStore[cleanTicker];
+    delete memoryConfigStore[cleanTicker];
+    delete memoryTreeCustomizationStore[cleanTicker];
   } else {
     for (const key of Object.keys(memoryVersionStore)) delete memoryVersionStore[key];
     for (const key of Object.keys(memoryChangelogStore)) delete memoryChangelogStore[key];
     for (const key of Object.keys(memoryWorkbookStore)) delete memoryWorkbookStore[key];
     for (const key of Object.keys(memoryNotesStore)) delete memoryNotesStore[key];
+    for (const key of Object.keys(memoryConfigStore)) delete memoryConfigStore[key];
+    for (const key of Object.keys(memoryTreeCustomizationStore)) delete memoryTreeCustomizationStore[key];
   }
 }
 
@@ -1411,6 +1522,207 @@ const SEED_NOTES: Record<string, WorkspaceNote[]> = {
   ],
 };
 
+function notifyWorkspaceUpdated(ticker: string) {
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("equigen:workspace-updated", { detail: { ticker } })
+      );
+    } catch (_e) {}
+  }
+}
+
+export function getDefaultWorkspaceConfig(ticker: string): WorkspaceConfig {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  let starterTemplate: SectorTemplateId = "3_statement_dcf";
+
+  if (typeof window !== "undefined") {
+    try {
+      const legacy = localStorage.getItem(`equigen_starter_template_${cleanTicker}`);
+      if (legacy && legacy in SECTOR_TEMPLATE_DEFINITIONS) {
+        starterTemplate = legacy as SectorTemplateId;
+      }
+    } catch (_e) {}
+  }
+
+  if (
+    starterTemplate === "3_statement_dcf" &&
+    (cleanTicker === "HDFCBANK" || cleanTicker === "ICICIBANK" || cleanTicker === "SBIN")
+  ) {
+    starterTemplate = "banking_residual_income";
+  }
+
+  return {
+    sectorTemplate: starterTemplate,
+    currencyUnit: "INR_Cr",
+    defaultSubTab: "workbook",
+    defaultWorkbookMode: "grid",
+    visibleTabs: {
+      workbook: true,
+      changelog: true,
+      notes: true,
+    },
+    defaultSidebarOpen: true,
+    researchTags: [...DEFAULT_RESEARCH_TAGS],
+  };
+}
+
+export function getWorkspaceConfig(ticker: string): WorkspaceConfig {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const defaults = getDefaultWorkspaceConfig(cleanTicker);
+
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem(`equigen_ws_config_${cleanTicker}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<WorkspaceConfig>;
+        return {
+          ...defaults,
+          ...parsed,
+          visibleTabs: {
+            ...defaults.visibleTabs,
+            ...(parsed.visibleTabs || {}),
+            workbook: true,
+          },
+          researchTags:
+            Array.isArray(parsed.researchTags) && parsed.researchTags.length > 0
+              ? parsed.researchTags
+              : defaults.researchTags,
+        };
+      }
+    } catch (_e) {}
+  }
+
+  return memoryConfigStore[cleanTicker] || defaults;
+}
+
+export function saveWorkspaceConfig(
+  ticker: string,
+  updates: Partial<WorkspaceConfig>
+): WorkspaceConfig {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceConfig(cleanTicker);
+  const next: WorkspaceConfig = {
+    ...current,
+    ...updates,
+    visibleTabs: {
+      ...current.visibleTabs,
+      ...(updates.visibleTabs || {}),
+      workbook: true,
+    },
+    researchTags: updates.researchTags || current.researchTags,
+  };
+
+  memoryConfigStore[cleanTicker] = next;
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`equigen_ws_config_${cleanTicker}`, JSON.stringify(next));
+      localStorage.setItem(`equigen_starter_template_${cleanTicker}`, next.sectorTemplate);
+    } catch (_e) {}
+    notifyWorkspaceUpdated(cleanTicker);
+  }
+
+  return next;
+}
+
+export function resetWorkspaceConfig(ticker: string): WorkspaceConfig {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  delete memoryConfigStore[cleanTicker];
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(`equigen_ws_config_${cleanTicker}`);
+      localStorage.removeItem(`equigen_starter_template_${cleanTicker}`);
+    } catch (_e) {}
+  }
+
+  const defaults = getDefaultWorkspaceConfig(cleanTicker);
+  notifyWorkspaceUpdated(cleanTicker);
+  return defaults;
+}
+
+const EMPTY_TREE_CUSTOMIZATION: WorkspaceTreeCustomization = {
+  customFiles: [],
+  customFolders: [],
+  replacedNodes: {},
+  deletedNodeIds: [],
+  movedNodeMap: {},
+  renamedNodes: {},
+  customDocContents: {},
+};
+
+export function getWorkspaceTreeCustomization(ticker: string): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem(`equigen_ws_tree_${cleanTicker}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<WorkspaceTreeCustomization>;
+        return {
+          ...EMPTY_TREE_CUSTOMIZATION,
+          ...parsed,
+          customFiles: Array.isArray(parsed.customFiles) ? parsed.customFiles : [],
+          customFolders: Array.isArray(parsed.customFolders) ? parsed.customFolders : [],
+          replacedNodes: parsed.replacedNodes || {},
+          deletedNodeIds: Array.isArray(parsed.deletedNodeIds) ? parsed.deletedNodeIds : [],
+          movedNodeMap: parsed.movedNodeMap || {},
+          renamedNodes: parsed.renamedNodes || {},
+          customDocContents: parsed.customDocContents || {},
+        };
+      }
+    } catch (_e) {}
+  }
+
+  return memoryTreeCustomizationStore[cleanTicker] || { ...EMPTY_TREE_CUSTOMIZATION };
+}
+
+export function saveWorkspaceTreeCustomization(
+  ticker: string,
+  updates: Partial<WorkspaceTreeCustomization>
+): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceTreeCustomization(cleanTicker);
+  const next: WorkspaceTreeCustomization = {
+    ...current,
+    ...updates,
+  };
+
+  memoryTreeCustomizationStore[cleanTicker] = next;
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`equigen_ws_tree_${cleanTicker}`, JSON.stringify(next));
+    } catch (_e) {}
+    notifyWorkspaceUpdated(cleanTicker);
+  }
+
+  return next;
+}
+
+export function resetWorkspaceTreeCustomization(ticker: string): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const fresh: WorkspaceTreeCustomization = {
+    customFiles: [],
+    customFolders: [],
+    replacedNodes: {},
+    deletedNodeIds: [],
+    movedNodeMap: {},
+    renamedNodes: {},
+    customDocContents: {},
+  };
+  delete memoryTreeCustomizationStore[cleanTicker];
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(`equigen_ws_tree_${cleanTicker}`);
+    } catch (_e) {}
+    notifyWorkspaceUpdated(cleanTicker);
+  }
+
+  return fresh;
+}
+
 export function getWorkspaceNotes(ticker: string): WorkspaceNote[] {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
   if (typeof window !== "undefined") {
@@ -1418,7 +1730,7 @@ export function getWorkspaceNotes(ticker: string): WorkspaceNote[] {
       const saved = localStorage.getItem(`equigen_notes_${cleanTicker}`);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (_e) {}
   }
@@ -1472,9 +1784,51 @@ export function createWorkspaceNote(
     try {
       localStorage.setItem(`equigen_notes_${cleanTicker}`, JSON.stringify(updated));
     } catch (_e) {}
+    notifyWorkspaceUpdated(cleanTicker);
   }
 
   return newNote;
+}
+
+export function updateWorkspaceNote(
+  ticker: string,
+  noteId: string,
+  patch: { title?: string; content?: string; tags?: string[] }
+): WorkspaceNote | null {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceNotes(cleanTicker);
+  let updatedNote: WorkspaceNote | null = null;
+
+  const updated = current.map((n) => {
+    if (n.id !== noteId) return n;
+    const nextContent = patch.content !== undefined ? patch.content.trim() : n.content;
+    const nextTags =
+      patch.tags !== undefined
+        ? patch.tags
+        : patch.content !== undefined
+        ? Array.from(new Set(nextContent.match(/#[a-zA-Z0-9_-]+/g) || n.tags))
+        : n.tags;
+
+    updatedNote = {
+      ...n,
+      title: patch.title !== undefined ? patch.title.trim() || n.title : n.title,
+      content: nextContent,
+      tags: nextTags,
+    };
+    return updatedNote;
+  });
+
+  if (!updatedNote) return null;
+
+  memoryNotesStore[cleanTicker] = updated;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`equigen_notes_${cleanTicker}`, JSON.stringify(updated));
+    } catch (_e) {}
+    notifyWorkspaceUpdated(cleanTicker);
+  }
+
+  return updatedNote;
 }
 
 export function deleteWorkspaceNote(ticker: string, noteId: string): boolean {
@@ -1488,6 +1842,7 @@ export function deleteWorkspaceNote(ticker: string, noteId: string): boolean {
     try {
       localStorage.setItem(`equigen_notes_${cleanTicker}`, JSON.stringify(updated));
     } catch (_e) {}
+    if (deleted) notifyWorkspaceUpdated(cleanTicker);
   }
 
   return deleted;
@@ -1514,21 +1869,28 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
   const versions = getWorkspaceVersions(cleanTicker);
   const notes = getWorkspaceNotes(cleanTicker);
+  const config = getWorkspaceConfig(cleanTicker);
+  const custom = getWorkspaceTreeCustomization(cleanTicker);
+
+  const tmpl =
+    SECTOR_TEMPLATE_DEFINITIONS[config.sectorTemplate] ||
+    SECTOR_TEMPLATE_DEFINITIONS["3_statement_dcf"];
+
+  const v1Sheets: WorkspaceFileNode[] = tmpl.sheets.map((sName, idx) => ({
+    id: `${cleanTicker}-v1-s${idx}`,
+    name: sName,
+    kind: "sheet",
+  }));
 
   const modelChildren: WorkspaceFileNode[] = [
     {
       id: `${cleanTicker}-v1`,
-      name: `${cleanTicker}_3Statement_DCF.xlsx`,
+      name: `${cleanTicker}_${tmpl.fileSuffix}`,
       kind: "workbook",
       version: "v1",
       versionStatus: "baseline",
-      isTemplate: true,
-      children: [
-        { id: `${cleanTicker}-v1-pl`, name: "P&L", kind: "sheet" },
-        { id: `${cleanTicker}-v1-bs`, name: "Balance Sheet", kind: "sheet" },
-        { id: `${cleanTicker}-v1-cf`, name: "Cash Flow", kind: "sheet" },
-        { id: `${cleanTicker}-v1-ass`, name: "Assumptions", kind: "sheet" },
-      ],
+      isTemplate: config.sectorTemplate !== "custom_upload",
+      children: v1Sheets,
     },
   ];
 
@@ -1544,15 +1906,15 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
         versionStatus: ver.status,
         modified: true,
         children: [
-          { id: `${cleanTicker}-${vTag}-pl`, name: "P&L", kind: "sheet", modified: true },
-          { id: `${cleanTicker}-${vTag}-bs`, name: "Balance Sheet", kind: "sheet" },
-          { id: `${cleanTicker}-${vTag}-cf`, name: "Cash Flow", kind: "sheet", modified: true },
-          { id: `${cleanTicker}-${vTag}-ass`, name: "Assumptions", kind: "sheet", modified: true },
+          { id: `${cleanTicker}-${vTag}-pl`, name: tmpl.sheets[0] || "P&L", kind: "sheet", modified: true },
+          { id: `${cleanTicker}-${vTag}-bs`, name: tmpl.sheets[1] || "Balance Sheet", kind: "sheet" },
+          { id: `${cleanTicker}-${vTag}-cf`, name: tmpl.sheets[2] || "Cash Flow", kind: "sheet", modified: true },
+          { id: `${cleanTicker}-${vTag}-ass`, name: tmpl.sheets[3] || "Assumptions", kind: "sheet", modified: true },
         ],
       });
     });
 
-  return [
+  const baseTree: WorkspaceFileNode[] = [
     {
       id: `${cleanTicker}-models`,
       name: "Models",
@@ -1589,6 +1951,100 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
       })),
     },
   ];
+
+  const deletedSet = new Set(custom.deletedNodeIds);
+
+  const mapNode = (node: WorkspaceFileNode): WorkspaceFileNode | null => {
+    if (deletedSet.has(node.id)) return null;
+    let current: WorkspaceFileNode = { ...node };
+    if (custom.replacedNodes[node.id]) {
+      current = {
+        ...current,
+        ...custom.replacedNodes[node.id],
+      };
+    }
+    if (custom.renamedNodes[node.id]) {
+      current.name = custom.renamedNodes[node.id];
+    }
+    if (current.children) {
+      current.children = current.children
+        .map(mapNode)
+        .filter((n): n is WorkspaceFileNode => n !== null);
+    }
+    return current;
+  };
+
+  const mappedBase = baseTree
+    .map(mapNode)
+    .filter((n): n is WorkspaceFileNode => n !== null);
+
+  const allFilesMap: Record<string, WorkspaceFileNode> = {};
+  const collectFiles = (nodes: WorkspaceFileNode[]) => {
+    nodes.forEach((n) => {
+      if (n.kind !== "folder") {
+        allFilesMap[n.id] = n;
+      } else if (n.children) {
+        collectFiles(n.children);
+      }
+    });
+  };
+  collectFiles(mappedBase);
+  collectFiles(
+    custom.customFiles
+      .filter((f) => !deletedSet.has(f.id))
+      .map((f) => ({
+        ...f,
+        name: custom.renamedNodes[f.id] || f.name,
+      }))
+  );
+
+  const folderList: WorkspaceFileNode[] = mappedBase.map((f) => ({
+    ...f,
+    children: (f.children || []).filter((child) => !custom.movedNodeMap[child.id]),
+  }));
+
+  const visibleCustomFolders: WorkspaceFileNode[] = custom.customFolders
+    .filter((f) => !deletedSet.has(f.id))
+    .map((cf) => ({
+      ...cf,
+      name: custom.renamedNodes[cf.id] || cf.name,
+      children: [...(cf.children || [])],
+    }));
+
+  const allFolders = [...folderList, ...visibleCustomFolders];
+
+  custom.customFiles
+    .filter((f) => !deletedSet.has(f.id) && !custom.movedNodeMap[f.id])
+    .forEach((rawFile) => {
+      const cf = {
+        ...rawFile,
+        name: custom.renamedNodes[rawFile.id] || rawFile.name,
+      };
+      let dest = allFolders.find((folder) => {
+        if (folder.id.endsWith("-filings") && cf.kind === "filing") return true;
+        if (folder.id.endsWith("-docs") && cf.kind === "doc") return true;
+        if (folder.id.endsWith("-models") && cf.kind === "workbook") return true;
+        return false;
+      });
+      if (!dest && allFolders.length > 0) dest = allFolders[0];
+      if (dest) {
+        dest.children = dest.children || [];
+        dest.children.push(cf);
+      }
+    });
+
+  Object.entries(custom.movedNodeMap).forEach(([nodeId, targetFolderId]) => {
+    const targetFolder = allFolders.find((f) => f.id === targetFolderId);
+    const nodeToMove = allFilesMap[nodeId];
+    if (targetFolder && nodeToMove && !deletedSet.has(nodeId)) {
+      targetFolder.children = targetFolder.children || [];
+      if (!targetFolder.children.some((c) => c.id === nodeId)) {
+        targetFolder.children.push(nodeToMove);
+      }
+    }
+  });
+
+  return allFolders;
 }
 
 // ─── Grounded Evidence Pack Provider ──────────────────────────────────────────

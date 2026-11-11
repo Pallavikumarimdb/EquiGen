@@ -32,6 +32,25 @@ import {
   getWorkspaceVersions,
   type WorkspaceVersion,
 } from "@/lib/workspace/workspaceManager";
+import {
+  isValidExcelWorkbookModel,
+  persistUploadedExcelToWorkspace,
+} from "./excelParser";
+
+function loadValidWorkbookModel(ticker: string): ExcelWorkbookModel {
+  try {
+    const cached = localStorage.getItem(`equigen_excel_grid_${ticker}`);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (isValidExcelWorkbookModel(parsed)) {
+        return parsed;
+      }
+      // Discard malformed legacy/corrupted cache payloads (e.g. SheetData `{ rows }` accidentally written here)
+      localStorage.removeItem(`equigen_excel_grid_${ticker}`);
+    }
+  } catch (_e) {}
+  return generateCompanyExcelWorkbook(ticker);
+}
 
 interface InteractiveExcelGridProps {
   ticker: string;
@@ -81,9 +100,15 @@ export function InteractiveExcelGrid({
     return getWorkspaceVersions(ticker);
   });
 
+  // Load initial workbook model from local storage or generated baseline
+  const [workbook, setWorkbook] = useState<ExcelWorkbookModel>(() =>
+    loadValidWorkbookModel(ticker)
+  );
+
   useEffect(() => {
     const reload = () => {
       setAvailableVersions(getWorkspaceVersions(ticker));
+      setWorkbook(loadValidWorkbookModel(ticker));
     };
     window.addEventListener("equigen:workspace-updated", reload);
     window.addEventListener("storage", reload);
@@ -93,31 +118,9 @@ export function InteractiveExcelGrid({
     };
   }, [ticker]);
 
-  // Load initial workbook model from local storage or generated baseline
-  const [workbook, setWorkbook] = useState<ExcelWorkbookModel>(() => {
-    try {
-      const cached = localStorage.getItem(`equigen_excel_grid_${ticker}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        const firstSheet = Object.values(parsed)[0] as ExcelGridSheet | undefined;
-        if (firstSheet && Object.keys(firstSheet.data || {}).length > 0) {
-          return parsed;
-        }
-      }
-    } catch (_e) {}
-    return generateCompanyExcelWorkbook(ticker);
-  });
-
   // Re-generate or reload if ticker changes
   useEffect(() => {
-    try {
-      const cached = localStorage.getItem(`equigen_excel_grid_${ticker}`);
-      if (cached) {
-        setWorkbook(JSON.parse(cached));
-        return;
-      }
-    } catch (_e) {}
-    setWorkbook(generateCompanyExcelWorkbook(ticker));
+    setWorkbook(loadValidWorkbookModel(ticker));
   }, [ticker]);
 
   // Available sheets
@@ -149,16 +152,19 @@ export function InteractiveExcelGrid({
   }, [selectedSheet, resolveSheetName, activeSheetName, sheetNames, workbook]);
 
   const currentSheet: ExcelGridSheet = useMemo(() => {
-    const sheet =
-      workbook[activeSheetName] || {
-        name: activeSheetName,
-        columns: ["A", "B", "C", "D", "E", "F", "G", "H"],
-        columnHeaders: {},
-        data: {},
-        rowCount: 30,
-        colCount: 8,
-        modifiedCount: 0,
-      };
+    const rawSheet = workbook[activeSheetName];
+    const sheet: ExcelGridSheet = {
+      name: rawSheet?.name || activeSheetName,
+      columns:
+        Array.isArray(rawSheet?.columns) && rawSheet.columns.length > 0
+          ? rawSheet.columns
+          : ["A", "B", "C", "D", "E", "F", "G", "H"],
+      columnHeaders: rawSheet?.columnHeaders || {},
+      data: rawSheet?.data || {},
+      rowCount: rawSheet?.rowCount || 30,
+      colCount: rawSheet?.colCount || rawSheet?.columns?.length || 8,
+      modifiedCount: rawSheet?.modifiedCount || 0,
+    };
 
     if (activeSheetName === "Assumptions") {
       const vTag = (selectedVersion || activeVersion || "v2").toLowerCase();
@@ -207,11 +213,11 @@ export function InteractiveExcelGrid({
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
   const selectedCoord = `${selectedCol}${selectedRow}`;
-  const selectedCell = currentSheet.data[selectedCoord];
+  const selectedCell = currentSheet.data?.[selectedCoord];
 
   // Sync formula bar when selection changes
   useEffect(() => {
-    const cell = currentSheet.data[selectedCoord];
+    const cell = currentSheet.data?.[selectedCoord];
     const raw = cell?.formula || (cell?.value != null ? String(cell.value) : "");
     setFormulaInput(raw);
     setEditValue(raw);
@@ -407,34 +413,71 @@ export function InteractiveExcelGrid({
 
   // Add Row
   const handleInsertRow = () => {
-    setWorkbook((prev) => {
-      const sheet = prev[activeSheetName];
-      if (!sheet) return prev;
-      return {
-        ...prev,
-        [activeSheetName]: {
-          ...sheet,
-          rowCount: sheet.rowCount + 1,
-        },
-      };
+    const sheet = workbook[activeSheetName];
+    if (!sheet) return;
+    saveWorkbook({
+      ...workbook,
+      [activeSheetName]: {
+        ...sheet,
+        rowCount: sheet.rowCount + 1,
+      },
     });
   };
 
   // Add Column
   const handleInsertCol = () => {
-    setWorkbook((prev) => {
-      const sheet = prev[activeSheetName];
-      if (!sheet) return prev;
-      const nextLetter = colIndexToLetter(sheet.columns.length);
-      return {
-        ...prev,
-        [activeSheetName]: {
-          ...sheet,
-          columns: [...sheet.columns, nextLetter],
-          colCount: sheet.colCount + 1,
-        },
-      };
+    const sheet = workbook[activeSheetName];
+    if (!sheet) return;
+    const nextLetter = colIndexToLetter(sheet.columns.length);
+    saveWorkbook({
+      ...workbook,
+      [activeSheetName]: {
+        ...sheet,
+        columns: [...sheet.columns, nextLetter],
+        colCount: sheet.colCount + 1,
+      },
     });
+  };
+
+  // Sheet Rename & Delete State
+  const [renamingSheet, setRenamingSheet] = useState<string | null>(null);
+  const [renameSheetDraft, setRenameSheetDraft] = useState<string>("");
+
+  const handleCommitSheetRename = (oldName: string) => {
+    const trimmed = renameSheetDraft.trim();
+    if (!trimmed || trimmed === oldName || workbook[trimmed]) {
+      setRenamingSheet(null);
+      return;
+    }
+    const nextWb: ExcelWorkbookModel = {};
+    for (const [key, sheet] of Object.entries(workbook)) {
+      if (key === oldName) {
+        nextWb[trimmed] = { ...sheet, name: trimmed };
+      } else {
+        nextWb[key] = sheet;
+      }
+    }
+    saveWorkbook(nextWb);
+    if (activeSheetName === oldName) {
+      setActiveSheetName(trimmed);
+      onSelectSheet?.(trimmed);
+    }
+    setRenamingSheet(null);
+  };
+
+  const handleDeleteSheet = (targetName: string) => {
+    if (sheetNames.length <= 1) return;
+    if (!confirm(`Delete worksheet "${targetName}"?`)) return;
+    const nextWb = { ...workbook };
+    delete nextWb[targetName];
+    saveWorkbook(nextWb);
+    if (activeSheetName === targetName) {
+      const remaining = Object.keys(nextWb)[0];
+      if (remaining) {
+        setActiveSheetName(remaining);
+        onSelectSheet?.(remaining);
+      }
+    }
   };
 
   // Add New Sheet
@@ -498,74 +541,14 @@ export function InteractiveExcelGrid({
     if (!file) return;
 
     try {
-      const ExcelJS = (await import("exceljs")).default;
-      const wb = new ExcelJS.Workbook();
-      const arrayBuffer = await file.arrayBuffer();
-      await wb.xlsx.load(arrayBuffer);
+      const { gridModel } = await persistUploadedExcelToWorkspace(ticker, file);
 
-      const parsedWb: ExcelWorkbookModel = {};
-
-      wb.eachSheet((worksheet) => {
-        const sheetData: Record<string, ExcelCellData> = {};
-        const colsSet = new Set<string>();
-        let maxRow = 1;
-
-        worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-          if (rowNumber > 500) return; // Prevent freeze
-          if (rowNumber > maxRow) maxRow = rowNumber;
-
-          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-            if (colNumber > 26) return;
-            const colLetter = colIndexToLetter(colNumber - 1);
-            colsSet.add(colLetter);
-            const coord = `${colLetter}${rowNumber}`;
-
-            let val: string | number = "";
-            let form: string | undefined = undefined;
-
-            if (cell.value != null) {
-              if (typeof cell.value === "object" && "result" in cell.value) {
-                const res = cell.value as { result?: unknown; formula?: unknown };
-                val = res.result != null ? String(res.result) : "";
-                form = res.formula ? `=${String(res.formula)}` : undefined;
-              } else if (typeof cell.value === "object" && "richText" in cell.value) {
-                const rt = cell.value as { richText: Array<{ text?: string }> };
-                val = rt.richText.map((t) => t.text || "").join("");
-              } else if (typeof cell.value === "number") {
-                val = cell.value;
-              } else {
-                val = String(cell.value);
-              }
-            }
-
-            sheetData[coord] = {
-              value: val,
-              formula: form,
-              isBold: rowNumber === 1 || Boolean(cell.font?.bold),
-              align: typeof val === "number" ? "right" : "left",
-            };
-          });
-        });
-
-        const sortedCols = Array.from(colsSet).sort((a, b) => letterToColIndex(a) - letterToColIndex(b));
-        if (sortedCols.length === 0) sortedCols.push("A", "B", "C", "D", "E");
-
-        parsedWb[worksheet.name] = {
-          name: worksheet.name,
-          columns: sortedCols,
-          columnHeaders: {},
-          data: sheetData,
-          rowCount: Math.max(maxRow + 5, 25),
-          colCount: sortedCols.length,
-          modifiedCount: 0,
-        };
-      });
-
-      if (Object.keys(parsedWb).length > 0) {
-        saveWorkbook(parsedWb);
-        const first = Object.keys(parsedWb)[0];
+      if (Object.keys(gridModel).length > 0) {
+        saveWorkbook(gridModel);
+        const first = Object.keys(gridModel)[0];
         setActiveSheetName(first);
-        alert(`Successfully parsed and loaded "${file.name}" with ${Object.keys(parsedWb).length} worksheets!`);
+        onSelectSheet?.(first);
+        alert(`Successfully parsed and loaded "${file.name}" with ${Object.keys(gridModel).length} worksheets!`);
       }
     } catch (err) {
       console.error("Failed to parse Excel file:", err);
@@ -1108,31 +1091,71 @@ export function InteractiveExcelGrid({
             const isActive = activeSheetName === sheetName;
             const sheet = workbook[sheetName];
             const modCount = sheet?.modifiedCount || 0;
+            const isRenamingThis = renamingSheet === sheetName;
 
             return (
-              <button
+              <div
                 key={sheetName}
-                onClick={() => {
-                  commitEdit();
-                  setActiveSheetName(sheetName);
-                  onSelectSheet?.(sheetName);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-t-md transition-all cursor-pointer whitespace-nowrap border-b-2 ${
+                className={`group flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-t-md transition-all whitespace-nowrap border-b-2 ${
                   isActive
                     ? "bg-white text-emerald-950 font-bold border-[#107C41] shadow-xs"
                     : "bg-[#F4F1EA] text-[#6A655E] border-transparent hover:bg-white/80 hover:text-[#1A1917]"
                 }`}
               >
-                <FileSpreadsheet
-                  className={`w-3.5 h-3.5 ${isActive ? "text-[#107C41]" : "text-[#8C877D]"}`}
-                />
-                <span>{sheetName}</span>
-                {modCount > 0 && (
-                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    {modCount}
-                  </span>
+                {isRenamingThis ? (
+                  <input
+                    type="text"
+                    autoFocus
+                    value={renameSheetDraft}
+                    onChange={(e) => setRenameSheetDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleCommitSheetRename(sheetName);
+                      if (e.key === "Escape") setRenamingSheet(null);
+                    }}
+                    onBlur={() => handleCommitSheetRename(sheetName)}
+                    className="w-24 bg-[#FAF8F5] text-xs font-bold text-[#1A1917] px-1 py-0.2 rounded border border-[#107C41] focus:outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commitEdit();
+                      setActiveSheetName(sheetName);
+                      onSelectSheet?.(sheetName);
+                    }}
+                    onDoubleClick={() => {
+                      setRenameSheetDraft(sheetName);
+                      setRenamingSheet(sheetName);
+                    }}
+                    className="flex items-center gap-1.5 cursor-pointer"
+                    title="Click to open sheet · Double-click to rename"
+                  >
+                    <FileSpreadsheet
+                      className={`w-3.5 h-3.5 ${isActive ? "text-[#107C41]" : "text-[#8C877D]"}`}
+                    />
+                    <span>{sheetName}</span>
+                    {modCount > 0 && (
+                      <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        {modCount}
+                      </span>
+                    )}
+                  </button>
                 )}
-              </button>
+
+                {sheetNames.length > 1 && !isRenamingThis && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteSheet(sheetName);
+                    }}
+                    className="opacity-0 group-hover:opacity-70 hover:!opacity-100 text-[#8C877D] hover:text-rose-600 text-[11px] font-bold leading-none px-0.5 cursor-pointer"
+                    title={`Delete ${sheetName}`}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
             );
           })}
 

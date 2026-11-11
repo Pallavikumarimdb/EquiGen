@@ -13,8 +13,8 @@ function extractCellValueAndFormula(rawVal: unknown): {
   }
 
   if (typeof rawVal === "object") {
-    // Formula cell: { formula: string, result: string | number }
-    if ("result" in rawVal) {
+    // Formula cell: { formula: string, result?: string | number }
+    if ("result" in rawVal || "formula" in rawVal) {
       const resObj = rawVal as { result?: unknown; formula?: unknown };
       const valStr = resObj.result != null ? String(resObj.result).trim() : "—";
       const formStr = resObj.formula ? `=${String(resObj.formula)}` : "";
@@ -156,7 +156,7 @@ export async function parseExcelFileToWorkbookModel(
 
   wb.eachSheet((worksheet) => {
     const sheetData: Record<string, import("./financialModelData").ExcelCellData> = {};
-    const colsSet = new Set<string>();
+    let maxCol = 5;
     let maxRow = 1;
 
     worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
@@ -165,25 +165,28 @@ export async function parseExcelFileToWorkbookModel(
 
       row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
         if (colNumber > 26) return;
+        if (colNumber > maxCol) maxCol = colNumber;
         const colLetter = colIdxToLetter(colNumber - 1);
-        colsSet.add(colLetter);
         const coord = `${colLetter}${rowNumber}`;
 
         let val: string | number = "";
         let form: string | undefined = undefined;
 
         if (cell.value != null) {
-          if (typeof cell.value === "object" && "result" in cell.value) {
-            const res = cell.value as { result?: unknown; formula?: unknown };
-            val = res.result != null ? String(res.result) : "";
-            form = res.formula ? `=${String(res.formula)}` : undefined;
-          } else if (typeof cell.value === "object" && "richText" in cell.value) {
-            const rt = cell.value as { richText: Array<{ text?: string }> };
-            val = rt.richText.map((t) => t.text || "").join("");
-          } else if (typeof cell.value === "number") {
+          if (typeof cell.value === "number") {
             val = cell.value;
+          } else if (typeof cell.value === "object" && ("result" in cell.value || "formula" in cell.value)) {
+            const res = cell.value as { result?: unknown; formula?: unknown };
+            if (typeof res.result === "number") {
+              val = res.result;
+            } else if (res.result != null) {
+              val = String(res.result);
+            }
+            form = res.formula ? `=${String(res.formula)}` : undefined;
           } else {
-            val = String(cell.value);
+            const extracted = extractCellValueAndFormula(cell.value);
+            val = extracted.value === "—" ? "" : extracted.value;
+            form = extracted.formula || undefined;
           }
         }
 
@@ -196,25 +199,77 @@ export async function parseExcelFileToWorkbookModel(
       });
     });
 
-    const sortedCols = Array.from(colsSet).sort((a, b) => {
-      const idxA = a.charCodeAt(0);
-      const idxB = b.charCodeAt(0);
-      return idxA - idxB;
-    });
-
-    if (sortedCols.length === 0) sortedCols.push("A", "B", "C", "D", "E");
+    const columns: string[] = [];
+    for (let c = 0; c < maxCol; c++) {
+      columns.push(colIdxToLetter(c));
+    }
 
     parsedWb[worksheet.name] = {
       name: worksheet.name,
-      columns: sortedCols,
+      columns,
       columnHeaders: {},
       data: sheetData,
       rowCount: Math.max(maxRow + 5, 25),
-      colCount: sortedCols.length,
+      colCount: columns.length,
       modifiedCount: 0,
     };
   });
 
   return parsedWb;
+}
+
+/**
+ * Runtime type-guard verifying a parsed object is a valid ExcelWorkbookModel
+ * (each sheet has a non-null `data` record and `columns` array, rather than `{ rows: [...] }`).
+ */
+export function isValidExcelWorkbookModel(
+  value: unknown
+): value is import("./financialModelData").ExcelWorkbookModel {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const sheets = Object.values(value as Record<string, unknown>);
+  if (sheets.length === 0) return false;
+  return sheets.every((sheet) => {
+    if (!sheet || typeof sheet !== "object" || Array.isArray(sheet)) return false;
+    const s = sheet as Record<string, unknown>;
+    return (
+      typeof s.data === "object" &&
+      s.data !== null &&
+      !Array.isArray(s.data) &&
+      Array.isArray(s.columns)
+    );
+  });
+}
+
+/**
+ * Parses an uploaded Excel workbook into both `SheetData` (diff viewer) and
+ * `ExcelWorkbookModel` (interactive 2D grid), persists them under the proper
+ * localStorage keys for `ticker`, and broadcasts `equigen:workspace-updated`.
+ */
+export async function persistUploadedExcelToWorkspace(
+  ticker: string,
+  file: File
+): Promise<{
+  parsedSheets: Record<string, SheetData>;
+  gridModel: import("./financialModelData").ExcelWorkbookModel;
+}> {
+  const [parsedSheets, gridModel] = await Promise.all([
+    parseExcelFileToSheets(file),
+    parseExcelFileToWorkbookModel(file),
+  ]);
+
+  if (typeof window !== "undefined") {
+    if (Object.keys(parsedSheets).length > 0) {
+      localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsedSheets));
+    }
+    if (isValidExcelWorkbookModel(gridModel)) {
+      localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(gridModel));
+    }
+    localStorage.setItem(`equigen_starter_template_${ticker}`, "custom_upload");
+    window.dispatchEvent(new CustomEvent("equigen:workspace-updated"));
+  }
+
+  return { parsedSheets, gridModel };
 }
 

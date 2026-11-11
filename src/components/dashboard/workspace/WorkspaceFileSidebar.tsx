@@ -12,6 +12,7 @@ import {
   FileCheck,
   StickyNote,
   Edit3,
+  Pencil,
   Plus,
   GitCompare,
   Hash,
@@ -62,6 +63,7 @@ export interface WorkspaceSidebarProps {
   onUploadFile?: () => void;
   onCreateFolder?: (folderName: string) => void;
   onReplaceFile?: (nodeId: string, file: File) => void;
+  onRenameNode?: (nodeId: string, newName: string) => void;
   onDeleteNode?: (nodeId: string) => void;
   onMoveNode?: (sourceNodeId: string, targetFolderId: string) => void;
   onDropExternalFiles?: (targetFolderId: string, files: FileList | File[]) => void;
@@ -139,6 +141,7 @@ function TreeRow({
   activeNodeId,
   onSelectNode,
   onReplaceFile,
+  onRenameNode,
   onDeleteNode,
   onMoveNode,
   onDropExternalFiles,
@@ -148,6 +151,7 @@ function TreeRow({
   activeNodeId: string | null;
   onSelectNode: (n: FileTreeNode) => void;
   onReplaceFile?: (nodeId: string, file: File) => void;
+  onRenameNode?: (nodeId: string, newName: string) => void;
   onDeleteNode?: (nodeId: string) => void;
   onMoveNode?: (sourceNodeId: string, targetFolderId: string) => void;
   onDropExternalFiles?: (targetFolderId: string, files: FileList | File[]) => void;
@@ -158,14 +162,25 @@ function TreeRow({
     node.kind === "folder" || (node.kind === "workbook" && !!node.modified)
   );
   const [isDragOver, setIsDragOver] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(node.name);
 
   const isActive = activeNodeId === node.id;
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
 
   const isFolder = node.kind === "folder";
   const isSheet = node.kind === "sheet";
   const canReplace = node.kind === "workbook" || node.kind === "filing" || node.kind === "doc";
-  const isDraggable = !isFolder && !isSheet;
+  const isDraggable = !isFolder && !isSheet && !isRenaming;
+
+  const commitRename = () => {
+    const trimmed = renameDraft.trim();
+    if (trimmed && trimmed !== node.name && onRenameNode) {
+      onRenameNode(node.id, trimmed);
+    }
+    setIsRenaming(false);
+  };
 
   const acceptTypes =
     node.kind === "workbook"
@@ -265,14 +280,34 @@ function TreeRow({
 
         <NodeIcon node={node} expanded={expanded} />
 
-        {/* Label */}
-        <span
-          className={`flex-1 min-w-0 truncate text-[11px] font-medium leading-none ${
-            node.deleted ? "line-through opacity-50" : ""
-          } ${node.modified || node.added ? "text-white" : ""}`}
-        >
-          {node.name}
-        </span>
+        {/* Label or Inline Rename Input */}
+        {isRenaming ? (
+          <input
+            ref={renameInputRef}
+            type="text"
+            value={renameDraft}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") commitRename();
+              if (e.key === "Escape") {
+                setRenameDraft(node.name);
+                setIsRenaming(false);
+              }
+            }}
+            onBlur={commitRename}
+            className="flex-1 min-w-0 bg-[#141210] text-white text-[11px] px-1.5 py-0.5 rounded border border-amber-400 focus:outline-none"
+          />
+        ) : (
+          <span
+            className={`flex-1 min-w-0 truncate text-[11px] font-medium leading-none ${
+              node.deleted ? "line-through opacity-50" : ""
+            } ${node.modified || node.added ? "text-white" : ""}`}
+          >
+            {node.name}
+          </span>
+        )}
 
         {/* Drag over indicator */}
         {isDragOver && (
@@ -302,38 +337,56 @@ function TreeRow({
           </span>
         )}
 
-        {/* Hover action buttons: Replace with My File & Delete */}
-        <div className="hidden group-hover:flex items-center gap-1 shrink-0 ml-1">
-          {canReplace && onReplaceFile && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                replaceInputRef.current?.click();
-              }}
-              className="p-1 rounded text-[#8C877D] hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer"
-              title={`Replace ${node.name} with file from your computer`}
-            >
-              <RefreshCw className="w-3 h-3" />
-            </button>
-          )}
+        {/* Hover action buttons: Rename, Replace with My File & Delete */}
+        {!isRenaming && (
+          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0 ml-1">
+            {onRenameNode && !isSheet && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRenameDraft(node.name);
+                  setIsRenaming(true);
+                  setTimeout(() => renameInputRef.current?.select(), 20);
+                }}
+                className="p-1 rounded text-[#8C877D] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                title={`Rename ${node.name}`}
+              >
+                <Pencil className="w-2.5 h-2.5" />
+              </button>
+            )}
 
-          {onDeleteNode && !isSheet && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (confirm(`Delete "${node.name}" from workspace?`)) {
-                  onDeleteNode(node.id);
-                }
-              }}
-              className="p-1 rounded text-[#8C877D] hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
-              title={`Delete ${node.name}`}
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
-          )}
-        </div>
+            {canReplace && onReplaceFile && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  replaceInputRef.current?.click();
+                }}
+                className="p-1 rounded text-[#8C877D] hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer"
+                title={`Replace ${node.name} with file from your computer`}
+              >
+                <RefreshCw className="w-3 h-3" />
+              </button>
+            )}
+
+            {onDeleteNode && !isSheet && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (confirm(`Delete "${node.name}" from workspace?`)) {
+                    onDeleteNode(node.id);
+                  }
+                }}
+                className="p-1 rounded text-[#8C877D] hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
+                title={`Delete ${node.name}`}
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Children */}
@@ -347,6 +400,7 @@ function TreeRow({
               activeNodeId={activeNodeId}
               onSelectNode={onSelectNode}
               onReplaceFile={onReplaceFile}
+              onRenameNode={onRenameNode}
               onDeleteNode={onDeleteNode}
               onMoveNode={onMoveNode}
               onDropExternalFiles={onDropExternalFiles}
@@ -371,6 +425,7 @@ export function WorkspaceFileSidebar({
   onUploadFile,
   onCreateFolder,
   onReplaceFile,
+  onRenameNode,
   onDeleteNode,
   onMoveNode,
   onDropExternalFiles,
@@ -480,6 +535,7 @@ export function WorkspaceFileSidebar({
             activeNodeId={activeNodeId}
             onSelectNode={onSelectNode}
             onReplaceFile={onReplaceFile}
+            onRenameNode={onRenameNode}
             onDeleteNode={onDeleteNode}
             onMoveNode={onMoveNode}
             onDropExternalFiles={onDropExternalFiles}

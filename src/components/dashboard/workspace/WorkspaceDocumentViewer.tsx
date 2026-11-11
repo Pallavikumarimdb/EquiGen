@@ -23,6 +23,7 @@ export interface WorkspaceDocumentViewerProps {
   ticker: string;
   documentId: string;
   documentName: string;
+  customContent?: string;
   onClose?: () => void;
   onNavigateToCell?: (cellRef: string, sheet?: string) => void;
 }
@@ -39,6 +40,7 @@ export function WorkspaceDocumentViewer({
   ticker,
   documentId: _documentId,
   documentName,
+  customContent,
   onClose,
   onNavigateToCell,
 }: WorkspaceDocumentViewerProps) {
@@ -67,23 +69,23 @@ export function WorkspaceDocumentViewer({
   };
 
   const handleDownload = () => {
-    // Generate text/pdf simulation download
-    const blob = new Blob(
-      [
-        `=================================================================\n` +
+    const contentText = customContent
+      ? customContent
+      : `=================================================================\n` +
         `EQUIGEN GROUNDED RESEARCH ATTESTATION: ${documentName}\n` +
         `Company: ${ticker} | Ingestion Date: ${new Date().toISOString()}\n` +
         `Cryptographic Hash: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n` +
         `=================================================================\n\n` +
         `Official Filing Document extracted and indexed into EquiGen financial modeling engine.\n` +
-        `All tables and driver metrics have been reconciled with SEBI compliance standards.\n`
-      ],
-      { type: "text/plain" }
-    );
+        `All tables and driver metrics have been reconciled with SEBI compliance standards.\n`;
+
+    const blob = new Blob([contentText], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = documentName.replace(/\.pdf$/, ".txt").replace(/\.docx$/, ".txt");
+    a.download = customContent
+      ? documentName
+      : documentName.replace(/\.pdf$/, ".txt").replace(/\.docx$/, ".txt");
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -228,7 +230,9 @@ export function WorkspaceDocumentViewer({
                     {isPdf ? "STATUTORY EXCHANGE FILING SUBMISSION" : "INVESTMENT RESEARCH WORKING DRAFT"}
                   </div>
                   <h1 className="text-xl font-black text-[#1A1917] tracking-tight">
-                    {isResults
+                    {customContent
+                      ? documentName
+                      : isResults
                       ? `${profile.name.toUpperCase()} - STATEMENT OF CONSOLIDATED FINANCIAL RESULTS`
                       : isAnnualReport
                       ? `${profile.name.toUpperCase()} - INTEGRATED ANNUAL REPORT FY25 (FINANCIAL STATEMENTS)`
@@ -268,6 +272,23 @@ export function WorkspaceDocumentViewer({
                 )}
               </div>
 
+              {/* Custom Uploaded Document Content */}
+              {customContent ? (
+                <div className="space-y-3 text-[#1A1917]">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#7A7569]">
+                    Analyst Uploaded Research Document
+                  </h3>
+                  <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-[#2C2A26] bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl p-4 select-text">
+                    {searchQuery.trim()
+                      ? customContent
+                          .split("\n")
+                          .filter((line) => line.toLowerCase().includes(searchQuery.toLowerCase()))
+                          .join("\n") || `No lines matching "${searchQuery}"`
+                      : customContent}
+                  </pre>
+                </div>
+              ) : (
+                <>
               {/* Dynamic Content based on File */}
               {isResults && (
                 <div className="space-y-6 text-[#1A1917]">
@@ -450,6 +471,14 @@ export function WorkspaceDocumentViewer({
                     </div>
                   </div>
                 </div>
+              )}
+
+              {!isResults && !isAnnualReport && !isEvidence && !isThesis && (
+                <div className="p-6 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] text-xs text-[#59554A] leading-relaxed">
+                  <strong>{documentName}</strong> has been attached to the {ticker} workspace. Click <strong>Download</strong> above to inspect the original file, or jump to linked model cells on the right.
+                </div>
+              )}
+                </>
               )}
             </div>
 

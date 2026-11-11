@@ -17,6 +17,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Sparkles,
+  SlidersHorizontal,
+  Pencil,
 } from "lucide-react";
 import {
   WorkspaceFileSidebar,
@@ -27,7 +29,23 @@ import { WorkbookDiffViewer } from "../workspace/WorkbookDiffViewer";
 import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
 import { WorkspaceDocumentViewer } from "../workspace/WorkspaceDocumentViewer";
 import { WorkspaceCopilotDrawer } from "../workspace/WorkspaceCopilotDrawer";
-import { getWorkspaceVersions } from "@/lib/workspace/workspaceManager";
+import { WorkspaceCustomizeModal } from "../workspace/WorkspaceCustomizeModal";
+import {
+  getWorkspaceFileTree,
+  getWorkspaceConfig,
+  saveWorkspaceConfig,
+  resetWorkspaceConfig,
+  getWorkspaceTreeCustomization,
+  saveWorkspaceTreeCustomization,
+  resetWorkspaceTreeCustomization,
+  getWorkspaceNotes,
+  createWorkspaceNote,
+  updateWorkspaceNote,
+  deleteWorkspaceNote,
+  SECTOR_TEMPLATE_DEFINITIONS,
+  type WorkspaceConfig,
+  type WorkspaceNote,
+} from "@/lib/workspace/workspaceManager";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 
@@ -52,119 +70,6 @@ function getTickerColor(ticker: string): string {
   let hash = 0;
   for (let i = 0; i < ticker.length; i++) hash = (hash << 5) - hash + ticker.charCodeAt(i);
   return COLOR_CYCLE[Math.abs(hash) % COLOR_CYCLE.length];
-}
-
-function getStarterTemplateId(ticker: string): string {
-  if (typeof window !== "undefined") {
-    try {
-      const saved = localStorage.getItem(`equigen_starter_template_${ticker}`);
-      if (saved) return saved;
-    } catch (_e) {}
-  }
-  if (ticker === "HDFCBANK" || ticker === "ICICIBANK" || ticker === "SBIN") {
-    return "banking_residual_income";
-  }
-  return "3_statement_dcf";
-}
-
-function buildTree(ticker: string): FileTreeNode[] {
-  const versions = getWorkspaceVersions(ticker);
-  const templateId = getStarterTemplateId(ticker);
-
-  let modelName = `${ticker}_3Statement_DCF.xlsx`;
-  let sheetChildren: FileTreeNode[] = [
-    { id: `${ticker}-v1-pl`, name: "P&L", kind: "sheet" },
-    { id: `${ticker}-v1-bs`, name: "Balance Sheet", kind: "sheet" },
-    { id: `${ticker}-v1-cf`, name: "Cash Flow", kind: "sheet" },
-    { id: `${ticker}-v1-ass`, name: "Assumptions", kind: "sheet" },
-  ];
-
-  if (templateId === "banking_residual_income") {
-    modelName = `${ticker}_Banking_NBFC_Model.xlsx`;
-    sheetChildren = [
-      { id: `${ticker}-v1-pl`, name: "P&L (NII)", kind: "sheet" },
-      { id: `${ticker}-v1-bs`, name: "Balance Sheet", kind: "sheet" },
-      { id: `${ticker}-v1-cf`, name: "Asset Quality & Provisions", kind: "sheet" },
-      { id: `${ticker}-v1-ass`, name: "Assumptions", kind: "sheet" },
-    ];
-  } else if (templateId === "fmcg_brand_model") {
-    modelName = `${ticker}_FMCG_Brand_Model.xlsx`;
-    sheetChildren = [
-      { id: `${ticker}-v1-pl`, name: "P&L", kind: "sheet" },
-      { id: `${ticker}-v1-bs`, name: "Volume vs Pricing", kind: "sheet" },
-      { id: `${ticker}-v1-cf`, name: "Working Capital & OCF", kind: "sheet" },
-      { id: `${ticker}-v1-ass`, name: "Assumptions", kind: "sheet" },
-    ];
-  }
-
-  const modelChildren: FileTreeNode[] = [
-    {
-      id: `${ticker}-v1`,
-      name: modelName,
-      kind: "workbook",
-      version: "v1",
-      versionStatus: "baseline",
-      isTemplate: templateId !== "custom_upload",
-      children: sheetChildren,
-    },
-  ];
-
-  // Add all subsequent versions (v2, v3, v4, etc.)
-  versions
-    .filter((v) => v.versionNumber > 1)
-    .forEach((ver) => {
-      const vTag = ver.versionTag.toLowerCase();
-      modelChildren.push({
-        id: `${ticker}-${vTag}`,
-        name: ver.fileName || `${ticker}_Model_${vTag}.xlsx`,
-        kind: "workbook",
-        version: vTag,
-        versionStatus: ver.status,
-        modified: true,
-        children: [
-          { id: `${ticker}-${vTag}-pl`, name: "P&L", kind: "sheet", modified: true },
-          { id: `${ticker}-${vTag}-bs`, name: "Balance Sheet", kind: "sheet" },
-          { id: `${ticker}-${vTag}-cf`, name: "Cash Flow", kind: "sheet", modified: true },
-          { id: `${ticker}-${vTag}-ass`, name: "Assumptions", kind: "sheet", modified: true },
-        ],
-      });
-    });
-
-  return [
-    {
-      id: `${ticker}-models`,
-      name: "Models",
-      kind: "folder",
-      children: modelChildren,
-    },
-    {
-      id: `${ticker}-filings`,
-      name: "Filings",
-      kind: "folder",
-      children: [
-        { id: `${ticker}-f1`, name: "Q2FY26_Results.pdf", kind: "filing", updatedAt: "2025-10-15" },
-        { id: `${ticker}-f2`, name: "Annual_Report_FY25.pdf", kind: "filing", updatedAt: "2025-06-01" },
-      ],
-    },
-    {
-      id: `${ticker}-docs`,
-      name: "Research Docs",
-      kind: "folder",
-      children: [
-        { id: `${ticker}-d1`, name: `${ticker}_Thesis_Draft.docx`, kind: "doc" },
-        { id: `${ticker}-d2`, name: "Evidence_Pack.pdf", kind: "filing" },
-      ],
-    },
-    {
-      id: `${ticker}-notes`,
-      name: "Notes",
-      kind: "folder",
-      children: [
-        { id: `${ticker}-n1`, name: "Q2 Concall Notes", kind: "note" },
-        { id: `${ticker}-n2`, name: "Mgmt Meeting Oct'25", kind: "note" },
-      ],
-    },
-  ];
 }
 
 // ─── Sub-tab types ────────────────────────────────────────────────────────────
@@ -200,6 +105,7 @@ function WorkbookTab({
   activeNodeId,
   selectedVersion,
   selectedCellRef,
+  defaultWorkbookMode,
   workbookReloadKey,
   onAskAgent,
   onAskCopilot,
@@ -208,6 +114,7 @@ function WorkbookTab({
   activeNodeId: string | null;
   selectedVersion?: string;
   selectedCellRef?: string;
+  defaultWorkbookMode?: "grid" | "diff";
   workbookReloadKey?: number;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
@@ -221,6 +128,7 @@ function WorkbookTab({
       selectedSheet={selectedSheet}
       selectedVersion={version}
       selectedCellRef={selectedCellRef}
+      defaultWorkbookMode={defaultWorkbookMode}
       onAskAgent={onAskAgent}
       onAskCopilot={onAskCopilot}
     />
@@ -233,72 +141,53 @@ function ChangeLogTab({ ticker }: { ticker: string }) {
   return <ChangeLogTimeline ticker={ticker} />;
 }
 
-// ─── Notes sub-tab (Interactive Researcher Scratchpad) ─────────────────────────
+// ─── Notes sub-tab (Persistent Researcher Scratchpad) ─────────────────────────
 
-interface NoteEntry {
-  id: string;
-  title: string;
-  date: string;
-  content: string;
-  tags: string[];
-}
-
-function NotesTab({ ticker }: { ticker: string }) {
-  const isInfy = ticker === "INFY";
-  const [notes, setNotes] = useState<NoteEntry[]>(
-    isInfy
-      ? [
-          {
-            id: "n1",
-            title: "Q2 Concall Notes",
-            date: "Oct 15, 2025",
-            content:
-              "Management guided for cautious recovery in H2FY26. Attrition stable at 12.9%. Deal wins at $2.4B TCV for the quarter — sequential improvement. Large deal pipeline robust. Margin headwinds from wage hike cycle expected to ease by Q4FY26.",
-            tags: ["#concall", "#q2fy26", "#margins"],
-          },
-          {
-            id: "n2",
-            title: "Mgmt Meeting Oct '25",
-            date: "Oct 20, 2025",
-            content:
-              "CFO confident on medium-term margin trajectory. AI-led productivity gains being monetised from FY27E. Cloud migration wave still significant backlog. Refer to @Assumptions!B6 for calibrated margin assumption.",
-            tags: ["#mgmt-meet", "#margins", "#ai"],
-          },
-        ]
-      : [
-          {
-            id: "n-default",
-            title: `${ticker} Initial Thesis Note`,
-            date: "Oct 2025",
-            content: `Core research thesis for ${ticker}. Focus on multi-quarter return on equity compounding and balance sheet resilience.`,
-            tags: ["#thesis", "#fundamentals"],
-          },
-        ]
-  );
-
+function NotesTab({
+  ticker,
+  availableQuickTags,
+}: {
+  ticker: string;
+  availableQuickTags: string[];
+}) {
+  const [notes, setNotes] = useState<WorkspaceNote[]>(() => getWorkspaceNotes(ticker));
   const [newTitle, setNewTitle] = useState("");
   const [newContent, setNewContent] = useState("");
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editContent, setEditContent] = useState("");
 
-  const allTags = Array.from(new Set(notes.flatMap((n) => n.tags)));
+  useEffect(() => {
+    const syncNotes = () => setNotes(getWorkspaceNotes(ticker));
+    syncNotes();
+    window.addEventListener("equigen:workspace-updated", syncNotes);
+    return () => window.removeEventListener("equigen:workspace-updated", syncNotes);
+  }, [ticker]);
+
+  const allTags = Array.from(new Set([...availableQuickTags, ...notes.flatMap((n) => n.tags)]));
 
   const handleAddNote = () => {
     if (!newContent.trim()) return;
-    const detectedTags = (newContent.match(/#[a-zA-Z0-9_-]+/g) || ["#thesis"]);
-    const newEntry: NoteEntry = {
-      id: `note_${Date.now()}`,
-      title: newTitle.trim() || `${ticker} Research Note`,
-      date: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }),
-      content: newContent.trim(),
-      tags: detectedTags,
-    };
-    setNotes((prev) => [newEntry, ...prev]);
+    createWorkspaceNote(ticker, newTitle, newContent);
+    setNotes(getWorkspaceNotes(ticker));
     setNewTitle("");
     setNewContent("");
   };
 
+  const handleSaveEdit = (noteId: string) => {
+    if (!editContent.trim()) return;
+    updateWorkspaceNote(ticker, noteId, {
+      title: editTitle,
+      content: editContent,
+    });
+    setNotes(getWorkspaceNotes(ticker));
+    setEditingId(null);
+  };
+
   const handleDeleteNote = (id: string) => {
-    setNotes((prev) => prev.filter((n) => n.id !== id));
+    deleteWorkspaceNote(ticker, id);
+    setNotes(getWorkspaceNotes(ticker));
   };
 
   const filteredNotes = selectedTagFilter
@@ -341,34 +230,84 @@ function NotesTab({ ticker }: { ticker: string }) {
 
       {/* Existing Notes List */}
       <div className="space-y-3">
-        {filteredNotes.map((n) => (
-          <div key={n.id} className="bg-white border border-[#E3DFD5] rounded-2xl p-4 shadow-xs hover:border-[#1A1917] transition-all group">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-extrabold text-[#1A1917]">{n.title}</span>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#8C877D]">{n.date}</span>
-                <button
-                  onClick={() => handleDeleteNote(n.id)}
-                  className="opacity-0 group-hover:opacity-100 text-[#8C877D] hover:text-rose-600 transition-opacity p-0.5 rounded"
-                  title="Delete Note"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
+        {filteredNotes.map((n) => {
+          const isEditingThis = editingId === n.id;
+          return (
+            <div key={n.id} className="bg-white border border-[#E3DFD5] rounded-2xl p-4 shadow-xs hover:border-[#1A1917] transition-all group">
+              {isEditingThis ? (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="w-full text-xs font-extrabold text-[#1A1917] bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-[#E3DFD5] focus:outline-none focus:border-[#1A1917]"
+                  />
+                  <textarea
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    rows={3}
+                    className="w-full text-xs text-[#3A3632] bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-[#E3DFD5] focus:outline-none focus:border-[#1A1917]"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-[#7A7569] hover:text-[#1A1917] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveEdit(n.id)}
+                      className="px-3 py-1 bg-[#1A1917] text-white text-[11px] font-bold rounded-lg cursor-pointer flex items-center gap-1"
+                    >
+                      <Check className="w-3 h-3" />
+                      <span>Save</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-extrabold text-[#1A1917]">{n.title}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] text-[#8C877D]">{n.date}</span>
+                      <button
+                        onClick={() => {
+                          setEditingId(n.id);
+                          setEditTitle(n.title);
+                          setEditContent(n.content);
+                        }}
+                        className="opacity-0 group-hover:opacity-100 text-[#8C877D] hover:text-[#1A1917] transition-opacity p-0.5 rounded cursor-pointer"
+                        title="Edit Note"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteNote(n.id)}
+                        className="opacity-0 group-hover:opacity-100 text-[#8C877D] hover:text-rose-600 transition-opacity p-0.5 rounded cursor-pointer"
+                        title="Delete Note"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-[#3A3632] leading-relaxed whitespace-pre-wrap">{n.content}</p>
+                  <div className="flex gap-1.5 mt-2.5 flex-wrap">
+                    {n.tags.map((t) => (
+                      <span
+                        key={t}
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
-            <p className="text-xs text-[#3A3632] leading-relaxed whitespace-pre-wrap">{n.content}</p>
-            <div className="flex gap-1.5 mt-2.5">
-              {n.tags.map((t) => (
-                <span
-                  key={t}
-                  className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200"
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* New note input card */}
@@ -377,7 +316,7 @@ function NotesTab({ ticker }: { ticker: string }) {
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          placeholder={`Note Title (e.g. Q2 Concall Takeaways, Thesis Re-calibration)...`}
+          placeholder={`Note Title (e.g. Q2 Concall Takeaways, Channel Check, Thesis Re-calibration)...`}
           className="text-xs font-bold text-[#1A1917] placeholder-[#B5B0A6] bg-transparent focus:outline-none"
         />
         <textarea
@@ -388,9 +327,9 @@ function NotesTab({ ticker }: { ticker: string }) {
           className="w-full resize-none text-xs text-[#1A1917] placeholder-[#B5B0A6] bg-transparent focus:outline-none leading-relaxed"
           placeholder={`Add your thesis note for ${ticker}... (supports markdown, @Assumptions!B5 references, #tags)`}
         />
-        <div className="flex items-center justify-between pt-1 border-t border-[#F0EDE6]">
-          <div className="flex gap-1.5">
-            {["#thesis", "#mgmt-meet", "#concall", "#margins"].map((t) => (
+        <div className="flex items-center justify-between pt-1 border-t border-[#F0EDE6] gap-2 flex-wrap">
+          <div className="flex gap-1.5 flex-wrap">
+            {availableQuickTags.map((t) => (
               <button
                 key={t}
                 onClick={() => setNewContent((prev) => (prev ? `${prev} ${t}` : t))}
@@ -430,10 +369,21 @@ function CompanyWorkspace({
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
 }) {
-  const [activeSubTab, setActiveSubTab] = useState<SubTab>("workbook");
+  const [workspaceConfig, setWorkspaceConfig] = useState<WorkspaceConfig>(() =>
+    getWorkspaceConfig(ticker)
+  );
+  const [treeCustomization, setTreeCustomization] = useState(() =>
+    getWorkspaceTreeCustomization(ticker)
+  );
+  const [activeSubTab, setActiveSubTab] = useState<SubTab>(
+    () => getWorkspaceConfig(ticker).defaultSubTab
+  );
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<string>("diff");
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(
+    () => getWorkspaceConfig(ticker).defaultSidebarOpen
+  );
+  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [workbookReloadKey, setWorkbookReloadKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
@@ -441,11 +391,6 @@ function CompanyWorkspace({
     kind: "filing" | "doc";
   } | null>(null);
   const [selectedCellTarget, setSelectedCellTarget] = useState<{ cellRef: string; sheet?: string } | null>(null);
-  const [customFiles, setCustomFiles] = useState<FileTreeNode[]>([]);
-  const [customFolders, setCustomFolders] = useState<FileTreeNode[]>([]);
-  const [replacedNodes, setReplacedNodes] = useState<Record<string, { name: string; isTemplate: boolean; modified: boolean }>>({});
-  const [deletedNodeIds, setDeletedNodeIds] = useState<Set<string>>(new Set());
-  const [movedNodeMap, setMovedNodeMap] = useState<Record<string, string>>({});
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   // Embedded Copilot Drawer state
@@ -482,112 +427,33 @@ function CompanyWorkspace({
     setIsCopilotOpen(true);
   }, []);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const baseTree = useMemo(() => buildTree(ticker), [ticker, workbookReloadKey]);
-
   useEffect(() => {
+    const syncAll = () => {
+      setWorkspaceConfig(getWorkspaceConfig(ticker));
+      setTreeCustomization(getWorkspaceTreeCustomization(ticker));
+      setWorkbookReloadKey((k) => k + 1);
+    };
     const handleWorkspaceUpdate = (e: Event) => {
-      const custom = e as CustomEvent<{ ticker: string }>;
-      if (!custom.detail || custom.detail.ticker.toUpperCase() === ticker.toUpperCase()) {
-        setWorkbookReloadKey((k) => k + 1);
+      const custom = e as CustomEvent<{ ticker?: string }>;
+      if (!custom.detail?.ticker || custom.detail.ticker.toUpperCase() === ticker.toUpperCase()) {
+        syncAll();
       }
     };
     window.addEventListener("equigen:workspace-updated", handleWorkspaceUpdate);
-    window.addEventListener("storage", handleWorkspaceUpdate);
+    window.addEventListener("storage", syncAll);
     return () => {
       window.removeEventListener("equigen:workspace-updated", handleWorkspaceUpdate);
-      window.removeEventListener("storage", handleWorkspaceUpdate);
+      window.removeEventListener("storage", syncAll);
     };
   }, [ticker]);
 
-  // Dynamically merge replacements, custom files, moves, and custom folders into file tree
-  const tree = useMemo(() => {
-    const mapNode = (node: FileTreeNode): FileTreeNode | null => {
-      if (deletedNodeIds.has(node.id)) return null;
-
-      let current = { ...node };
-      if (replacedNodes[node.id]) {
-        current = {
-          ...current,
-          name: replacedNodes[node.id].name,
-          isTemplate: replacedNodes[node.id].isTemplate,
-          modified: replacedNodes[node.id].modified,
-        };
-      }
-
-      if (current.children) {
-        current.children = current.children
-          .map(mapNode)
-          .filter((n): n is FileTreeNode => n !== null);
-      }
-      return current;
-    };
-
-    // 1. Process base tree with deletions & replacements
-    const mappedBase = baseTree
-      .map(mapNode)
-      .filter((n): n is FileTreeNode => n !== null);
-
-    // 2. Gather all non-folder file items from baseTree and customFiles
-    const allFilesMap: Record<string, FileTreeNode> = {};
-    const collectFiles = (nodes: FileTreeNode[]) => {
-      nodes.forEach((n) => {
-        if (n.kind !== "folder") {
-          allFilesMap[n.id] = n;
-        } else if (n.children) {
-          collectFiles(n.children);
-        }
-      });
-    };
-    collectFiles(mappedBase);
-    collectFiles(customFiles.filter((f) => !deletedNodeIds.has(f.id)));
-
-    // 3. Prepare folders list
-    const folderList: FileTreeNode[] = mappedBase.map((f) => ({
-      ...f,
-      children: (f.children || []).filter((child) => !movedNodeMap[child.id]),
-    }));
-
-    const visibleCustomFolders = customFolders
-      .filter((f) => !deletedNodeIds.has(f.id))
-      .map((cf) => ({
-        ...cf,
-        children: [...(cf.children || [])],
-      }));
-
-    const allFolders = [...folderList, ...visibleCustomFolders];
-
-    // 4. Attach unmapped custom files to their natural folder
-    customFiles
-      .filter((f) => !deletedNodeIds.has(f.id) && !movedNodeMap[f.id])
-      .forEach((cf) => {
-        let dest = allFolders.find((folder) => {
-          if (folder.id.endsWith("-filings") && cf.kind === "filing") return true;
-          if (folder.id.endsWith("-docs") && cf.kind === "doc") return true;
-          if (folder.id.endsWith("-models") && cf.kind === "workbook") return true;
-          return false;
-        });
-        if (!dest && allFolders.length > 0) dest = allFolders[0];
-        if (dest) {
-          dest.children = dest.children || [];
-          dest.children.push(cf);
-        }
-      });
-
-    // 5. Place any moved nodes into their target folder
-    Object.entries(movedNodeMap).forEach(([nodeId, targetFolderId]) => {
-      const targetFolder = allFolders.find((f) => f.id === targetFolderId);
-      const nodeToMove = allFilesMap[nodeId];
-      if (targetFolder && nodeToMove && !deletedNodeIds.has(nodeId)) {
-        targetFolder.children = targetFolder.children || [];
-        if (!targetFolder.children.some((c) => c.id === nodeId)) {
-          targetFolder.children.push(nodeToMove);
-        }
-      }
-    });
-
-    return allFolders;
-  }, [baseTree, customFiles, customFolders, replacedNodes, deletedNodeIds, movedNodeMap]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tree: FileTreeNode[] = useMemo(() => getWorkspaceFileTree(ticker), [
+    ticker,
+    workbookReloadKey,
+    workspaceConfig,
+    treeCustomization,
+  ]);
 
   const hasAnyWorkbook = useMemo(() => {
     let found = false;
@@ -607,16 +473,10 @@ function CompanyWorkspace({
   }, [tree]);
 
   const handleRestoreStarterModel = () => {
-    setDeletedNodeIds((prev) => {
-      const next = new Set(prev);
-      baseTree.forEach((n) => {
-        if (n.kind === "workbook") next.delete(n.id);
-        n.children?.forEach((c) => {
-          if (c.kind === "workbook") next.delete(c.id);
-        });
-      });
-      return next;
-    });
+    const current = getWorkspaceTreeCustomization(ticker);
+    const cleanedDeleted = current.deletedNodeIds.filter((id) => !id.startsWith(`${ticker}-v`));
+    saveWorkspaceTreeCustomization(ticker, { deletedNodeIds: cleanedDeleted });
+    setTreeCustomization(getWorkspaceTreeCustomization(ticker));
     setWorkbookReloadKey((k) => k + 1);
   };
 
@@ -646,13 +506,48 @@ function CompanyWorkspace({
       isCustom: true,
       children: [],
     };
-    setCustomFolders((prev) => [...prev, newFolderNode]);
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      customFolders: [...current.customFolders, newFolderNode],
+    });
+    setTreeCustomization(next);
+  };
+
+  const handleRenameNode = (nodeId: string, newName: string) => {
+    const cleanName = newName.trim();
+    if (!cleanName) return;
+
+    // If renaming a note, also update the Note title itself
+    const notes = getWorkspaceNotes(ticker);
+    if (notes.some((n) => n.id === nodeId)) {
+      updateWorkspaceNote(ticker, nodeId, { title: cleanName });
+    }
+
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      renamedNodes: { ...current.renamedNodes, [nodeId]: cleanName },
+    });
+    setTreeCustomization(next);
+
+    if (activeDocument && activeDocument.id === nodeId) {
+      setActiveDocument((prev) => (prev ? { ...prev, name: cleanName } : null));
+    }
   };
 
   const handleDeleteNode = (nodeId: string) => {
-    setDeletedNodeIds((prev) => new Set([...prev, nodeId]));
-    setCustomFiles((prev) => prev.filter((f) => f.id !== nodeId));
-    setCustomFolders((prev) => prev.filter((f) => f.id !== nodeId));
+    const notes = getWorkspaceNotes(ticker);
+    if (notes.some((n) => n.id === nodeId)) {
+      deleteWorkspaceNote(ticker, nodeId);
+    }
+
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      deletedNodeIds: Array.from(new Set([...current.deletedNodeIds, nodeId])),
+      customFiles: current.customFiles.filter((f) => f.id !== nodeId),
+      customFolders: current.customFolders.filter((f) => f.id !== nodeId),
+    });
+    setTreeCustomization(next);
+
     if (activeNodeId === nodeId) {
       setActiveNodeId(null);
     }
@@ -663,10 +558,28 @@ function CompanyWorkspace({
   };
 
   const handleMoveNode = (sourceNodeId: string, targetFolderId: string) => {
-    setMovedNodeMap((prev) => ({
-      ...prev,
-      [sourceNodeId]: targetFolderId,
-    }));
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      movedNodeMap: { ...current.movedNodeMap, [sourceNodeId]: targetFolderId },
+    });
+    setTreeCustomization(next);
+  };
+
+  const ingestUploadedNonExcelContent = async (nodeId: string, file: File) => {
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (["txt", "md", "csv", "json"].includes(ext)) {
+      try {
+        const text = await file.text();
+        const current = getWorkspaceTreeCustomization(ticker);
+        const next = saveWorkspaceTreeCustomization(ticker, {
+          customDocContents: {
+            ...current.customDocContents,
+            [nodeId]: text.slice(0, 50000),
+          },
+        });
+        setTreeCustomization(next);
+      } catch (_e) {}
+    }
   };
 
   const handleDropExternalFiles = async (targetFolderId: string, files: FileList | File[]) => {
@@ -681,9 +594,7 @@ function CompanyWorkspace({
           ? "workbook"
           : ext === "pdf"
           ? "filing"
-          : ext === "docx" || ext === "doc"
-          ? "doc"
-          : "filing";
+          : "doc";
 
       const newNode: FileTreeNode = {
         id: newId,
@@ -693,33 +604,53 @@ function CompanyWorkspace({
         added: true,
       };
 
-      setCustomFiles((prev) => [...prev, newNode]);
-      setMovedNodeMap((prev) => ({ ...prev, [newId]: targetFolderId }));
+      const current = getWorkspaceTreeCustomization(ticker);
+      const next = saveWorkspaceTreeCustomization(ticker, {
+        customFiles: [...current.customFiles, newNode],
+        movedNodeMap: { ...current.movedNodeMap, [newId]: targetFolderId },
+      });
+      setTreeCustomization(next);
+
+      if (kind === "workbook") {
+        try {
+          const { persistUploadedExcelToWorkspace } = await import("../workspace/excelParser");
+          await persistUploadedExcelToWorkspace(ticker, file);
+          setWorkbookReloadKey((k) => k + 1);
+          setActiveNodeId(newId);
+          setActiveSubTab("workbook");
+        } catch (err) {
+          console.error("Failed to parse dropped excel:", err);
+        }
+      } else {
+        await ingestUploadedNonExcelContent(newId, file);
+      }
     }
   };
 
   const handleReplaceFile = async (nodeId: string, file: File) => {
-    setReplacedNodes((prev) => ({
-      ...prev,
-      [nodeId]: {
-        name: file.name,
-        isTemplate: false,
-        modified: true,
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      replacedNodes: {
+        ...current.replacedNodes,
+        [nodeId]: {
+          name: file.name,
+          isTemplate: false,
+          modified: true,
+        },
       },
-    }));
+    });
+    setTreeCustomization(next);
 
     if (file.name.endsWith(".xlsx") || file.name.endsWith(".xls")) {
       try {
-        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
-        const parsed = await parseExcelFileToSheets(file);
-        if (typeof window !== "undefined") {
-          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(parsed));
-          localStorage.setItem(`equigen_starter_template_${ticker}`, "custom_upload");
-        }
+        const { persistUploadedExcelToWorkspace } = await import("../workspace/excelParser");
+        await persistUploadedExcelToWorkspace(ticker, file);
         setWorkbookReloadKey((k) => k + 1);
       } catch (err) {
         console.error("Failed to parse custom uploaded excel:", err);
       }
+    } else {
+      await ingestUploadedNonExcelContent(nodeId, file);
     }
   };
 
@@ -734,9 +665,7 @@ function CompanyWorkspace({
         ? "workbook"
         : ext === "pdf"
         ? "filing"
-        : ext === "docx" || ext === "doc"
-        ? "doc"
-        : "filing";
+        : "doc";
 
     const newNode: FileTreeNode = {
       id: newId,
@@ -746,29 +675,69 @@ function CompanyWorkspace({
       added: true,
     };
 
-    setCustomFiles((prev) => [...prev, newNode]);
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      customFiles: [...current.customFiles, newNode],
+    });
+    setTreeCustomization(next);
 
     if (kind === "workbook") {
       try {
-        const { parseExcelFileToSheets } = await import("../workspace/excelParser");
-        const parsed = await parseExcelFileToSheets(file);
-        if (typeof window !== "undefined") {
-          localStorage.setItem(`equigen_excel_grid_${ticker}`, JSON.stringify(parsed));
-          localStorage.setItem(`equigen_starter_template_${ticker}`, "custom_upload");
-        }
+        const { persistUploadedExcelToWorkspace } = await import("../workspace/excelParser");
+        await persistUploadedExcelToWorkspace(ticker, file);
         setWorkbookReloadKey((k) => k + 1);
         setActiveNodeId(newId);
         setActiveSubTab("workbook");
       } catch (err) {
         console.error("Failed to parse uploaded excel:", err);
       }
-    } else if (kind === "filing" || kind === "doc") {
+    } else {
+      await ingestUploadedNonExcelContent(newId, file);
       setActiveDocument({ id: newId, name: file.name, kind });
       setActiveSubTab("viewer");
     }
 
     if (uploadInputRef.current) uploadInputRef.current.value = "";
   };
+
+  const handleSaveWorkspaceConfig = (updates: Partial<WorkspaceConfig>) => {
+    const saved = saveWorkspaceConfig(ticker, updates);
+    setWorkspaceConfig(saved);
+    if (
+      (activeSubTab === "changelog" && !saved.visibleTabs.changelog) ||
+      (activeSubTab === "notes" && !saved.visibleTabs.notes)
+    ) {
+      setActiveSubTab("workbook");
+    }
+    setWorkbookReloadKey((k) => k + 1);
+  };
+
+  const handleResetWorkspaceDefaults = () => {
+    const defaults = resetWorkspaceConfig(ticker);
+    const freshTree = resetWorkspaceTreeCustomization(ticker);
+    setWorkspaceConfig(defaults);
+    setTreeCustomization(freshTree);
+    setIsSidebarOpen(defaults.defaultSidebarOpen);
+    setActiveSubTab(defaults.defaultSubTab);
+    setWorkbookReloadKey((k) => k + 1);
+  };
+
+  const visibleSubTabs = SUB_TABS.filter((tab) => {
+    if (tab.id === "changelog") return workspaceConfig.visibleTabs.changelog;
+    if (tab.id === "notes") return workspaceConfig.visibleTabs.notes;
+    return true;
+  });
+
+  const activeTemplateMeta =
+    SECTOR_TEMPLATE_DEFINITIONS[workspaceConfig.sectorTemplate] ||
+    SECTOR_TEMPLATE_DEFINITIONS["3_statement_dcf"];
+
+  const currencyLabel =
+    workspaceConfig.currencyUnit === "INR_Lakhs"
+      ? "₹ Lakhs"
+      : workspaceConfig.currencyUnit === "USD_Mn"
+      ? "$ Mn"
+      : "₹ Cr";
 
   return (
     <div className="flex-1 flex overflow-hidden">
@@ -777,7 +746,7 @@ function CompanyWorkspace({
         type="file"
         ref={uploadInputRef}
         onChange={handleSidebarUpload}
-        accept=".xlsx,.xls,.pdf,.docx,.doc"
+        accept=".xlsx,.xls,.pdf,.docx,.doc,.txt,.md,.csv,.json"
         className="hidden"
       />
 
@@ -798,6 +767,7 @@ function CompanyWorkspace({
           onUploadFile={() => uploadInputRef.current?.click()}
           onCreateFolder={handleCreateFolder}
           onReplaceFile={handleReplaceFile}
+          onRenameNode={handleRenameNode}
           onDeleteNode={handleDeleteNode}
           onMoveNode={handleMoveNode}
           onDropExternalFiles={handleDropExternalFiles}
@@ -807,8 +777,8 @@ function CompanyWorkspace({
       {/* Right: sub-tab content */}
       <div className="flex-1 flex flex-col overflow-hidden bg-[#FAF8F5]">
         {/* Sub-tab bar with Sidebar Toggle */}
-        <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white">
-          <div className="flex items-center gap-0.5">
+        <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-0.5 shrink-0">
             <button
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               className="mr-2 p-1.5 rounded-lg text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] transition-all cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
@@ -821,7 +791,7 @@ function CompanyWorkspace({
               )}
             </button>
 
-            {SUB_TABS.map((tab) => (
+            {visibleSubTabs.map((tab) => (
               <button
                 key={tab.id}
                 id={`workspace-subtab-${ticker.toLowerCase()}-${tab.id}`}
@@ -839,7 +809,7 @@ function CompanyWorkspace({
               </button>
             ))}
 
-            {/* Active Document Viewer Tab (shown when a PDF or DOCX is opened) */}
+            {/* Active Document Viewer Tab (shown when a PDF, DOCX, MD, or TXT is opened) */}
             {activeDocument && (
               <button
                 id={`workspace-subtab-${ticker.toLowerCase()}-doc`}
@@ -869,11 +839,24 @@ function CompanyWorkspace({
             )}
           </div>
 
-          <div className="flex items-center gap-2 pr-2">
+          <div className="flex items-center gap-1.5 pr-1 shrink-0 pb-1">
+            <button
+              type="button"
+              onClick={() => setIsCustomizeOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-[#E3DFD5] bg-[#FAF8F5] hover:bg-[#EFECE6] hover:border-[#1A1917] text-[#1A1917] transition-all cursor-pointer whitespace-nowrap"
+              title={`Customize model template (${activeTemplateMeta.shortLabel}), units (${currencyLabel}), folders, and layout`}
+            >
+              <SlidersHorizontal className="w-3 h-3 text-indigo-600" />
+              <span className="hidden md:inline">{activeTemplateMeta.shortLabel}</span>
+              <span className="text-[10px] font-mono text-[#7A7569] hidden lg:inline">
+                · {currencyLabel}
+              </span>
+            </button>
+
             <button
               id={`workspace-copilot-toggle-${ticker.toLowerCase()}`}
               onClick={() => setIsCopilotOpen(!isCopilotOpen)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
                 isCopilotOpen
                   ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
                   : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs"
@@ -886,7 +869,7 @@ function CompanyWorkspace({
                 ⌘J
               </kbd>
             </button>
-            <div className="text-[11px] text-[#8C877D] font-mono hidden sm:block">
+            <div className="text-[11px] text-[#8C877D] font-mono hidden xl:block whitespace-nowrap">
               {ticker} · {activeSubTab.toUpperCase()}
             </div>
           </div>
@@ -901,6 +884,7 @@ function CompanyWorkspace({
                 activeNodeId={activeNodeId}
                 selectedVersion={selectedVersion}
                 selectedCellRef={selectedCellTarget?.cellRef}
+                defaultWorkbookMode={workspaceConfig.defaultWorkbookMode}
                 workbookReloadKey={workbookReloadKey}
                 onAskAgent={(query) => {
                   handleAskCopilot(query);
@@ -944,6 +928,7 @@ function CompanyWorkspace({
               ticker={ticker}
               documentId={activeDocument.id}
               documentName={activeDocument.name}
+              customContent={treeCustomization.customDocContents[activeDocument.id]}
               onClose={() => {
                 setActiveDocument(null);
                 setActiveSubTab("workbook");
@@ -955,7 +940,9 @@ function CompanyWorkspace({
             />
           )}
           {activeSubTab === "changelog" && <ChangeLogTab ticker={ticker} />}
-          {activeSubTab === "notes" && <NotesTab ticker={ticker} />}
+          {activeSubTab === "notes" && (
+            <NotesTab ticker={ticker} availableQuickTags={workspaceConfig.researchTags} />
+          )}
         </div>
       </div>
 
@@ -969,6 +956,19 @@ function CompanyWorkspace({
         activeCellRef={selectedCellTarget?.cellRef}
         pendingPrompt={copilotPrompt}
         onClearPendingPrompt={() => setCopilotPrompt(null)}
+      />
+
+      {/* Workspace Customization Modal */}
+      <WorkspaceCustomizeModal
+        isOpen={isCustomizeOpen}
+        ticker={ticker}
+        companyName={name}
+        config={workspaceConfig}
+        existingFolderNames={tree.filter((n) => n.kind === "folder").map((n) => n.name)}
+        onClose={() => setIsCustomizeOpen(false)}
+        onSaveConfig={handleSaveWorkspaceConfig}
+        onCreateFolder={handleCreateFolder}
+        onResetWorkspaceDefaults={handleResetWorkspaceDefaults}
       />
     </div>
   );

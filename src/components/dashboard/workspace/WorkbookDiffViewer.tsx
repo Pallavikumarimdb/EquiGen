@@ -24,7 +24,7 @@ import {
   ChevronDown,
   Tag,
 } from "lucide-react";
-import { parseExcelFileToSheets } from "./excelParser";
+import { persistUploadedExcelToWorkspace } from "./excelParser";
 import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 import { InteractiveExcelGrid } from "./InteractiveExcelGrid";
 import {
@@ -1793,6 +1793,7 @@ interface WorkbookDiffViewerProps {
   selectedSheet?: string;
   selectedVersion?: string;
   selectedCellRef?: string;
+  defaultWorkbookMode?: "grid" | "diff";
   onSelectSheet?: (sheet: string) => void;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
@@ -1805,6 +1806,7 @@ export function WorkbookDiffViewer({
   selectedSheet,
   selectedVersion,
   selectedCellRef,
+  defaultWorkbookMode,
   onSelectSheet,
   onAskAgent,
   onAskCopilot,
@@ -1915,8 +1917,18 @@ export function WorkbookDiffViewer({
 
   // Primary Workspace View: "excel_grid" (real multi-column modeling) vs "diff_review" (side-by-side reconciliation PR review)
   const [workbookMode, setWorkbookMode] = useState<"excel_grid" | "diff_review">(
-    selectedVersion && selectedVersion !== "diff" ? "diff_review" : "excel_grid"
+    (selectedVersion && selectedVersion !== "diff") || defaultWorkbookMode === "diff"
+      ? "diff_review"
+      : "excel_grid"
   );
+
+  useEffect(() => {
+    if (selectedVersion && selectedVersion !== "diff") {
+      setWorkbookMode("diff_review");
+    } else if (defaultWorkbookMode) {
+      setWorkbookMode(defaultWorkbookMode === "diff" ? "diff_review" : "excel_grid");
+    }
+  }, [defaultWorkbookMode, selectedVersion]);
 
   const [diffMode, setDiffMode] = useState<string>("diff");
 
@@ -2092,7 +2104,7 @@ export function WorkbookDiffViewer({
     if (!file) return;
 
     try {
-      const parsedSheets = await parseExcelFileToSheets(file);
+      const { parsedSheets } = await persistUploadedExcelToWorkspace(ticker, file);
 
       if (Object.keys(parsedSheets).length > 0) {
         setSheetsData(parsedSheets);
@@ -2101,9 +2113,6 @@ export function WorkbookDiffViewer({
         setCommitSuccessBanner(
           `Successfully imported "${file.name}" (${Object.keys(parsedSheets).length} worksheets loaded)`
         );
-        try {
-          localStorage.setItem(`equigen_workbook_${ticker}`, JSON.stringify(parsedSheets));
-        } catch (_e) {}
       } else {
         alert("No readable worksheets found in this Excel file.");
       }
