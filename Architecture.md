@@ -321,28 +321,36 @@ The engine analyzes historical touchpoints where the stock reached extreme bands
 
 ---
 
-## 🏢 Unified Institutional Workspace & Presentation Layer
+## 🏢 Workspace-First Institutional OS & Presentation Layer
 
-Rather than splitting research across fragmented, persona-gated screens, EquiGen adopts a **Unified Institutional Workspace** ([UnifiedReportView.tsx]):
+EquiGen organizes coverage around a persistent **Workspace-First OS** (`WorkspaceView.tsx`, `UnifiedReportView.tsx`) pairing live deterministic models, diff review, immutable change logs, and embedded copilot workflows:
 
-1. **Investment Committee (IC) Memo & Variant Perception**:
+1. **Interactive Multi-Version Workbook & Diff Viewer** (`WorkbookDiffViewer.tsx`, `/api/workspace/[ticker]`):
+   - Single-line horizontally scrollable toolbar (`overflow-x-auto no-scrollbar`) with portal-anchored version selector (`v1`, `v2`, `v3`, ...) and File dropdowns so long multi-year version histories never crowd or clip controls.
+   - Switches seamlessly between **Interactive Excel Grid** and **AI Diff Review**, supporting `Values` vs `fx` formula display, sheet/changed-cell filtering, pairwise version variance, and SEBI supervisory **Accept / Reject** sign-off.
+2. **Embedded Workspace AI Copilot Drawer** (`WorkspaceCopilotDrawer.tsx`, `src/lib/ai/central-client.ts`):
+   - Directly embedded in the workspace alongside active spreadsheets and change logs, with 1-click proposal inspection and application (`/api/workspace/[ticker]/proposal`).
+   - Grounded via `buildReportContextMarkdown` across 11 structured context sections: company summary, recommendation, 5-year audited financials, forensic health scores, DCF/working-capital drivers, SWOT/risks, concall transcripts & guidance, **5W Immutable SEBI RA Audit Ledger** (`formatWorkspaceChangelogMarkdown`), and active multi-statement sheet state (`formatWorkspaceModelSummaryMarkdown`).
+3. **Immutable 5W Change Log** (`workspaceManager.ts`):
+   - Cryptographically SHA-256 hash-chained audit ledger recording **Who** (analyst + SEBI Reg No), **What** (metric & old→new delta), **Why** (trigger + filing reference + citation), **When** (timestamp), and **Where** (sheet + cell coordinate), exposed uniformly to the UI, Copilot, and MCP.
+4. **Investment Committee (IC) Memo & Variant Perception**:
    - 1-click clipboard-exportable IC memorandum containing rating, target price, CMP, upside, downside protection, quality score, and scenario targets.
    - Explicit contrast between **Market Consensus Expectation** and **EquiGen Variant Perception (Contrarian View)**.
-2. **Interactive 3-Statement DCF Modeler** ([ScenarioModeler.tsx]):
+5. **Interactive 3-Statement DCF Modeler** ([ScenarioModeler.tsx]):
    - Unified KPI header strip with formatted Indian numbers (`formatCrores`).
    - Fast scenario presets: Consensus Base, Bull (+16% Rev), Bear (7% Rev), and Working Capital Stress (+30d DSO).
    - Sub-tabbed views: *Model Drivers & Working Capital*, *5Y Projected Statements*, and *Valuation Sensitivity Grid*.
-3. **Interactive Valuation Bands Chart** ([ValuationBandsChart.tsx]):
+6. **Interactive Valuation Bands Chart** ([ValuationBandsChart.tsx]):
    - Interactive SVG charting of stock prices against $\pm 1\sigma, \pm 2\sigma$ corridors.
    - Switchers for P/E vs EV/EBITDA, 3Y vs 5Y horizons, and Price (₹) vs Multiples (x).
-4. **Forensic Accounting & Quality Audit** ([ForensicAuditCard.tsx]):
+7. **Forensic Accounting & Quality Audit** ([ForensicAuditCard.tsx]):
     - Overall Quality Health Score (0-100) and Risk Classification (LOW / MODERATE / HIGH / **NOT ASSESSED**).
     - Cash Flow Quality (CFO/PAT ratio and CFO-PAT divergence).
     - Accrual Quality — **single-factor accrual indicator**, explicitly *not* the 8-variable Beneish M-Score. The full model needs receivables, depreciation, SG&A and prior-year comparatives for all eight variables (DSRI, GMI, AQI, SGI, DEPI, SGAI, LVGI, TATA); Indian exchange disclosures available to this system do not carry them. The output is labelled `single_factor_accrual_indicator` with `isBeneishMScore: false` so a consumer cannot mistake it.
     - Solvency Structure — the **Altman Z-Score factor form** (Z = 1.2·X1 + 1.4·X2 + 3.3·X3 + 0.6·X4 + 0.999·X5), computed only when all five factors are disclosed. Retained earnings and total liabilities are required; they are never estimated. When any factor is missing the metric reports `not_assessed` and names the missing items.
     - Governance & Capital Allocation Audit (Promoter pledging, institutional holding, audit qualification flags).
     - **Coverage disclosure**: every metric that could not be computed is listed with its reason, and a company with no verifiable inputs reports `NOT ASSESSED` rather than a clean score. Absence of evidence is never rendered as a pass.
-5. **Regulatory Certification & SEBI RA Sign-Off** ([SignoffModal.tsx]):
+8. **Regulatory Certification & SEBI RA Sign-Off** ([SignoffModal.tsx]):
    - Reviewer identity stamping, SEBI registration number validation (`INH...`), and cryptographic audit trail.
 
 ---
@@ -521,12 +529,12 @@ flowchart TD
 - **Continuous Evaluation**: Following each earnings release or price movement, claims are classified as **Intact**, **Drifting**, or **Broken** based on empirical evidence, creating an immutable history of variant perception.
 
 ### 8. Model Context Protocol (MCP) Server
-- **Tool Exporter** (`src/lib/mcp/server.ts`, `/api/mcp`): Implements the standard Model Context Protocol (JSON-RPC 2.0), enabling external AI assistants (ChatGPT, Claude Desktop, Cursor) and internal agents to work directly inside EquiGen:
+- **Tool Exporter** (`src/lib/mcp/server.ts`, `/api/mcp`): Implements the standard Model Context Protocol (JSON-RPC 2.0), exposing 17 tools so external AI assistants (ChatGPT, Claude Desktop, Cursor) and internal agents have complete access to EquiGen's models, 5W change log, workspace, and report sections:
   * **Institutional Valuation**: `valuation_engine` (deterministic 3-statement DCF & Banking P/BV-RoE), `variance_check` (actuals vs estimates variance), and `compliance_check` (SEBI Research Analysts Regulations 2014 rules).
-  * **Workspace Lifecycle**: `workspace_list_versions`, `workspace_create_version` (SHA-256 chained versions), `workspace_accept_version` (SEBI RA formal sign-off), `workspace_reject_version` (rollback to prior baseline).
+  * **Workspace Lifecycle**: `workspace_list_versions`, `workspace_create_version` (SHA-256 chained versions), `workspace_accept_version` (SEBI RA formal sign-off), `workspace_reject_version` (rollback to prior baseline), `workspace_get_overview` (360-degree workspace snapshot).
   * **Interactive Spreadsheets**: `workspace_read_model` (sheets, cell ranges, formulas, and citations), `workspace_update_cell` (in-place spreadsheet cell mutation).
   * **Pairwise Variance & Proposals**: `workspace_compare_versions` (pairwise diffs across any two versions, cell changes, and driver proposals).
-  * **Audit Provenance & Workspace Environment**: `workspace_get_changelog` (immutable cryptographic audit ledger), `workspace_get_evidence_pack` (statutory filing excerpts), `workspace_list_files` (workspace file hierarchy), and `workspace_manage_notes` (analyst thesis notes).
+  * **5W Audit Provenance, Evidence & Report Sections**: `workspace_get_changelog` (immutable SHA-256 audit ledger with Who/What/Why/When/Where provenance), `workspace_query_audit_trail` (filterable 5W audit search by ticker, cell, metric, version, or actor), `workspace_get_evidence_pack` (statutory filing excerpts), `report_get_data` (section-filtered institutional report data: summary, financials, valuation, forensic, concall, disclosures, SWOT), `workspace_list_files` (workspace file hierarchy), and `workspace_manage_notes` (analyst thesis notes).
 
 ---
 
@@ -536,6 +544,10 @@ flowchart TD
 * **`User`**: User accounts with role-based permissions (`admin`, `analyst`, `reviewer` with SEBI registration numbers).
 * **`UserSession`**: Live tenant sessions carrying JWT expiration and revocation checkpoints.
 * **`ApiKey`**: AES-256-GCM encrypted provider API keys (`groq`, `openai`, `anthropic`, `openrouter`) tied to organizations.
+* **`TenantApiKey`**: Tenant-scoped API keys (`eq_live_...` SHA-256 hashed) with rate limits and scopes for programmatic/MCP access.
+* **`CompanyWorkspace`**: Persistent ticker workspace container (`orgId`, `ticker`, `currentVersion`, `activeModelId`).
+* **`ModelVersion`**: Snapshots of deterministic `workbookJson`, target price, WACC, `ModelChangeDetail[]` diffs, and SHA-256 `recordHash`/`previousHash` chain.
+* **`WorkspaceProposal`**: AI Copilot and Swarm cell modification proposals (`pending`, `approved`, `rejected`) awaiting analyst sign-off.
 * **`CoverageCompany`**: Company coverage universe (ticker, company name, BSE scrip code, NSE symbol, ISIN, sector, active monitoring flag).
 * **`MarketEvent`**: Shared exchange announcements and corporate filings scraped from BSE/NSE with category, headline, PDF link, and criticality score.
 * **`EventState`**: Tenant-scoped status of market events (`new`, `read`, `dismissed`, `converted_to_note`).

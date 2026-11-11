@@ -1,6 +1,6 @@
 # ⚡ EquiGen — Autonomous AI Equity Research Analyst
 
-[![Next.js](https://img.shields.io/badge/Next.js-15.1.11-black?style=flat-square&logo=next.js)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-15.5.28-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Autonomous Agents](https://img.shields.io/badge/Architecture-Multi--Agent%20Swarm-emerald?style=flat-square)](./Architecture.md)
 [![LLMs](https://img.shields.io/badge/LLMs-Groq%20%7C%20OpenRouter%20%7C%20Ollama%20%7C%20Claude%20%7C%20OpenAI-orange?style=flat-square)](./Architecture.md#llm-multi-provider-architecture--model-hub)
@@ -55,10 +55,12 @@
 * **Altman Z-Score**: Requires **all five** factors disclosed. If any is missing it reports `not_assessed` and names the missing items rather than substituting default values and printing a published zone threshold.
 * **Governance Flags**: Promoter pledging percentages, contingent liabilities vs net worth, and auditor opinion. Auditor quality reads **"Not Assessed"** when no report text is available — never a default of "Clean".
 
-### 6. 🏢 Unified Institutional Workspace & 1-Click IC Memo
-* **Consolidated Workspace**: Seamlessly integrates Executive Thesis, 3-Statement DCF Modeler, 5-Year Financials, Forensic Audit, and Regulatory Disclosures in one unified view.
-* **Compliance Audit Trail**: A governance record of the SEBI audit, reviewer actions and state transitions is available alongside the draft.
-* **SEBI RA (2014) Digital Sign-Off**: Mandatory statutory disclosures and analyst certification stamp.
+### 6. 🏢 Workspace-First Institutional OS & 1-Click IC Memo
+* **Persistent Multi-Version Workspace**: Dedicated `CompanyWorkspace` per ticker combining an Interactive Excel Grid, Multi-Statement Diff Review, Immutable Change Log, and Research Notes in a single workspace-first view (`WorkspaceView.tsx`, `WorkbookDiffViewer.tsx`).
+* **Compact Scrollable Toolbar & Version Management**: Supports multi-year version histories (`v1`, `v2`, `v3`, ...) with a single-line horizontally scrollable model toolbar, portal-anchored version selector and file menus, pairwise cell diffs, `Values` / `fx` formula toggling, and Accept/Reject supervisory sign-off workflows.
+* **Embedded AI Copilot Drawer**: Integrated `WorkspaceCopilotDrawer` grounded across all active report sections, multi-statement sheets, and the 5W audit ledger (`buildReportContextMarkdown`), allowing analysts to inspect cell diffs and apply model driver proposals in 1 click.
+* **Reliable 5W Change Log (Who, What, Why, When, Where)**: Every model revision, cell edit, version acceptance/rejection, and filing trigger is cryptographically SHA-256 hash-chained with complete 5W provenance and accessible to both the UI Copilot and external MCP clients.
+* **Consolidated Living Report & IC Memo**: Integrates Executive Thesis, 3-Statement DCF Modeler, 5-Year Financials, Forensic Audit, Concall Guidance, and Regulatory Disclosures with SEBI RA (2014) digital sign-off.
 
 ### 7. 📄 Publication-Grade PDF Engine
 * **A4 Print Layout**: Generates institutional A4 research notes with executive summaries, DCF valuation grids, concall highlights, and SEBI certification blocks.
@@ -111,12 +113,11 @@
 * **Living Thesis Ledger**: Tracks discrete thesis claims (`ThesisClaim`) across research updates, automatically evaluating them as **Intact**, **Drifting**, or **Broken** against new filings and price action.
 * **Interactive What-If Scenario Rerun**: Reruns multi-scenario valuations with custom driver deltas (`/api/what-if`), logging every estimate change and rationale into the audit trail.
 * **Excel Round-Trip Importer**: Re-imports offline Excel spreadsheets modified by analysts (`/api/excel/import`), validating driver bounds and calculating parameter diffs without data drift.
-* **Full-Stack Workspace MCP Server (`/api/mcp`)**: Exposes EquiGen's entire institutional engine and interactive workspace to external AI copilots (ChatGPT, Claude Desktop, Cursor) via the standard Model Context Protocol (MCP) JSON-RPC 2.0 protocol:
-  * **Deterministic Modeling**: `valuation_engine` (3-statement DCF & Banking P/BV-RoE), `variance_check` (beat/miss bps deltas), `compliance_check` (SEBI RA 2014 regulatory audit).
-  * **Multi-Version Workspace Management**: `workspace_list_versions`, `workspace_create_version`, `workspace_accept_version` (SEBI supervisory sign-off), `workspace_reject_version` (rollback to prior baseline).
-  * **Interactive Spreadsheets**: `workspace_read_model` (inspect P&L, Balance Sheet, Cash Flow, Assumptions with formulas & citations), `workspace_update_cell` (in-place cell mutation with audit reasons).
-  * **Pairwise Variance & Diff**: `workspace_compare_versions` (cell diffs, formulas, variance %, target price variance, driver proposals).
-  * **Governance & Provenance**: `workspace_get_changelog` (immutable SHA-256 hash chains), `workspace_get_evidence_pack` (statutory filing excerpts & DRHP quotes).
+* **Full-Stack Workspace MCP Server (`/api/mcp`)**: Exposes 17 tools covering EquiGen's deterministic engines, interactive workspace, 5W change log, and full report data to external AI copilots (ChatGPT, Claude Desktop, Cursor) via the Model Context Protocol (MCP) JSON-RPC 2.0 protocol:
+  * **Deterministic Modeling & Compliance**: `valuation_engine` (3-statement DCF & Banking P/BV-RoE), `variance_check` (beat/miss bps deltas), `compliance_check` (SEBI RA 2014 regulatory audit).
+  * **Multi-Version Workspace Management**: `workspace_list_versions`, `workspace_create_version`, `workspace_accept_version` (SEBI supervisory sign-off), `workspace_reject_version` (rollback to prior baseline), `workspace_get_overview` (360-degree workspace snapshot).
+  * **Interactive Spreadsheets & Diffs**: `workspace_read_model` (inspect P&L, Balance Sheet, Cash Flow, DCF Valuation, Assumptions with formulas & citations), `workspace_update_cell` (in-place cell mutation with audit reasons), `workspace_compare_versions` (cell diffs, formulas, target price variance, driver proposals).
+  * **5W Governance, Evidence & Report Sections**: `workspace_get_changelog` (immutable SHA-256 hash chains with 5W provenance), `workspace_query_audit_trail` (search/filter 5W change log by ticker, cell, metric, version, or actor), `workspace_get_evidence_pack` (statutory filing excerpts & DRHP quotes), `report_get_data` (complete institutional report sections: summary, financials, valuation, forensic, concall, disclosures, SWOT).
   * **Workspace Environment**: `workspace_list_files` (workspace file tree), `workspace_manage_notes` (read, create, and delete tagged thesis notes).
 
 ---
@@ -234,7 +235,7 @@ npm install -g pnpm
 | Command | Description |
 | :--- | :--- |
 | `pnpm run dev` | Starts Next.js development server with hot module reload on port 3000. |
-| `pnpm test` / `pnpm test:unit` | Runs the Vitest unit & integration suite (54 files, 512 tests, 100% pass rate). |
+| `pnpm test` / `pnpm test:unit` | Runs the Vitest unit & integration suite (83 files, 687 tests, 100% pass rate). |
 | `pnpm test:e2e` | Runs the Playwright end-to-end suite (needs Postgres + a browser). |
 | `pnpm typecheck` | Runs `tsc --noEmit`. |
 | `pnpm run build` | Builds the production Next.js bundle. |
@@ -294,7 +295,7 @@ authenticated by provider signature rather than a session.
 | `/api/variance-forecast` | `GET`, `POST` | Computes beat/miss actuals against model forecasts with mathematical provenance. |
 | `/api/what-if` | `POST` | Reruns valuations with driver deltas, returning target price diffs and audit logs. |
 | `/api/excel/import` | `POST` | Round-trip Excel re-import, validating parameter ranges and calculating diffs. |
-| `/api/mcp` | `GET`, `POST` | Model Context Protocol JSON-RPC 2.0 endpoint exposing deterministic models, SEBI compliance, and complete workspace capabilities (multi-version management, cell edits, pairwise diffs, sign-off/rollback, changelog, and notes) to external AI copilots (ChatGPT, Claude Desktop, Cursor). |
+| `/api/mcp` | `GET`, `POST` | Model Context Protocol JSON-RPC 2.0 endpoint exposing 17 tools covering deterministic models, SEBI compliance, complete workspace lifecycle (versions, cells, diffs, sign-off/rollback, notes), 5W change log queries, and full report section access to ChatGPT, Claude Desktop, and Cursor. |
 | `/api/extract` | `POST` | Submits a document for assisted extraction. |
 | `/api/extract/status` | `GET` | Progress and checkpoints of an extraction job (owner-scoped). |
 | `/api/extract/batch` | `GET`, `POST` | Submits and monitors a multi-document batch. |
@@ -308,6 +309,8 @@ authenticated by provider signature rather than a session.
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
+| `/api/workspace/[ticker]` | `GET`, `POST` | Fetches/auto-initializes a persistent `CompanyWorkspace` and commits SHA-256 hash-chained `ModelVersion` snapshots. |
+| `/api/workspace/[ticker]/proposal` | `POST`, `PATCH` | Submits and approves/rejects AI Copilot or Swarm cell modification proposals (`WorkspaceProposal`). |
 | `/api/history` | `GET`, `POST`, `DELETE` | Report list, draft save, delete. Status is **not** writable here. |
 | `/api/audit` | `GET` | Immutable audit trail for a report the caller owns. |
 | `/api/settings/org` | `GET`, `PATCH` | Organisation profile (admin only for writes). |

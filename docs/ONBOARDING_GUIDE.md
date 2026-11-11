@@ -38,19 +38,20 @@ EquiGen is the compliance-grade research workflow for Indian equity analysts: **
 
 ---
 
-## 4. Step 3: Link Your Baseline Model & Excel Export (3 Minutes)
+## 4. Step 3: Link Your Baseline Model, Workspace & Excel Export (3 Minutes)
 
-1. Select your covered company and open the **Modeling Studio**.
-2. Review the pre-populated deterministic 3-statement financial model (Income Statement, Working Capital, Capex/PPE, Debt Schedule, Cash Flow, Balance Sheet, and DCF).
-3. **Export Live-Formula Excel Workbook:**
-   - Click **Export Model (.xlsx)**.
+1. Select your covered company and open the **Workspace** (`Workbook`, `Change Log`, and `Notes` tabs).
+2. Switch between **Interactive Excel Grid** and **AI Diff Review** from the compact scrollable toolbar, toggle between `Values` and `fx` formulas, and manage multi-year model versions (`v1`, `v2`, `v3`, ...) via the version dropdown.
+3. Open the embedded **Copilot** drawer to query live 5-year financials, concall transcripts, and the 5W SHA-256 audit log, or apply AI driver proposals in 1 click.
+4. **Export Live-Formula Excel Workbook:**
+   - Click **File -> Export (.xlsx)**.
    - The generated workbook includes Wall Street / Dalal Street standard formatting:
      - **Assumptions Sheet:** Blue editable cells (`vol_growth`, `pricing_growth`, `base_ebitda_margin`, `tax_rate`, `wacc`).
      - **3-Statement Sheets:** 100% live formula linkage referencing the Assumptions sheet.
      - **Compliance Gate:** Embedded SEBI Attestation sheet with SHA-256 cryptographic hash.
-4. **Excel Round-Trip (W10-1):**
+5. **Excel Round-Trip (W10-1):**
    - Edit driver assumptions in Excel offline.
-   - Upload the modified file via the **Re-Import Excel** button or `/api/excel/import`.
+   - Upload the modified file via **File -> Upload Excel** or `/api/excel/import`.
    - EquiGen validates parameter bounds, calculates the field-level diff, and instantly projects the new Target Price.
 
 ---
@@ -100,10 +101,12 @@ If your research desk utilizes Claude Desktop, Cursor, or internal Python agents
 }
 ```
 
-### Available MCP Tools:
-- `valuation_engine`: Runs deterministic 3-statement DCF or Banking P/BV-RoE models.
-- `variance_check`: Computes exact beat/miss variance against estimates.
-- `compliance_check`: Verifies report text against SEBI RA 2014 rules.
+### Available MCP Tools (17 Tools):
+- **Deterministic Modeling & Compliance**: `valuation_engine`, `variance_check`, `compliance_check`
+- **Multi-Version Workspace Lifecycle**: `workspace_list_versions`, `workspace_create_version`, `workspace_accept_version`, `workspace_reject_version`, `workspace_get_overview`
+- **Interactive Spreadsheets & Pairwise Diffs**: `workspace_read_model`, `workspace_update_cell`, `workspace_compare_versions`
+- **5W Audit Provenance, Evidence & Full Report Access**: `workspace_get_changelog`, `workspace_query_audit_trail` (filterable by ticker, cell, metric, version, or actor), `workspace_get_evidence_pack`, `report_get_data` (summary, financials, valuation, forensic, concall, disclosures, SWOT)
+- **Workspace Environment**: `workspace_list_files`, `workspace_manage_notes`
 
 ---
 

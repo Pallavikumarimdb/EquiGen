@@ -38,7 +38,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
 
   // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Workspace)
   const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "workspace">(initialViewMode);
-  const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("split");
+  const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("chat");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
   const [isSignoffOpen, setIsSignoffOpen] = useState(false);
@@ -1258,7 +1258,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
                   setActiveViewMode("workspace");
                 }}
                 onOpenAgentStudio={(tab) => {
-                  setAgentStudioTab(tab || "excel");
+                  setAgentStudioTab(tab || "chat");
                   setActiveViewMode("agent");
                   syncUrl(activeReportId, "agent");
                 }}

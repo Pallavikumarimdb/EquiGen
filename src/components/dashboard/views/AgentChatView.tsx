@@ -73,7 +73,7 @@ export function AgentChatView({
   status,
   onPlanComplete,
   onStopAgent,
-  initialStudioTab = "split",
+  initialStudioTab = "chat",
   onDownloadPdf: _onDownloadPdf,
   onDownloadExcel: _onDownloadExcel,
   onDownloadDocx: _onDownloadDocx,
@@ -113,18 +113,52 @@ export function AgentChatView({
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [userScrolledUp, setUserScrolledUp] = useState(false);
+
+  const cleanPlanId = reportId ? reportId.replace(/^rep_/, "") : "";
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rawReportData = reportData as any;
+  const effectiveJobId = cleanPlanId.startsWith("job_")
+    ? cleanPlanId
+    : rawReportData?.jobId || rawReportData?.planId || cleanPlanId;
+
+  const isFirstAgentRunning =
+    status === "running" ||
+    status === "pending" ||
+    (status === "approved" && !rawReportData?.approvedAt && !reportData?.executiveSummary);
+
+  const userToggledStudioRef = useRef(false);
+  const prevFirstAgentRunningRef = useRef(isFirstAgentRunning);
+
   const [studioView, setStudioView] = useState<"split" | "chat">(() => {
-    if (initialStudioTab === "chat") return "chat";
-    return "split";
+    if (isFirstAgentRunning) return "split";
+    if (initialStudioTab === "split" || initialStudioTab === "pipeline") return "split";
+    return "chat";
   });
 
   useEffect(() => {
-    if (initialStudioTab === "chat") {
-      setStudioView("chat");
-    } else {
-      setStudioView("split");
+    userToggledStudioRef.current = false;
+  }, [reportId]);
+
+  useEffect(() => {
+    const wasRunning = prevFirstAgentRunningRef.current;
+    prevFirstAgentRunningRef.current = isFirstAgentRunning;
+
+    if (isFirstAgentRunning) {
+      if (!wasRunning) {
+        userToggledStudioRef.current = false;
+        setStudioView("split");
+      } else if (!userToggledStudioRef.current) {
+        setStudioView("split");
+      }
+      return;
     }
-  }, [initialStudioTab]);
+
+    if (wasRunning && !userToggledStudioRef.current) {
+      setStudioView("chat");
+    } else if (!userToggledStudioRef.current) {
+      setStudioView(initialStudioTab === "split" || initialStudioTab === "pipeline" ? "split" : "chat");
+    }
+  }, [isFirstAgentRunning, initialStudioTab]);
 
   useEffect(() => {
     if (pendingPrompt && pendingPrompt.trim()) {
@@ -144,13 +178,6 @@ export function AgentChatView({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatScrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  const cleanPlanId = reportId ? reportId.replace(/^rep_/, "") : "";
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rawReportData = reportData as any;
-  const effectiveJobId = cleanPlanId.startsWith("job_")
-    ? cleanPlanId
-    : rawReportData?.jobId || rawReportData?.planId || cleanPlanId;
 
   const rec = reportData?.recommendation;
   const tp = rec?.targetPrice ?? null;
@@ -178,22 +205,22 @@ export function AgentChatView({
 
   // Live execution pipeline tracking state
   const [liveStepIndex, setLiveStepIndex] = useState<number>(() => {
-    if (status === "completed" || status === "published") return 6;
+    if (status === "completed" || status === "published" || (status === "approved" && !isFirstAgentRunning)) return 6;
     if (typeof rawReportData?.stepIndex === "number" && rawReportData.stepIndex > 0) {
       return rawReportData.stepIndex;
     }
-    return status === "running" || status === "pending" || status === "approved" ? 1 : 0;
+    return isFirstAgentRunning ? 1 : 0;
   });
   const [liveStepMessage, setLiveStepMessage] = useState<string>("");
 
   // Sync stepIndex when status or report changes
   useEffect(() => {
-    if (status === "completed" || status === "published") {
+    if (status === "completed" || status === "published" || (status === "approved" && !isFirstAgentRunning)) {
       setLiveStepIndex(6);
-    } else if (status === "running" || status === "pending" || status === "approved") {
+    } else if (isFirstAgentRunning) {
       setLiveStepIndex((prev) => (prev > 0 ? prev : 1));
     }
-  }, [status, reportId]);
+  }, [status, reportId, isFirstAgentRunning]);
 
   // Keyboard shortcut: Escape stops AI generation mid-stream
   useEffect(() => {
@@ -958,7 +985,10 @@ export function AgentChatView({
           <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-lg border border-[#DDD9CE] text-xs font-semibold">
             <button
               type="button"
-              onClick={() => setStudioView("chat")}
+              onClick={() => {
+                userToggledStudioRef.current = true;
+                setStudioView("chat");
+              }}
               className={`px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
                 studioView === "chat"
                   ? "bg-[#1A1917] text-white font-bold shadow-xs"
@@ -970,13 +1000,16 @@ export function AgentChatView({
             </button>
             <button
               type="button"
-              onClick={() => setStudioView("split")}
+              onClick={() => {
+                userToggledStudioRef.current = true;
+                setStudioView((prev) => (prev === "split" ? "chat" : "split"));
+              }}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
                 studioView === "split"
                   ? "bg-[#1A1917] text-white font-bold shadow-xs"
                   : "text-[#59554A] hover:text-[#1A1917]"
               }`}
-              title="Side-by-side with Agent Milestones & Execution Stream"
+              title="Toggle Agent Milestones & Execution Stream"
             >
               <Activity className={`w-3.5 h-3.5 ${studioView === "split" ? "text-amber-400" : "text-amber-600"}`} />
               <span className="hidden sm:inline">Agent Stream</span>
@@ -999,10 +1032,10 @@ export function AgentChatView({
         {/* ── Chat View Column (Visible in 'chat' and 'split' modes) ────────── */}
         {(studioView === "chat" || studioView === "split") && (
           <div
-            className={`flex flex-col h-full min-h-0 overflow-hidden bg-[#FFFFFF] ${
+            className={`flex-col h-full min-h-0 overflow-hidden bg-[#FFFFFF] ${
               studioView === "split"
-                ? "w-full lg:w-[46%] xl:w-[44%] border-r border-[#E3DFD5]"
-                : "w-full"
+                ? "hidden lg:flex lg:w-[46%] xl:w-[44%] border-r border-[#E3DFD5]"
+                : "flex w-full"
             }`}
           >
             {/* Message Stream */}
@@ -1411,7 +1444,7 @@ export function AgentChatView({
 
         {/* ── Right Column: Connected Agent Execution Stream & Milestones ──────── */}
         {studioView === "split" && (
-          <div className="hidden lg:flex flex-col h-full min-h-0 overflow-hidden bg-[#FAF8F5] flex-1 min-w-0">
+          <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[#FAF8F5] flex-1 min-w-0">
             <div className="h-full flex flex-col min-h-0 overflow-hidden">
               {/* Milestones Overview Header */}
               <div className="p-3 bg-white border-b border-[#E3DFD5] space-y-2 shrink-0">
@@ -1421,7 +1454,7 @@ export function AgentChatView({
                     {isUploadJob ? "Document AI Extraction Pipeline" : "Autonomous Research Milestones"}
                   </span>
                   <span className="text-emerald-800 font-mono">
-                    {status === "running" || status === "pending" || status === "approved"
+                    {isFirstAgentRunning
                       ? `Executing (Step ${liveStepIndex}/6)...`
                       : "6/6 Completed"}
                   </span>
