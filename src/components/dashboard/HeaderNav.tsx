@@ -207,20 +207,8 @@ export function HeaderNav({
         </div>
       </div>
 
-      {/* ── Right: Sign-Off, New Coverage & Profile ───────────────────── */}
+      {/* ── Right: New Coverage & Profile ───────────────────────────────── */}
       <div className="flex items-center gap-2.5">
-        {/* SEBI Compliance Sign-off Button (shown when report or model is active) */}
-        {hasActiveReport && onOpenSignoff && (
-          <button
-            onClick={onOpenSignoff}
-            className="h-10 flex items-center gap-1.5 px-3 bg-white hover:bg-[#FAF8F5] text-[#1A1917] border border-[#DDD9CE] hover:border-[#1A1917] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer whitespace-nowrap"
-            title="SEBI RA Regulation 19/20 Sign-off & Audit Seal"
-          >
-            <Shield className="w-3.5 h-3.5 text-emerald-600" />
-            <span className="hidden sm:inline">Sign-Off</span>
-          </button>
-        )}
-
         {/* Primary Action Button: Launch Research / Add Coverage */}
         <button
           onClick={onOpenNewResearch}
