@@ -17,6 +17,15 @@ import { EquityResearchData } from "@/types";
 import { useConversationManager } from "@/hooks/useConversationManager";
 import { FormattedChatMessage } from "../shared/FormattedChatMessage";
 import {
+  ChatDiffProposalCard,
+  ChatMemoryNoticePill,
+  ChatToolStepsBar,
+} from "../shared/ChatDiffProposalCard";
+import {
+  AgentMemoryPopover,
+  LiveWorkspaceContextBar,
+} from "../shared/AgentMemoryPopover";
+import {
   createWorkspaceVersion,
   getWorkspaceVersions,
   ModelChangeDetail,
@@ -28,6 +37,7 @@ interface WorkspaceCopilotDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   reportData?: EquityResearchData | null;
+  onUpdateReportData?: (updated: EquityResearchData) => void;
   reportId?: string | null;
   activeSheet?: string;
   activeCellRef?: string;
@@ -42,6 +52,7 @@ export function WorkspaceCopilotDrawer({
   isOpen,
   onClose,
   reportData,
+  onUpdateReportData,
   reportId,
   activeSheet,
   activeCellRef,
@@ -49,13 +60,19 @@ export function WorkspaceCopilotDrawer({
   onClearPendingPrompt,
   onApplyProposal,
 }: WorkspaceCopilotDrawerProps) {
-  const sessionId = `ws_copilot_${ticker.toLowerCase()}`;
+  const sessionId = reportId ? reportId.replace(/^rep_/, "") : `ws_${ticker.toLowerCase()}`;
 
   const {
     activeThread: messages,
+    memories,
+    liveTelemetry,
     isStreaming,
     sendPrompt,
     stopGeneration,
+    applyPatch,
+    undoPatch,
+    dismissPatch,
+    refreshMemories,
     clearHistory: handleClearHistory,
   } = useConversationManager({
     sessionId,
@@ -63,7 +80,7 @@ export function WorkspaceCopilotDrawer({
     companyName,
     ticker,
     reportData,
-    storagePrefix: "equigen_workspace_copilot",
+    onUpdateReportData,
   });
 
   const [input, setInput] = useState("");
@@ -172,6 +189,11 @@ export function WorkspaceCopilotDrawer({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <AgentMemoryPopover
+            ticker={ticker}
+            memories={memories}
+            onRefresh={refreshMemories}
+          />
           <button
             onClick={handleClearHistory}
             className="p-2 text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] rounded-lg transition-colors cursor-pointer"
@@ -193,16 +215,18 @@ export function WorkspaceCopilotDrawer({
       <div className="px-5 py-2.5 bg-[#F1EFEA] border-b border-[#E3DFD5] flex items-center justify-between text-[11px] text-[#59554A]">
         <div className="flex items-center gap-2 truncate">
           <FileSpreadsheet className="w-3.5 h-3.5 text-[#7A7569] shrink-0" />
-          <span className="font-semibold text-[#1A1917]">{activeSheet || "P&L"}</span>
-          {activeCellRef && (
+          <span className="font-semibold text-[#1A1917]">
+            {liveTelemetry?.activeSheetName || activeSheet || "P&L"}
+          </span>
+          {(liveTelemetry?.selectedRange || activeCellRef) && (
             <span className="font-mono bg-white px-2 py-0.5 rounded border border-[#D5D0C3] text-[#1A1917] font-bold text-[10px]">
-              {activeCellRef}
+              {liveTelemetry?.selectedRange || activeCellRef}
             </span>
           )}
         </div>
         <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          Model Aware
+          Shared Thread · Live
         </span>
       </div>
 
@@ -228,7 +252,24 @@ export function WorkspaceCopilotDrawer({
                     : "bg-white border border-[#E3DFD5] text-[#1A1917] rounded-tl-none shadow-2xs"
                 }`}
               >
+                {!isUser && <ChatMemoryNoticePill notice={node.memoryNotice} />}
+                {!isUser && <ChatToolStepsBar toolEvents={node.toolEvents} />}
                 <FormattedChatMessage content={node.content} isUser={isUser} />
+
+                {/* Interactive Diff Confirmation Cards with One-Click Undo */}
+                {!isUser && node.workspacePatches && node.workspacePatches.length > 0 && (
+                  <div className="space-y-2">
+                    {node.workspacePatches.map((patch) => (
+                      <ChatDiffProposalCard
+                        key={patch.id}
+                        patch={patch}
+                        onApply={() => applyPatch(node.id, patch.id)}
+                        onUndo={() => undoPatch(node.id, patch.id)}
+                        onDismiss={() => dismissPatch(node.id, patch.id)}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 {/* Inline Proposals from Agent Tools */}
                 {node.appliedChanges && node.appliedChanges.length > 0 && (
@@ -366,6 +407,7 @@ export function WorkspaceCopilotDrawer({
 
       {/* ── Input Box & Controls ──────────────────────────────────────── */}
       <div className="p-3 bg-white border-t border-[#E3DFD5] shrink-0">
+        <LiveWorkspaceContextBar telemetry={liveTelemetry} memoryCount={memories.length} />
         <form onSubmit={handleSubmit} className="relative">
           <textarea
             ref={textareaRef}

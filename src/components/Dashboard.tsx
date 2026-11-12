@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { HeaderNav } from "./dashboard/HeaderNav";
 import { CoverageSidebar } from "./dashboard/CoverageSidebar";
@@ -38,6 +38,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
 
   // Navigation & Primary View Mode (Report vs Agent vs Screener vs Events vs Workspace)
   const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "workspace">(initialViewMode);
+  const userSelectedViewRef = useRef(false);
+  const hasHydratedHistoryRef = useRef(false);
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("chat");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
@@ -281,8 +283,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
         return [...running, ...nonRunning];
       });
 
-      // If activeReportId is set and this is a background sync/refetch
-      if (activeReportId && !isInitial) {
+      // If activeReportId is set and this is a background sync/refetch (or auth re-run after first hydration)
+      if (activeReportId && (!isInitial || hasHydratedHistoryRef.current)) {
         const cleanActiveId = activeReportId.replace(/^rep_/, "");
         const existing = uniqueItems.find(
           (i) => i.id === activeReportId || i.id.replace(/^rep_/, "") === cleanActiveId || i.id === `rep_${cleanActiveId}`
@@ -409,8 +411,11 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
           setReviewerName(targetItem.reviewerName || user?.name || "");
           setSebiRegNo(targetItem.sebiRegNo || user?.sebiRegNo || "");
           setApprovedAt(targetItem.approvedAt || null);
-          setActiveViewMode(targetMode);
-          syncUrl(cleanTargetId, targetMode);
+          hasHydratedHistoryRef.current = true;
+          if (!userSelectedViewRef.current) {
+            setActiveViewMode(targetMode);
+            syncUrl(cleanTargetId, targetMode);
+          }
         } else {
           const isCurrentlyBusy =
             activeReportStatus === "running" ||
@@ -1106,6 +1111,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   );
 
   const handleViewModeChange = (mode: "report" | "agent" | "screener" | "events" | "workspace") => {
+    userSelectedViewRef.current = true;
     setActiveViewMode(mode);
     if (activeReportId) {
       syncUrl(activeReportId, mode);
@@ -1218,6 +1224,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
               initialTicker={resolvedTicker || undefined}
               initialCompanyName={resolvedCompany || undefined}
               coverageHistory={history}
+              reportData={reportData}
+              onUpdateReportData={handleUpdateReportData}
               onOpenNewResearch={() => setIsNewResearchOpen(true)}
               onSelectCompany={(tickerSelected, nameSelected) => {
                 setActiveTicker(tickerSelected);

@@ -64,6 +64,10 @@ import {
 } from "./excelParser";
 import { isDarkHexColor } from "./excelOoxmlUtils";
 import { ExcelChartsPanel } from "./ExcelChartsPanel";
+import {
+  recordTelemetryCellEdit,
+  updateLiveWorkspaceTelemetry,
+} from "@/lib/workspace/liveWorkspaceTelemetry";
 
 const MAX_UNDO_STEPS = 30;
 const DEFAULT_ROW_HEIGHT = 23;
@@ -364,6 +368,51 @@ export function InteractiveExcelGrid({
     return { c1, c2, r1, r2, isMulti: c1 !== c2 || r1 !== r2 };
   }, [selectionAnchor, selectedCol, selectedRow]);
 
+  // Broadcast real-time grid telemetry (active sheet, range, cells, charts, version) to AI Chat & Copilot
+  useEffect(() => {
+    if (!ticker) return;
+    const rangeLabel = selectionBounds.isMulti
+      ? `${indexToExcelCol(selectionBounds.c1)}${selectionBounds.r1}:${indexToExcelCol(selectionBounds.c2)}${selectionBounds.r2}`
+      : selectedCoord;
+
+    const previewCells: Array<{
+      coord: string;
+      value: string | number | undefined;
+      formula?: string;
+      numFmt?: string;
+      fillHex?: string;
+    }> = [];
+
+    for (let r = selectionBounds.r1; r <= selectionBounds.r2 && previewCells.length < 40; r++) {
+      for (let c = selectionBounds.c1; c <= selectionBounds.c2 && previewCells.length < 40; c++) {
+        const coord = `${indexToExcelCol(c)}${r}`;
+        const cell = currentSheet.data?.[coord];
+        if (!cell && selectionBounds.isMulti) continue;
+        previewCells.push({
+          coord,
+          value: cell?.value,
+          formula: cell?.formula,
+          numFmt: cell?.numFmt,
+          fillHex: cell?.bgColor,
+        });
+      }
+    }
+
+    updateLiveWorkspaceTelemetry(ticker, {
+      activeVersionTag: versionKey || "v2",
+      activeSubTab: "workbook",
+      activeSheetName,
+      selectedRange: rangeLabel,
+      selectedCellValues: previewCells,
+      activeSheetCharts: (currentSheet.charts || []).map((ch) => ({
+        id: ch.id,
+        title: ch.title,
+        type: ch.type,
+        categoriesRef: ch.series?.[0]?.categoriesFormula,
+      })),
+    });
+  }, [ticker, versionKey, activeSheetName, selectionBounds, selectedCoord, currentSheet.data, currentSheet.charts]);
+
   // Sync formula bar when selection changes
   useEffect(() => {
     const cell = currentSheet.data?.[selectedCoord];
@@ -599,6 +648,14 @@ export function InteractiveExcelGrid({
         try {
           localStorage.setItem(storageKey, JSON.stringify(newWb));
         } catch (_e) {}
+
+        recordTelemetryCellEdit(
+          ticker,
+          activeSheetName,
+          coord,
+          currentCell.value != null ? String(currentCell.value) : "",
+          String(computedValue)
+        );
 
         return newWb;
       });

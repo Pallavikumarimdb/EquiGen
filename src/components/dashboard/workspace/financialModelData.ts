@@ -223,7 +223,7 @@ export function getWorkbookStorageKey(ticker: string, versionKey?: string): stri
   return `equigen_excel_grid_${ticker}_ver_${norm}`;
 }
 
-function findWorkbookSheetKey(workbook: ExcelWorkbookModel | undefined, rawName: string): string {
+export function findWorkbookSheetKey(workbook: ExcelWorkbookModel | undefined, rawName: string): string {
   if (!workbook) return "";
   const clean = rawName.trim().replace(/^'|'$/g, "");
   return (

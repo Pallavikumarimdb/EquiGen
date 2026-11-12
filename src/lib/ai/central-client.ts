@@ -7,11 +7,27 @@
  * and graceful fallback ladders.
  */
 
-import { SystemMessage, HumanMessage, AIMessage } from "@langchain/core/messages";
+import {
+  SystemMessage,
+  HumanMessage,
+  AIMessage,
+  AIMessageChunk,
+  ToolMessage,
+  BaseMessage,
+} from "@langchain/core/messages";
 import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { createLangChainChatModel } from "./langchain-service";
 import { fetchNewsAndFilings, NewsArticle } from "./tools/news-search-tool";
-import { compactConversationHistory } from "./context-compactor";
+import { compactAndPersistSessionSummary } from "./context-compactor";
+import { assembleChatContext } from "./context-assembler";
+import { createWorkspaceChatTools } from "./tools/workspace-chat-tools";
+import { LoopSafetyGuard } from "./loop-safety";
+import { AgentMemoryRecord, formatAgentMemoriesMarkdown } from "./memory/agent-memory";
+import {
+  formatLiveTelemetryMarkdown,
+  LiveWorkspacePayload,
+  WorkspacePatchProposal,
+} from "../workspace/liveWorkspaceTelemetry";
 import {
   formatWorkspaceChangelogMarkdown,
   formatWorkspaceModelSummaryMarkdown,
@@ -45,6 +61,14 @@ export interface CentralizedChatRequest {
   reportData?: any;
   // Live browser workspace snapshot (uploaded Excel workbooks, sheets, file tree, notes, 5W changelog)
   workspaceContext?: string;
+  // Durable memory, session compaction & real-time screen telemetry
+  sessionId?: string;
+  orgId?: string;
+  userId?: string;
+  memories?: AgentMemoryRecord[];
+  rollingSummary?: string | null;
+  liveWorkspace?: LiveWorkspacePayload;
+  enableTools?: boolean;
 }
 
 export interface CentralizedChatResponse {
@@ -270,6 +294,12 @@ export function buildInstitutionalSystemPrompt(req: CentralizedChatRequest): str
     } catch (_e) {}
   }
 
+  const telemetryBlock = req.liveWorkspace?.telemetry
+    ? formatLiveTelemetryMarkdown(req.liveWorkspace.telemetry)
+    : "";
+  const memoryBlock =
+    req.memories && req.memories.length > 0 ? formatAgentMemoriesMarkdown(req.memories) : "";
+
   const companyContextBlock = company
     ? `Context of Active Company:
 - Company: ${company}${ticker}
@@ -284,7 +314,7 @@ export function buildInstitutionalSystemPrompt(req: CentralizedChatRequest): str
 ${companyContextBlock}
 - Audience Persona: ${persona}
 
-${reportContextMarkdown ? `\n======================================================\n[FULL ACTIVE REPORT DATA CONTEXT & METRICS]:\n${reportContextMarkdown}\n======================================================\n` : ""}${liveWorkspaceBlock ? `\n======================================================\n[LIVE USER WORKSPACE, UPLOADED EXCEL MODELS, FILE TREE & AUDIT CONTEXT]:\n${liveWorkspaceBlock}\n======================================================\n` : ""}
+${memoryBlock ? `\n======================================================\n[PERSISTENT ANALYST & WORKSPACE MEMORY]:\n${memoryBlock}\n======================================================\n` : ""}${telemetryBlock ? `\n======================================================\n[REAL-TIME LIVE SCREEN TELEMETRY]:\n${telemetryBlock}\n======================================================\n` : ""}${reportContextMarkdown ? `\n======================================================\n[FULL ACTIVE REPORT DATA CONTEXT & METRICS]:\n${reportContextMarkdown}\n======================================================\n` : ""}${liveWorkspaceBlock ? `\n======================================================\n[LIVE USER WORKSPACE, UPLOADED EXCEL MODELS, FILE TREE & AUDIT CONTEXT]:\n${liveWorkspaceBlock}\n======================================================\n` : ""}
 
 Guidelines:
 1. Answer all analytical, financial, accounting, macroeconomic, valuation, and company-specific questions with extreme depth, accuracy, and clarity.
@@ -318,10 +348,11 @@ Guidelines:
    - When users ask to view the financial model, modify cells, or test what-if assumptions, explain the key statements and valuation drivers, and guide them to inspect or edit the interactive cells in the Workspace.
    - NEVER invent, hallucinate, or insert generic dummy homepages (e.g. do NOT output generic "bseindia.com" or "moneycontrol.com" homepages).
    - If no external web sources were retrieved (such as for pure valuation math, WACC formula explanations, or internal report updates), state that the analysis is based on the active report's internal financial model and do not attach unvisited web URLs.
-9. DIRECT STRUCTURED MARKDOWN OUTPUT ONLY (STRICTLY NO TOOL CALLS):
-   - You MUST NEVER invoke or output external tool calls, functions, or execution commands (such as "web.run", browsing actions, or JSON tool syntax).
-   - All necessary web research, company filings, and market news context have already been fetched and provided to you directly as reference text.
-   - Formulate your entire answer directly as comprehensive institutional markdown text with clear headings, analysis, and tables.
+9. NATIVE WORKSPACE & FINANCIAL TOOLS (NO EXTERNAL BROWSER HALLUCINATION):
+   - Use your bound EquiGen workspace tools (\`workspace_list_structure\`, \`workspace_read_range\`, \`workspace_search_cells\`, \`workspace_read_document\`, \`workspace_get_audit_trail\`, \`valuation_engine\`, \`variance_check\`, \`memory_save\`, \`memory_forget\`) whenever exact cells, wide columns, formulas, documents, or memories are needed instead of guessing.
+   - Whenever the user asks to edit Excel cells, create a chart, save a research note, or update report fields/target price, call the corresponding \`propose_*\` tool (\`propose_excel_cell_edits\`, \`propose_excel_chart\`, \`propose_workspace_note\`, \`propose_report_updates\`) so the analyst receives a live Diff Confirmation Card with one-click Undo.
+   - Do NOT invent external web browsing commands (such as \`web.run\`) or fabricated URLs; all retrieved news references are provided in context when present.
+   - Present final answers cleanly in institutional markdown with exact citations and tables.
 10. Immutable SEBI RA 5W Audit Trail & Change Log Governance:
    - You have full, transparent, real-time access to the company's Immutable SEBI RA Change Log and Active Financial Model (Sections 10 & 11).
    - When an analyst, supervisor, or user asks "Who changed [metric] and why?", "What changed between v2 and v3?", "Why was Jio ARPU or WACC updated?", "Show me the audit trail / change history", or "Verify cryptographic provenance / SEBI compliance":
@@ -337,16 +368,72 @@ Guidelines:
 export type ChatStreamEvent =
   | { type: "meta"; modelUsed: string; source: "groq" | "openai" | "openrouter" | "ollama" | "anthropic" | "fallback_synthesis"; visitedUrls: string[] }
   | { type: "delta"; text: string }
+  | { type: "tool_start"; toolCallId: string; toolName: string; argsSummary: string }
+  | { type: "tool_result"; toolCallId: string; toolName: string; summary: string; durationMs: number; status: "success" | "failed" }
+  | { type: "workspace_patch"; patch: WorkspacePatchProposal }
+  | { type: "memory_saved"; action: "saved" | "deleted"; memory?: AgentMemoryRecord; key?: string }
   | { type: "done" }
   | { type: "error"; error: string };
 
+function extractChunkText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((block) => {
+      if (typeof block === "string") return block;
+      if (block && typeof block === "object" && "type" in block && block.type === "text" && "text" in block) {
+        return typeof block.text === "string" ? block.text : "";
+      }
+      return "";
+    })
+    .join("");
+}
+
 /**
- * Streams chat tokens from the centralized model router in real-time.
+ * Streams chat tokens and native LangChain workspace tool calls in real-time.
  */
 export async function* executeCentralizedAIChatStream(
   req: CentralizedChatRequest,
 ): AsyncGenerator<ChatStreamEvent, void, unknown> {
-  const fullSystemPrompt = buildInstitutionalSystemPrompt(req);
+  const historyPairs: [string, string][] = (req.history || [])
+    .filter((h) => h.content && h.content.trim().length > 0)
+    .map((h) => [
+      h.role === "agent" ? "assistant" : h.role,
+      h.content.trim(),
+    ]);
+
+  const assembled = assembleChatContext({
+    memories: req.memories || [],
+    telemetry: req.liveWorkspace?.telemetry || null,
+    workspaceContext: req.workspaceContext,
+    rollingSummary: req.rollingSummary,
+    historyPairs,
+    budgetOptions: {
+      provider: req.provider,
+      modelName: req.modelName,
+    },
+  });
+
+  // Compact older turns & persist summary when history exceeds token budget
+  let effectiveSummary = req.rollingSummary || "";
+  if (assembled.turnsToCompact.length > 0) {
+    try {
+      effectiveSummary = await compactAndPersistSessionSummary({
+        sessionId: req.sessionId,
+        turns: assembled.turnsToCompact,
+        existingSummary: req.rollingSummary,
+        apiKey: req.apiKey,
+      });
+    } catch (compErr) {
+      console.warn("[CentralizedAI] Persisted compaction warning:", compErr);
+    }
+  }
+
+  const effectiveReq: CentralizedChatRequest = {
+    ...req,
+    workspaceContext: assembled.workspaceSnapshot || req.workspaceContext,
+  };
+  const fullSystemPrompt = buildInstitutionalSystemPrompt(effectiveReq);
 
   // Proactively check if the user query requires live web data/reports/filings
   const lowerPrompt = req.prompt.toLowerCase();
@@ -392,87 +479,208 @@ export async function* executeCentralizedAIChatStream(
       `\n\n(IMPORTANT: In '### Sources & Reference Verification', format links as [Article Title or Source](Reference URL) using ONLY the exact Reference URLs above. Do not invent any dummy or unvisited URLs. Do not attempt to invoke web browsing tools or functions; all references are already provided above).`;
   }
 
-  const langChainMessages: (SystemMessage | HumanMessage | AIMessage)[] = [
+  const baseMessages: BaseMessage[] = [
     new SystemMessage(fullSystemPrompt),
   ];
 
-  // Multi-turn conversation memory processing
-  if (req.history && req.history.length > 0) {
-    const historyPairs: [string, string][] = req.history
-      .filter((h) => h.content && h.content.trim().length > 0)
-      .map((h) => [
-        h.role === "agent" ? "assistant" : h.role,
-        h.content.trim(),
-      ]);
+  if (effectiveSummary.trim()) {
+    baseMessages.push(
+      new SystemMessage(`[MEMORIZED PRIOR CONVERSATION SUMMARY]:\n${effectiveSummary.trim()}`)
+    );
+  }
 
-    if (historyPairs.length > 0) {
-      const estimatedHistoryTokens = historyPairs.reduce(
-        (acc, [_, text]) => acc + Math.ceil(text.length / 4),
-        0
-      );
-
-      let activePairs = historyPairs;
-      // If history is extensive (>8 turns or >4,500 tokens), summarize older turns to prevent rate limit overflow
-      if (historyPairs.length > 8 || estimatedHistoryTokens > 4500) {
-        try {
-          const compacted = await compactConversationHistory(historyPairs, {
-            maxTokens: 4500,
-            maxTurns: 8,
-            preserveRecentTurns: 4,
-            apiKey: req.apiKey,
-          });
-          activePairs = compacted.messages;
-        } catch (compErr) {
-          console.warn("[CentralizedAI] History compaction failed, using recent slice:", compErr);
-          activePairs = historyPairs.slice(-6);
-        }
-      }
-
-      for (const [role, content] of activePairs) {
-        if (role === "system") {
-          langChainMessages.push(new SystemMessage(content));
-        } else if (role === "assistant") {
-          langChainMessages.push(new AIMessage(content));
-        } else {
-          langChainMessages.push(new HumanMessage(content));
-        }
-      }
+  for (const [role, content] of assembled.recentTurns) {
+    if (role === "system") {
+      baseMessages.push(new SystemMessage(content));
+    } else if (role === "assistant") {
+      baseMessages.push(new AIMessage(content));
+    } else {
+      baseMessages.push(new HumanMessage(content));
     }
   }
 
   // Current turn HumanMessage
-  langChainMessages.push(new HumanMessage(userContent));
+  baseMessages.push(new HumanMessage(userContent));
 
   const visitedUrls = liveArticles.map((a) => a.url).filter(Boolean) as string[];
+  const pendingPatches: WorkspacePatchProposal[] = [];
+  const pendingMemoryEvents: Array<{
+    action: "saved" | "deleted";
+    memory?: AgentMemoryRecord;
+    key?: string;
+  }> = [];
 
-  // Helper generator to stream from a LangChain BaseChatModel
+  const workspaceTools =
+    req.enableTools === false
+      ? []
+      : createWorkspaceChatTools({
+          orgId: req.orgId,
+          userId: req.userId,
+          ticker: req.ticker,
+          companyName: req.companyName,
+          reportData: req.reportData,
+          liveWorkspace: req.liveWorkspace,
+          onWorkspacePatch: (patch) => pendingPatches.push(patch),
+          onMemoryEvent: (ev) => pendingMemoryEvents.push(ev),
+        });
+  const toolByName = new Map(workspaceTools.map((t) => [t.name, t]));
+
+  // Helper generator to stream from a LangChain BaseChatModel with native tool binding
   async function* streamFromModel(
     model: BaseChatModel,
     modelUsed: string,
     source: "groq" | "openai" | "openrouter" | "ollama" | "anthropic" | "fallback_synthesis",
-  ) {
+  ): AsyncGenerator<ChatStreamEvent, void, unknown> {
     if (req.signal?.aborted) return;
+
     let sentMeta = false;
-    let accumulated = "";
-    const responseStream = await model.stream(langChainMessages, { signal: req.signal });
-    for await (const chunk of responseStream) {
-      if (req.signal?.aborted) break;
-      const text = typeof chunk.content === "string" ? chunk.content : JSON.stringify(chunk.content);
-      if (!text) continue;
-      accumulated += text;
+    const ensureMeta = function* (): Generator<ChatStreamEvent> {
       if (!sentMeta) {
-        yield { type: "meta" as const, modelUsed, source, visitedUrls };
         sentMeta = true;
+        yield { type: "meta", modelUsed, source, visitedUrls };
       }
-      yield { type: "delta" as const, text };
+    };
+
+    const canBind =
+      workspaceTools.length > 0 && typeof model.bindTools === "function";
+    const boundRunnable = canBind ? model.bindTools!(workspaceTools) : model;
+    const loopGuard = new LoopSafetyGuard(10, 4);
+    const conversationMsgs: BaseMessage[] = [...baseMessages];
+    const MAX_TOOL_ROUNDS = 5;
+    let yieldedTextTotal = 0;
+
+    async function* runStreamLoop(
+      activeRunnable: { stream: BaseChatModel["stream"] }
+    ): AsyncGenerator<ChatStreamEvent, void, unknown> {
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        if (req.signal?.aborted) return;
+
+        const responseStream = await activeRunnable.stream(conversationMsgs, {
+          signal: req.signal,
+        });
+
+        let aggChunk: AIMessageChunk | null = null;
+        let roundText = "";
+
+        for await (const rawChunk of responseStream) {
+          if (req.signal?.aborted) break;
+          const chunk = rawChunk as AIMessageChunk;
+          aggChunk = aggChunk ? aggChunk.concat(chunk) : chunk;
+
+          const text = extractChunkText(chunk?.content);
+          if (!text) continue;
+          roundText += text;
+          yieldedTextTotal += text.length;
+          yield* ensureMeta();
+          yield { type: "delta", text };
+        }
+
+        if (req.signal?.aborted) return;
+
+        const toolCalls = aggChunk?.tool_calls || [];
+        if (toolCalls.length === 0) {
+          yield* ensureMeta();
+          yield { type: "done" };
+          return;
+        }
+
+        // Record assistant tool-request turn
+        conversationMsgs.push(
+          new AIMessage({
+            content: roundText,
+            tool_calls: toolCalls,
+          })
+        );
+
+        // Execute native bound tool calls deterministically
+        for (let idx = 0; idx < toolCalls.length; idx++) {
+          const tc = toolCalls[idx];
+          const toolCallId = tc.id || `tc_${round}_${idx}`;
+          const toolName = tc.name;
+          const argsObj = (tc.args && typeof tc.args === "object" ? tc.args : {}) as Record<
+            string,
+            unknown
+          >;
+          const argsSummary = JSON.stringify(argsObj).slice(0, 140);
+
+          yield* ensureMeta();
+          yield { type: "tool_start", toolCallId, toolName, argsSummary };
+
+          const startMs = Date.now();
+          try {
+            loopGuard.recordAndValidateToolCall(toolName, argsObj);
+            const targetTool = toolByName.get(toolName);
+            if (!targetTool) {
+              throw new Error(`Unknown workspace tool: ${toolName}`);
+            }
+
+            const rawResult = await targetTool.invoke(argsObj);
+            const outputStr =
+              typeof rawResult === "string" ? rawResult : JSON.stringify(rawResult);
+            const durationMs = Date.now() - startMs;
+
+            conversationMsgs.push(
+              new ToolMessage({
+                content: outputStr,
+                tool_call_id: toolCallId,
+                name: toolName,
+              })
+            );
+
+            yield {
+              type: "tool_result",
+              toolCallId,
+              toolName,
+              summary: outputStr.slice(0, 180),
+              durationMs,
+              status: "success",
+            };
+
+            while (pendingPatches.length > 0) {
+              const p = pendingPatches.shift()!;
+              yield { type: "workspace_patch", patch: p };
+            }
+            while (pendingMemoryEvents.length > 0) {
+              const ev = pendingMemoryEvents.shift()!;
+              yield { type: "memory_saved", ...ev };
+            }
+          } catch (toolErr) {
+            const errMsg = toolErr instanceof Error ? toolErr.message : String(toolErr);
+            const durationMs = Date.now() - startMs;
+            conversationMsgs.push(
+              new ToolMessage({
+                content: JSON.stringify({ error: errMsg }),
+                tool_call_id: toolCallId,
+                name: toolName,
+              })
+            );
+            yield {
+              type: "tool_result",
+              toolCallId,
+              toolName,
+              summary: errMsg.slice(0, 180),
+              durationMs,
+              status: "failed",
+            };
+          }
+        }
+      }
+
+      yield* ensureMeta();
+      yield { type: "done" };
     }
 
-    if (req.signal?.aborted) return;
-
-    if (!sentMeta && accumulated.trim().length > 0) {
-      yield { type: "meta" as const, modelUsed, source, visitedUrls };
+    try {
+      yield* runStreamLoop(boundRunnable);
+    } catch (boundErr) {
+      // Fallback cleanly to plain model streaming if a provider endpoint rejects bindTools before any output
+      if (canBind && yieldedTextTotal === 0) {
+        console.warn("[CentralizedAI] Bound tool streaming failed, retrying unbound model:", boundErr);
+        yield* runStreamLoop(model);
+      } else {
+        throw boundErr;
+      }
     }
-    yield { type: "done" as const };
   }
 
   // 1. Direct BYOK execution (if user passed specific API key or selected provider like Ollama)

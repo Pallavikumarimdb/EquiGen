@@ -31,6 +31,15 @@ import {
   PlatformComplianceMode,
 } from "@/lib/compliance/compliance-mode";
 import { FormattedChatMessage } from "../shared/FormattedChatMessage";
+import {
+  ChatDiffProposalCard,
+  ChatMemoryNoticePill,
+  ChatToolStepsBar,
+} from "../shared/ChatDiffProposalCard";
+import {
+  AgentMemoryPopover,
+  LiveWorkspaceContextBar,
+} from "../shared/AgentMemoryPopover";
 import { TrajectoryFeed } from "@/components/TrajectoryFeed";
 import { useConversationManager, ChatNode } from "@/hooks/useConversationManager";
 import { createWorkspaceVersion, getWorkspaceVersions, ModelChangeDetail } from "@/lib/workspace/workspaceManager";
@@ -89,6 +98,8 @@ export function AgentChatView({
 }: AgentChatViewProps) {
   const {
     activeThread: messages,
+    memories,
+    liveTelemetry,
     isStreaming,
     sendPrompt,
     stopGeneration,
@@ -96,6 +107,10 @@ export function AgentChatView({
     regenerateMessage,
     switchBranch,
     getBranchInfo,
+    applyPatch,
+    undoPatch,
+    dismissPatch,
+    refreshMemories,
     addCustomTurn,
     clearHistory: handleClearHistory,
   } = useConversationManager({
@@ -1016,6 +1031,13 @@ export function AgentChatView({
             </button>
           </div>
 
+          {/* Persistent Memory Popover */}
+          <AgentMemoryPopover
+            ticker={ticker}
+            memories={memories}
+            onRefresh={refreshMemories}
+          />
+
           {/* Reset Chat History */}
           <button
             onClick={handleClearHistory}
@@ -1153,6 +1175,8 @@ export function AgentChatView({
                                 : "bg-[#FAF8F5] border border-[#E3DFD5] text-[#1A1917] shadow-2xs"
                             }`}
                           >
+                            {!isUser && <ChatMemoryNoticePill notice={m.memoryNotice} />}
+                            {!isUser && <ChatToolStepsBar toolEvents={m.toolEvents} />}
                             {m.content ? (
                               <FormattedChatMessage content={m.content} isUser={isUser} />
                             ) : m.status === "stopped" ? (
@@ -1170,6 +1194,21 @@ export function AgentChatView({
                                 <span className="italic text-[11px] animate-pulse">Formulating institutional analysis...</span>
                               </div>
                             )}
+                          </div>
+                        )}
+
+                        {/* Interactive Diff Confirmation Cards with One-Click Undo */}
+                        {!isUser && m.workspacePatches && m.workspacePatches.length > 0 && (
+                          <div className="space-y-2">
+                            {m.workspacePatches.map((patch) => (
+                              <ChatDiffProposalCard
+                                key={patch.id}
+                                patch={patch}
+                                onApply={() => applyPatch(m.id, patch.id)}
+                                onUndo={() => undoPatch(m.id, patch.id)}
+                                onDismiss={() => dismissPatch(m.id, patch.id)}
+                              />
+                            ))}
                           </div>
                         )}
 
@@ -1375,6 +1414,8 @@ export function AgentChatView({
                     ))}
                   </div>
                 )}
+
+                <LiveWorkspaceContextBar telemetry={liveTelemetry} memoryCount={memories.length} />
 
                 <form
                   onSubmit={(e) => {

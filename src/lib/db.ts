@@ -55,9 +55,12 @@ if (globalForPrisma.pgPool) {
 
 const adapter = new PrismaPg(pool);
 
+const existingPrisma = globalForPrisma.prisma as (PrismaClient & { agentMemory?: unknown }) | undefined;
+
 export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({ adapter });
+  existingPrisma && typeof existingPrisma.agentMemory === "object"
+    ? existingPrisma
+    : new PrismaClient({ adapter });
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;

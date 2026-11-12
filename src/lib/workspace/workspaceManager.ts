@@ -8,6 +8,9 @@
 
 import {
   generateCompanyExcelWorkbook,
+  generateVersionedExcelWorkbook,
+  getWorkbookStorageKey,
+  normalizeWorkbookVersionKey,
   ExcelWorkbookModel,
 } from "../../components/dashboard/workspace/financialModelData";
 
@@ -1368,10 +1371,19 @@ export function getWorkspaceVersionComparison(
 /**
  * Retrieves the full interactive spreadsheet workbook for a company ticker.
  */
-export function getWorkspaceWorkbook(ticker: string): ExcelWorkbookModel {
+export function getWorkspaceWorkbook(ticker: string, versionTag?: string): ExcelWorkbookModel {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const normalizedVersion = versionTag ? normalizeWorkbookVersionKey(versionTag) : undefined;
+
   if (typeof window !== "undefined") {
     try {
+      if (normalizedVersion) {
+        const versionedKey = getWorkbookStorageKey(cleanTicker, normalizedVersion);
+        const cachedVersioned = localStorage.getItem(versionedKey);
+        if (cachedVersioned) {
+          return JSON.parse(cachedVersioned);
+        }
+      }
       const cached = localStorage.getItem(`equigen_excel_grid_${cleanTicker}`);
       if (cached) {
         return JSON.parse(cached);
@@ -1379,12 +1391,16 @@ export function getWorkspaceWorkbook(ticker: string): ExcelWorkbookModel {
     } catch (_e) {}
   }
 
-  if (memoryWorkbookStore[cleanTicker]) {
+  if (!normalizedVersion && memoryWorkbookStore[cleanTicker]) {
     return memoryWorkbookStore[cleanTicker];
   }
 
-  const generated = generateCompanyExcelWorkbook(cleanTicker);
-  memoryWorkbookStore[cleanTicker] = generated;
+  const generated = normalizedVersion
+    ? generateVersionedExcelWorkbook(cleanTicker, normalizedVersion)
+    : generateCompanyExcelWorkbook(cleanTicker);
+  if (!normalizedVersion) {
+    memoryWorkbookStore[cleanTicker] = generated;
+  }
   return generated;
 }
 
@@ -2551,7 +2567,7 @@ function formatWorkbookSheetsDetailedMarkdown(
         prevValOnly = valOnly;
       }
 
-      const rowLine = `  - R${rNum}: ${dedupedCells.slice(0, 8).join(" | ")}${dedupedCells.length > 8 ? ` (+${dedupedCells.length - 8} cols)` : ""}`;
+      const rowLine = `  - R${rNum}: ${dedupedCells.slice(0, 24).join(" | ")}${dedupedCells.length > 24 ? ` (+${dedupedCells.length - 24} cols)` : ""}`;
       if (sheetUsed + rowLine.length > perSheetBudget && rowsAdded >= 4) {
         lines.push(`  ... (${sortedRowNums.length - rowsAdded} more rows in "${sheetName}")`);
         break;
@@ -2573,7 +2589,8 @@ function formatWorkbookSheetsDetailedMarkdown(
  */
 export function buildLiveWorkspaceContextMarkdown(
   primaryTicker?: string,
-  maxChars = 18000
+  maxChars = 18000,
+  activeVersionTag?: string
 ): string {
   const discoveredTickers = new Set<string>();
   const cleanPrimary = primaryTicker?.trim().toUpperCase();
@@ -2644,7 +2661,10 @@ export function buildLiveWorkspaceContextMarkdown(
     }
 
     // Active Workbook Grid Contents (including uploaded Excel files!)
-    const workbook = getWorkspaceWorkbook(t);
+    const workbook = getWorkspaceWorkbook(
+      t,
+      !cleanPrimary || t === cleanPrimary ? activeVersionTag : undefined
+    );
     sectionLines.push("");
     sectionLines.push(`### Active Workbook Layout, Formulas & Cell Contents (${t})`);
     sectionLines.push(

@@ -34,6 +34,7 @@ import {
   getDefaultDocumentMarkdown,
   exportMarkdownToDocxBlob,
 } from "./docxHelpers";
+import { updateLiveWorkspaceTelemetry } from "@/lib/workspace/liveWorkspaceTelemetry";
 
 export interface WorkspaceDocumentViewerProps {
   ticker: string;
@@ -83,6 +84,16 @@ export function WorkspaceDocumentViewer({
     setIsEditingDoc(initialEditMode);
     setSavedNotice(false);
   }, [documentId, customContent, ticker, documentName, initialEditMode]);
+
+  useEffect(() => {
+    if (!ticker) return;
+    updateLiveWorkspaceTelemetry(ticker, {
+      activeSubTab: "document",
+      activeDocId: documentId,
+      activeDocTitle: documentName,
+      activeDocPreview: draftContent.slice(0, 2000),
+    });
+  }, [ticker, documentId, documentName, draftContent]);
 
   const isDirty = draftContent !== (customContent ?? getDefaultDocumentMarkdown(ticker, documentName));
 

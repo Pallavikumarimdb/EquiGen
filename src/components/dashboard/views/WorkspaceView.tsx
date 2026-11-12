@@ -47,6 +47,8 @@ import {
   type WorkspaceConfig,
   type WorkspaceNote,
 } from "@/lib/workspace/workspaceManager";
+import { updateLiveWorkspaceTelemetry } from "@/lib/workspace/liveWorkspaceTelemetry";
+import { EquityResearchData } from "@/types";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 
@@ -382,6 +384,8 @@ function CompanyWorkspace({
   onAskAgent,
   onNavigateToCopilot,
   onOpenReportTab: _onOpenReportTab,
+  reportData,
+  onUpdateReportData,
 }: {
   ticker: string;
   name: string;
@@ -390,6 +394,8 @@ function CompanyWorkspace({
   onAskAgent?: (prompt?: string) => void;
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
+  reportData?: EquityResearchData | null;
+  onUpdateReportData?: (updated: EquityResearchData) => void;
 }) {
   const [workspaceConfig, setWorkspaceConfig] = useState<WorkspaceConfig>(() =>
     getWorkspaceConfig(ticker)
@@ -439,6 +445,14 @@ function CompanyWorkspace({
   // Embedded Copilot Drawer state
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState<string | null>(null);
+
+  // Keep live workspace telemetry synced with sub-tab changes (workbook / document / changelog / notes)
+  useEffect(() => {
+    const telemetryTab = activeSubTab === "viewer" ? "document" : activeSubTab;
+    updateLiveWorkspaceTelemetry(ticker, {
+      activeSubTab: telemetryTab,
+    });
+  }, [ticker, activeSubTab]);
 
   // Global hotkey: ⌘J / Ctrl+J toggles the Copilot drawer
   useEffect(() => {
@@ -1071,6 +1085,8 @@ function CompanyWorkspace({
         activeCellRef={selectedCellTarget?.cellRef}
         pendingPrompt={copilotPrompt}
         onClearPendingPrompt={() => setCopilotPrompt(null)}
+        reportData={reportData}
+        onUpdateReportData={onUpdateReportData}
       />
 
       {/* Workspace Customization Modal */}
@@ -1113,6 +1129,8 @@ interface WorkspaceViewProps {
   initialTicker?: string;
   initialCompanyName?: string;
   coverageHistory?: WorkspaceCoverageItem[];
+  reportData?: EquityResearchData | null;
+  onUpdateReportData?: (updated: EquityResearchData) => void;
 }
 
 export function WorkspaceView({
@@ -1125,6 +1143,8 @@ export function WorkspaceView({
   initialTicker,
   initialCompanyName,
   coverageHistory,
+  reportData,
+  onUpdateReportData,
 }: WorkspaceViewProps) {
   const [activeTabTicker, setActiveTabTicker] = useState<string | null>(initialTicker || null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -1307,6 +1327,8 @@ export function WorkspaceView({
           onAskAgent={onAskAgent}
           onNavigateToCopilot={onNavigateToCopilot}
           onOpenReportTab={onOpenReportTab}
+          reportData={reportData}
+          onUpdateReportData={onUpdateReportData}
         />
       ) : (
         /* Empty state */

@@ -36,6 +36,7 @@ model Organization {
   estimateChanges    EstimateChange[]
   thesisClaims       ThesisClaim[]
   companyWorkspaces  CompanyWorkspace[]
+  agentMemories      AgentMemory[]
 }
 
 model User {
@@ -316,30 +317,68 @@ model CorrectionProposal {
 }
 
 model ResearchSession {
-  id        String   @id @default(uuid())
-  reportId  String
+  id               String   @id @default(uuid())
+  reportId         String
+  ticker           String?
   // orgId must be explicitly set at creation time; there is no schema-level default so
   // that a missing orgId fails loudly rather than silently joining the billing-exempt
   // operator org ("default-org"). Null means a legacy row that predates tenancy.
-  orgId     String?
-  org       Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  createdBy String   @default("analyst")
-  createdAt DateTime @default(now())
-  messages  ConversationMessage[]
-  toolCalls ToolCall[]
-  researchPlans ResearchPlan[]
+  orgId            String?
+  org              Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdBy        String   @default("analyst")
+  activeLeafId     String?
+  rollingSummary   String?
+  summarizedUpToId String?
+  lastCompactedAt  DateTime?
+  createdAt        DateTime @default(now())
+  messages         ConversationMessage[]
+  toolCalls        ToolCall[]
+  researchPlans    ResearchPlan[]
 
   @@index([orgId])
+  @@index([orgId, ticker])
+  @@index([reportId])
 }
 
 
 model ConversationMessage {
-  id        String   @id @default(uuid())
-  sessionId String
-  role      String   // "user" | "agent"
-  content   String
-  createdAt DateTime @default(now())
-  session   ResearchSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id                 String   @id @default(uuid())
+  sessionId          String
+  clientNodeId       String?
+  parentId           String?
+  childrenIds        Json?
+  role               String   // "user" | "agent"
+  content            String
+  status             String   @default("idle")
+  modelUsed          String?
+  source             String?
+  toolCallsJson      Json?
+  workspacePatchJson Json?
+  createdAt          DateTime @default(now())
+  session            ResearchSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
+
+model AgentMemory {
+  id              String       @id @default(uuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId          String?
+  ticker          String       @default("__GLOBAL__")
+  scope           String       @default("company_fact") // "analyst_preference" | "company_fact" | "model_convention" | "decision_log" | "extraction_hint"
+  key             String
+  content         String
+  pinned          Boolean      @default(false)
+  confidence      Float        @default(1.0)
+  sourceMessageId String?
+  lastAccessedAt  DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@unique([orgId, ticker, scope, key])
+  @@index([orgId])
+  @@index([orgId, ticker])
 }
 
 model ToolCall {

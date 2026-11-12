@@ -7,7 +7,21 @@
  */
 
 import { getModelForRequest } from "@/lib/ai/model-router";
+import { prisma } from "@/lib/db";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+
+export function buildDeterministicTurnDigest(turns: Array<[string, string]>): string {
+  if (turns.length === 0) return "";
+  const highlights: string[] = [];
+  for (const [role, text] of turns.slice(-12)) {
+    const firstSentence = text
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 140);
+    highlights.push(`- **${role.toUpperCase()}**: ${firstSentence}${text.length > 140 ? "..." : ""}`);
+  }
+  return highlights.join("\n");
+}
 
 export interface CompactedHistory {
   messages: [string, string][];
@@ -89,7 +103,7 @@ export async function compactConversationHistory(
     summaryBlock = typeof summaryResponse.content === "string" ? summaryResponse.content : JSON.stringify(summaryResponse.content);
   } catch (err) {
     console.warn("[ContextCompactor] LLM summarization failed, falling back to truncated turn history:", err);
-    summaryBlock = `[Prior Conversation Memory Summary (${turnsToSummarize.length} turns)]: User inquired about financial research data, metrics, and report updates.`;
+    summaryBlock = `[Prior Conversation Memory Summary (${turnsToSummarize.length} turns)]:\n${buildDeterministicTurnDigest(turnsToSummarize)}`;
   }
 
   // Reassemble compacted message array
@@ -110,4 +124,42 @@ export async function compactConversationHistory(
     compactedTurnCount: compactedMessages.length,
     summaryBlock,
   };
+}
+
+/**
+ * Compacts older turns and persists the rolling summary on ResearchSession
+ * so future requests and reloads retain long-horizon conversational memory.
+ */
+export async function compactAndPersistSessionSummary(params: {
+  sessionId?: string | null;
+  turns: Array<[string, string]>;
+  existingSummary?: string | null;
+  apiKey?: string;
+}): Promise<string> {
+  if (params.turns.length === 0) return params.existingSummary || "";
+
+  const seedTurns: Array<[string, string]> = params.existingSummary
+    ? [["system", `Previous summary:\n${params.existingSummary}`], ...params.turns]
+    : params.turns;
+
+  const compacted = await compactConversationHistory(seedTurns, {
+    maxTokens: 1500,
+    maxTurns: 2,
+    preserveRecentTurns: 0,
+    apiKey: params.apiKey,
+  });
+
+  const nextSummary = compacted.summaryBlock?.trim() || buildDeterministicTurnDigest(params.turns);
+  if (params.sessionId && nextSummary) {
+    try {
+      await prisma.researchSession?.update?.({
+        where: { id: params.sessionId },
+        data: {
+          rollingSummary: nextSummary,
+          lastCompactedAt: new Date(),
+        },
+      });
+    } catch {}
+  }
+  return nextSummary;
 }
