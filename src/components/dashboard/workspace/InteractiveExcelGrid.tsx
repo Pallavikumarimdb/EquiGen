@@ -28,6 +28,10 @@ import {
   Snowflake,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  Maximize2,
+  Minimize2,
   Trash2,
 } from "lucide-react";
 import {
@@ -54,7 +58,7 @@ import {
 } from "./excelParser";
 
 const MAX_UNDO_STEPS = 30;
-const DEFAULT_ROW_HEIGHT = 28;
+const DEFAULT_ROW_HEIGHT = 23;
 const BG_SWATCHES = [
   { label: "Clear Fill", color: "" },
   { label: "Input Yellow", color: "#FEF3C7" },
@@ -72,7 +76,7 @@ function getEffectiveColWidth(sheet: ExcelGridSheet, colLetter: string): number 
 
 function getEffectiveRowHeight(sheet: ExcelGridSheet, rowNum: number): number {
   const custom = sheet.rowHeights?.[rowNum];
-  if (typeof custom === "number" && custom >= 22) return custom;
+  if (typeof custom === "number" && custom >= 20) return custom;
   return DEFAULT_ROW_HEIGHT;
 }
 
@@ -117,6 +121,10 @@ interface InteractiveExcelGridProps {
   selectedVersion?: string;
   activeVersion?: string;
   onSelectVersion?: (version: string) => void;
+  isFocusMode?: boolean;
+  onToggleFocusMode?: (next?: boolean) => void;
+  isCopilotOpen?: boolean;
+  onToggleCopilot?: () => void;
 }
 
 export function InteractiveExcelGrid({
@@ -129,6 +137,10 @@ export function InteractiveExcelGrid({
   selectedVersion,
   activeVersion,
   onSelectVersion,
+  isFocusMode,
+  onToggleFocusMode,
+  isCopilotOpen,
+  onToggleCopilot,
 }: InteractiveExcelGridProps) {
   const versionKey = normalizeWorkbookVersionKey(selectedVersion || activeVersion);
   const storageKey = getWorkbookStorageKey(ticker, versionKey);
@@ -257,9 +269,30 @@ export function InteractiveExcelGrid({
   const resizingColRef = useRef<{ col: string; startX: number; startWidth: number } | null>(null);
   const resizingRowRef = useRef<{ row: number; startY: number; startHeight: number } | null>(null);
 
-  // Freeze panes & UI overlays
+  // Freeze panes, viewport Focus mode & UI overlays
   const [freezeFirstRow, setFreezeFirstRow] = useState<boolean>(false);
   const [freezeFirstCol, setFreezeFirstCol] = useState<boolean>(false);
+  const [localFocusMode, setLocalFocusMode] = useState<boolean>(false);
+  const isFullscreen = isFocusMode ?? localFocusMode;
+  const toggleFocusMode = useCallback(
+    (nextVal?: boolean) => {
+      const target = typeof nextVal === "boolean" ? nextVal : !isFullscreen;
+      if (onToggleFocusMode) {
+        onToggleFocusMode(target);
+      } else {
+        setLocalFocusMode(target);
+      }
+    },
+    [isFullscreen, onToggleFocusMode]
+  );
+  const triggerToggleCopilot = useCallback(() => {
+    if (onToggleCopilot) {
+      onToggleCopilot();
+    } else if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("equigen:open-copilot"));
+    }
+  }, [onToggleCopilot]);
+  const [isToolbarCollapsed, setIsToolbarCollapsed] = useState<boolean>(false);
   const [showFillMenu, setShowFillMenu] = useState<boolean>(false);
   const [cellContextMenu, setCellContextMenu] = useState<{
     x: number;
@@ -718,6 +751,16 @@ export function InteractiveExcelGrid({
       }
 
       const isMod = e.ctrlKey || e.metaKey;
+      if (isMod && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        toggleFocusMode();
+        return;
+      }
+      if (e.key === "Escape" && isFullscreen) {
+        e.preventDefault();
+        toggleFocusMode(false);
+        return;
+      }
       if (isMod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -810,6 +853,8 @@ export function InteractiveExcelGrid({
       handlePasteTsv,
       applyCellFormat,
       clearSelectedRange,
+      isFullscreen,
+      toggleFocusMode,
     ]
   );
 
@@ -1091,300 +1136,375 @@ export function InteractiveExcelGrid({
 
   return (
     <div
-      className="flex-1 flex flex-col min-h-0 h-full bg-[#FAF8F5] select-none text-[#1A1917] outline-none overflow-hidden relative"
+      className={`${
+        isFullscreen && !onToggleFocusMode
+          ? "fixed inset-y-0 right-0 left-0 z-50 h-screen"
+          : "flex-1 h-full relative"
+      } flex flex-col min-h-0 min-w-0 w-full bg-[#FAF8F5] select-none text-[#1A1917] outline-none overflow-hidden`}
       onKeyDown={handleKeyDown}
       tabIndex={0}
       ref={gridContainerRef}
     >
-      {/* ─── 1. Two-Tier Desktop Excel Ribbon ─────────────────────────────── */}
+      {/* ─── 1. Compact Native Single-Row Excel Ribbon ───────────────────────── */}
       <div className="shrink-0 bg-[#F4F1EA] border-b border-[#D5D0C5] shadow-2xs">
-        {/* Tier 1: File I/O, Version & Search */}
-        <div className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D6]">
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileUpload}
-              accept=".xlsx,.xls"
-              className="hidden"
-            />
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded bg-white hover:bg-emerald-50 text-[#1A1917] border border-[#D5D0C5] hover:border-emerald-500 shadow-2xs cursor-pointer transition-all whitespace-nowrap shrink-0"
-              title="Upload and work on real Microsoft Excel (.xlsx) file"
-            >
-              <Upload className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="font-sans">Import Excel</span>
-            </button>
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileUpload}
+          accept=".xlsx,.xls"
+          className="hidden"
+        />
 
-            <button
-              onClick={handleExportExcel}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded bg-white hover:bg-indigo-50 text-[#1A1917] border border-[#D5D0C5] hover:border-indigo-500 shadow-2xs cursor-pointer transition-all whitespace-nowrap shrink-0"
-              title="Download real multi-sheet Microsoft Excel (.xlsx) model"
-            >
-              <Download className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-              <span className="font-sans">Export .xlsx</span>
-            </button>
-
-            <div className="h-4 w-px bg-[#D5D0C5] mx-0.5 shrink-0" />
-
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-[#D5D0C5] rounded text-xs font-mono shadow-2xs whitespace-nowrap shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="text-[10px] text-[#7A7569] font-sans font-bold uppercase">Ver:</span>
-              <select
-                value={versionKey}
-                onChange={(e) => {
-                  if (onSelectVersion) onSelectVersion(e.target.value);
-                }}
-                className="bg-transparent font-bold text-xs text-indigo-950 cursor-pointer focus:outline-none max-w-[190px] truncate"
-                title="Switch active model version or uploaded spreadsheet"
-              >
-                {uploadedExcelMeta?.fileName && (
-                  <option value="custom">Uploaded: {uploadedExcelMeta.fileName}</option>
-                )}
-                {availableVersions.map((v) => (
-                  <option key={`grid-ver-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
-                    {v.versionTag.toUpperCase()} {v.status === "accepted" ? "(Accepted)" : v.status === "rejected" ? "(Rejected)" : v.versionTag === "v1" ? "(Baseline)" : "(Active)"}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#7A7569] absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Find metric or formula..."
-                className="pl-8 pr-2.5 py-1 text-xs bg-white border border-[#D5D0C5] rounded w-48 focus:border-indigo-600 focus:outline-none"
-              />
-            </div>
-
-            <button
-              onClick={handleResetModel}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition-all cursor-pointer whitespace-nowrap shrink-0"
-              title="Reset to authoritative baseline"
-            >
-              <RotateCcw className="w-3 h-3 text-amber-700 shrink-0" />
-              <span className="text-[11px]">Reset</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Tier 2: Compact Formatting, Clipboard & Structure Controls */}
-        <div className="px-3 py-1 bg-[#F8F6F1] flex flex-wrap items-center gap-1">
-          {/* History & Clipboard */}
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              onClick={handleUndo}
-              disabled={!historyMeta.canUndo}
-              className="p-1.5 rounded hover:bg-white text-[#5A554E] disabled:opacity-35 transition-all cursor-pointer"
-              title="Undo (Ctrl+Z)"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={handleRedo}
-              disabled={!historyMeta.canRedo}
-              className="p-1.5 rounded hover:bg-white text-[#5A554E] disabled:opacity-35 transition-all cursor-pointer"
-              title="Redo (Ctrl+Y)"
-            >
-              <Redo2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={handleCopyRange}
-              className="p-1.5 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
-              title="Copy Selection (Ctrl+C)"
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => handlePasteTsv(internalClipboardRef.current)}
-              className="p-1.5 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
-              title="Paste (Ctrl+V)"
-            >
-              <ClipboardPaste className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="h-4 w-px bg-[#D5D0C5] mx-1 shrink-0" />
-
-          {/* Text Styling & Fill Color */}
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              onClick={() => applyCellFormat("bold")}
-              className={`p-1.5 rounded text-xs font-bold border transition-all cursor-pointer ${
-                selectedCell?.isBold
-                  ? "bg-white text-indigo-950 border-indigo-500 shadow-2xs"
-                  : "bg-transparent hover:bg-white text-[#5A554E] border-transparent"
-              }`}
-              title="Bold (Ctrl+B)"
-            >
-              <Bold className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              onClick={() => applyCellFormat("italic")}
-              className={`p-1.5 rounded text-xs border transition-all cursor-pointer ${
-                selectedCell?.isItalic
-                  ? "bg-white text-indigo-950 border-indigo-500 shadow-2xs"
-                  : "bg-transparent hover:bg-white text-[#5A554E] border-transparent"
-              }`}
-              title="Italic (Ctrl+I)"
-            >
-              <Italic className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="relative">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowFillMenu((s) => !s);
-                }}
-                className="p-1.5 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer flex items-center"
-                title="Cell Fill Color"
-              >
-                <PaintBucket className="w-3.5 h-3.5 text-amber-600" />
-              </button>
-              {showFillMenu && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute left-0 top-full mt-1 z-50 bg-white border border-[#D5D0C5] rounded-lg shadow-lg p-1.5 flex items-center gap-1"
+        {!isToolbarCollapsed && (
+          <div className="flex flex-col">
+            {/* Row 1: File I/O, Version Selector | Search, Reset, Collapse, Copilot (Focus Mode), Focus Toggle */}
+            <div className="px-2.5 h-9 flex items-center justify-between gap-2 border-b border-[#EAE5DC] overflow-x-auto no-scrollbar whitespace-nowrap">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1.5 px-2 h-7 text-[11px] font-semibold rounded bg-white hover:bg-emerald-50 text-[#1A1917] border border-[#D5D0C5] hover:border-emerald-500 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  title="Import Excel (.xlsx)"
                 >
-                  {BG_SWATCHES.map((swatch) => (
-                    <button
-                      key={swatch.label}
-                      onClick={() => {
-                        applyCellFormat("bgColor", swatch.color);
-                        setShowFillMenu(false);
-                      }}
-                      title={swatch.label}
-                      style={{ backgroundColor: swatch.color || "#FFFFFF" }}
-                      className="w-5 h-5 rounded border border-[#C8C2B6] hover:scale-110 transition-transform cursor-pointer"
-                    />
-                  ))}
+                  <Upload className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="hidden sm:inline font-sans">Import Excel</span>
+                </button>
+
+                <button
+                  onClick={handleExportExcel}
+                  className="flex items-center gap-1.5 px-2 h-7 text-[11px] font-semibold rounded bg-white hover:bg-indigo-50 text-[#1A1917] border border-[#D5D0C5] hover:border-indigo-500 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  title="Export .xlsx workbook"
+                >
+                  <Download className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <span className="hidden sm:inline font-sans">Export .xlsx</span>
+                </button>
+
+                <div className="h-4 w-px bg-[#D5D0C5] mx-0.5 shrink-0" />
+
+                <div className="flex items-center gap-1 px-2 h-7 bg-white border border-[#D5D0C5] rounded text-[11px] font-mono whitespace-nowrap shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                  <span className="text-[#7A7569] font-normal hidden xl:inline">VER:</span>
+                  <select
+                    value={versionKey}
+                    onChange={(e) => {
+                      if (onSelectVersion) onSelectVersion(e.target.value);
+                    }}
+                    className="bg-transparent font-bold text-[11px] text-indigo-950 cursor-pointer focus:outline-none max-w-[125px] sm:max-w-[155px] truncate"
+                    title="Switch active model version or uploaded spreadsheet"
+                  >
+                    {uploadedExcelMeta?.fileName && (
+                      <option value="custom">Uploaded: {uploadedExcelMeta.fileName}</option>
+                    )}
+                    {availableVersions.map((v) => (
+                      <option key={`grid-ver-${v.versionTag}`} value={v.versionTag.toLowerCase()}>
+                        {v.versionTag.toUpperCase()} {v.status === "accepted" ? "(Accepted)" : v.status === "rejected" ? "(Rejected)" : v.versionTag === "v1" ? "(Baseline)" : "(Active)"}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              )}
+              </div>
+
+              {/* Right Group: Search, Reset, Ribbon Collapse, Copilot (Focus Mode only) & Focus Toggle */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="relative">
+                  <Search className="w-3 h-3 text-[#7A7569] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Find metric or formula..."
+                    className="pl-7 pr-2.5 h-7 text-[11px] bg-white border border-[#D5D0C5] rounded w-48 md:w-56 2xl:w-64 focus:border-indigo-600 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  onClick={handleResetModel}
+                  className="flex items-center gap-1 px-2 h-7 text-[11px] font-semibold rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Reset to authoritative baseline"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-700 shrink-0" />
+                  <span className="hidden sm:inline">Reset</span>
+                </button>
+
+                <button
+                  onClick={() => setIsToolbarCollapsed(true)}
+                  className="p-1 h-7 w-7 flex items-center justify-center rounded hover:bg-white text-[#6A655E] hover:text-[#1A1917] transition-colors cursor-pointer shrink-0"
+                  title="Collapse toolbar for more grid rows"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </button>
+
+                {isFullscreen && (
+                  <button
+                    type="button"
+                    onClick={triggerToggleCopilot}
+                    className={`flex items-center gap-1 px-2 h-7 text-[11px] font-bold rounded border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      isCopilotOpen
+                        ? "bg-[#1A1917] text-white border-[#1A1917]"
+                        : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
+                    }`}
+                    title="Toggle AI Research Copilot (⌘J)"
+                  >
+                    <Sparkles className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />
+                    <span>Copilot</span>
+                    <kbd
+                      className={`hidden sm:inline text-[9px] font-mono px-1 rounded border ${
+                        isCopilotOpen
+                          ? "bg-zinc-800 text-zinc-300 border-zinc-700"
+                          : "bg-white text-amber-900 border-amber-300"
+                      }`}
+                    >
+                      ⌘J
+                    </kbd>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => toggleFocusMode()}
+                  className={`flex items-center gap-1 px-2 h-7 text-[11px] font-bold rounded border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    isFullscreen
+                      ? "bg-[#1A1917] text-white border-[#1A1917] hover:bg-[#2C2A26]"
+                      : "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300"
+                  }`}
+                  title={isFullscreen ? "Exit Full-Screen Excel Focus Mode (Esc)" : "Expand Excel to Full-Screen Focus Mode (Ctrl+Shift+F)"}
+                >
+                  {isFullscreen ? (
+                    <>
+                      <Minimize2 className="w-3 h-3 shrink-0" />
+                      <span>Exit Focus</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3 h-3 shrink-0" />
+                      <span className="hidden md:inline">Focus</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Row 2: Formatting, Alignment, Financial Formulas, Freeze & Insert */}
+            <div className="px-2.5 h-8 flex items-center gap-1 whitespace-nowrap">
+              {/* History & Clipboard */}
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  onClick={handleUndo}
+                  disabled={!historyMeta.canUndo}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] disabled:opacity-35 transition-colors cursor-pointer"
+                  title="Undo (Ctrl+Z)"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={handleRedo}
+                  disabled={!historyMeta.canRedo}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] disabled:opacity-35 transition-colors cursor-pointer"
+                  title="Redo (Ctrl+Y)"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={handleCopyRange}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] transition-colors cursor-pointer"
+                  title="Copy Selection (Ctrl+C)"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => handlePasteTsv(internalClipboardRef.current)}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] transition-colors cursor-pointer"
+                  title="Paste (Ctrl+V)"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="h-4 w-px bg-[#D5D0C5] mx-0.5 shrink-0" />
+
+              {/* Text Styling & Fill Color */}
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  onClick={() => applyCellFormat("bold")}
+                  className={`w-7 h-7 flex items-center justify-center rounded text-xs font-bold border transition-colors cursor-pointer ${
+                    selectedCell?.isBold
+                      ? "bg-white text-indigo-950 border-indigo-500 shadow-2xs"
+                      : "bg-transparent hover:bg-white text-[#5A554E] border-transparent"
+                  }`}
+                  title="Bold (Ctrl+B)"
+                >
+                  <Bold className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  onClick={() => applyCellFormat("italic")}
+                  className={`w-7 h-7 flex items-center justify-center rounded text-xs border transition-colors cursor-pointer ${
+                    selectedCell?.isItalic
+                      ? "bg-white text-indigo-950 border-indigo-500 shadow-2xs"
+                      : "bg-transparent hover:bg-white text-[#5A554E] border-transparent"
+                  }`}
+                  title="Italic (Ctrl+I)"
+                >
+                  <Italic className="w-3.5 h-3.5" />
+                </button>
+
+                <div className="relative">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowFillMenu((s) => !s);
+                    }}
+                    className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] transition-colors cursor-pointer"
+                    title="Cell Fill Color"
+                  >
+                    <PaintBucket className="w-3.5 h-3.5 text-amber-600" />
+                  </button>
+                  {showFillMenu && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute left-0 top-full mt-1 z-50 bg-white border border-[#D5D0C5] rounded-lg shadow-lg p-1.5 flex items-center gap-1"
+                    >
+                      {BG_SWATCHES.map((swatch) => (
+                        <button
+                          key={swatch.label}
+                          onClick={() => {
+                            applyCellFormat("bgColor", swatch.color);
+                            setShowFillMenu(false);
+                          }}
+                          title={swatch.label}
+                          style={{ backgroundColor: swatch.color || "#FFFFFF" }}
+                          className="w-5 h-5 rounded border border-[#C8C2B6] hover:scale-110 transition-transform cursor-pointer"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="h-4 w-px bg-[#D5D0C5] mx-0.5 shrink-0" />
+
+              {/* Alignment */}
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  onClick={() => applyCellFormat("alignLeft")}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] transition-colors cursor-pointer"
+                  title="Align Left"
+                >
+                  <AlignLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => applyCellFormat("alignCenter")}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] transition-colors cursor-pointer"
+                  title="Align Center"
+                >
+                  <AlignCenter className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => applyCellFormat("alignRight")}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] transition-colors cursor-pointer"
+                  title="Align Right"
+                >
+                  <AlignRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="h-4 w-px bg-[#D5D0C5] mx-0.5 shrink-0" />
+
+              {/* Financial Formats & Functions */}
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  onClick={() => {
+                    const val = selectedCell?.value;
+                    if (typeof val === "number") {
+                      updateCell(selectedCol, selectedRow, `₹ ${val.toLocaleString("en-IN")}`);
+                    }
+                  }}
+                  className="w-7 h-7 flex items-center justify-center text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-colors cursor-pointer"
+                  title="Format as Indian Rupee (₹)"
+                >
+                  <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
+                </button>
+
+                <button
+                  onClick={() => {
+                    const val = selectedCell?.value;
+                    if (typeof val === "number") {
+                      updateCell(selectedCol, selectedRow, `${val}%`);
+                    }
+                  }}
+                  className="w-7 h-7 flex items-center justify-center text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-colors cursor-pointer"
+                  title="Format as Percentage (%)"
+                >
+                  <Percent className="w-3.5 h-3.5 text-indigo-700" />
+                </button>
+
+                <button
+                  onClick={handleAutoSum}
+                  className="flex items-center gap-1 px-1.5 h-7 text-[11px] font-semibold rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="AutoSum (Σ)"
+                >
+                  <Sigma className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <span className="hidden sm:inline font-mono">AutoSum</span>
+                </button>
+              </div>
+
+              <div className="h-4 w-px bg-[#D5D0C5] mx-0.5 shrink-0" />
+
+              {/* Panes & Row/Col Insert */}
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  onClick={() => {
+                    setFreezeFirstRow((prev) => !prev);
+                    setFreezeFirstCol((prev) => !prev);
+                  }}
+                  className={`flex items-center gap-1 px-1.5 h-7 text-[11px] font-medium rounded border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    freezeFirstRow || freezeFirstCol
+                      ? "bg-sky-50 text-sky-900 border-sky-300"
+                      : "hover:bg-white text-[#5A554E] border-transparent"
+                  }`}
+                  title="Toggle Freeze Top Row & Column A"
+                >
+                  <Snowflake className="w-3 h-3 text-sky-600 shrink-0" />
+                  <span className="hidden sm:inline">Freeze</span>
+                </button>
+
+                <button
+                  onClick={handleInsertRow}
+                  className="px-1.5 h-7 flex items-center text-[11px] font-medium rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Insert new row"
+                >
+                  + Row
+                </button>
+                <button
+                  onClick={handleInsertCol}
+                  className="px-1.5 h-7 flex items-center text-[11px] font-medium rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Insert new column"
+                >
+                  + Col
+                </button>
+              </div>
             </div>
           </div>
-
-          <div className="h-4 w-px bg-[#D5D0C5] mx-1 shrink-0" />
-
-          {/* Alignment */}
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              onClick={() => applyCellFormat("alignLeft")}
-              className="p-1.5 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
-              title="Align Left"
-            >
-              <AlignLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => applyCellFormat("alignCenter")}
-              className="p-1.5 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
-              title="Align Center"
-            >
-              <AlignCenter className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => applyCellFormat("alignRight")}
-              className="p-1.5 rounded hover:bg-white text-[#5A554E] transition-all cursor-pointer"
-              title="Align Right"
-            >
-              <AlignRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="h-4 w-px bg-[#D5D0C5] mx-1 shrink-0" />
-
-          {/* Financial Formats & Functions */}
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              onClick={() => {
-                const val = selectedCell?.value;
-                if (typeof val === "number") {
-                  updateCell(selectedCol, selectedRow, `₹ ${val.toLocaleString("en-IN")}`);
-                }
-              }}
-              className="p-1.5 text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-all cursor-pointer"
-              title="Format as Indian Rupee (₹)"
-            >
-              <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
-            </button>
-
-            <button
-              onClick={() => {
-                const val = selectedCell?.value;
-                if (typeof val === "number") {
-                  updateCell(selectedCol, selectedRow, `${val}%`);
-                }
-              }}
-              className="p-1.5 text-xs font-mono font-bold hover:bg-white text-[#5A554E] rounded transition-all cursor-pointer"
-              title="Format as Percentage (%)"
-            >
-              <Percent className="w-3.5 h-3.5 text-indigo-700" />
-            </button>
-
-            <button
-              onClick={handleAutoSum}
-              className="flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-all cursor-pointer whitespace-nowrap shrink-0"
-              title="AutoSum (Σ)"
-            >
-              <Sigma className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-              <span className="font-mono text-[11px]">AutoSum</span>
-            </button>
-          </div>
-
-          <div className="h-4 w-px bg-[#D5D0C5] mx-1 shrink-0" />
-
-          {/* Panes & Row/Col Insert */}
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              onClick={() => {
-                setFreezeFirstRow((prev) => !prev);
-                setFreezeFirstCol((prev) => !prev);
-              }}
-              className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                freezeFirstRow || freezeFirstCol
-                  ? "bg-sky-50 text-sky-900 border-sky-300"
-                  : "hover:bg-white text-[#5A554E] border-transparent"
-              }`}
-              title="Toggle Freeze Top Row & Column A"
-            >
-              <Snowflake className="w-3 h-3 text-sky-600 shrink-0" />
-              <span>Freeze</span>
-            </button>
-
-            <button
-              onClick={handleInsertRow}
-              className="px-2 py-1 text-[11px] font-medium rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-all cursor-pointer whitespace-nowrap shrink-0"
-              title="Insert new row"
-            >
-              + Row
-            </button>
-            <button
-              onClick={handleInsertCol}
-              className="px-2 py-1 text-[11px] font-medium rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-all cursor-pointer whitespace-nowrap shrink-0"
-              title="Insert new column"
-            >
-              + Col
-            </button>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* ─── 2. Excel Formula Bar (fx) ─────────────────────────────────────── */}
-      <div className="shrink-0 bg-[#FAF8F5] border-b border-[#D5D0C5] px-3 py-1 flex items-center gap-2 text-xs select-none">
+      {/* ─── 2. Compact Excel Formula Bar (fx) ─────────────────────────────── */}
+      <div className="shrink-0 bg-[#FAF8F5] border-b border-[#D5D0C5] px-2.5 py-0.5 flex items-center gap-1.5 text-xs select-none">
+        {isToolbarCollapsed && (
+          <button
+            onClick={() => setIsToolbarCollapsed(false)}
+            className="p-1 rounded hover:bg-[#ECE8DF] text-[#5A554E] hover:text-[#1A1917] cursor-pointer shrink-0"
+            title="Show Excel Formatting Ribbon"
+          >
+            <ChevronDown className="w-3.5 h-3.5" />
+          </button>
+        )}
         {/* Name Box (Active Cell or Selected Range) */}
-        <div className="min-w-20 px-2 py-1 bg-white border border-[#D5D0C5] rounded text-center font-mono font-bold text-emerald-900 text-xs shadow-2xs">
+        <div className="min-w-16 px-2 py-0.5 bg-white border border-[#D5D0C5] rounded text-center font-mono font-bold text-emerald-900 text-[11px] shadow-2xs">
           {selectionBounds.isMulti ? `${anchorCoord}:${selectedCoord}` : selectedCoord}
         </div>
 
         {/* fx symbol */}
-        <div className="font-serif italic font-bold text-[#7A7569] px-1 text-sm select-none">
+        <div className="font-serif italic font-bold text-[#7A7569] px-0.5 text-xs select-none">
           fx
         </div>
 
@@ -1412,9 +1532,43 @@ export function InteractiveExcelGrid({
               }
             }}
             placeholder={`Enter value or formula for ${selectedCoord} (e.g. 40986, =B5*1.15, =SUM(B2:B10))`}
-            className="w-full px-2.5 py-1 bg-white border border-[#D5D0C5] rounded text-xs font-mono text-[#1A1917] focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 focus:outline-none shadow-2xs"
+            className="w-full px-2 py-0.5 bg-white border border-[#D5D0C5] rounded text-xs font-mono text-[#1A1917] focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 focus:outline-none shadow-2xs"
           />
         </div>
+
+        {/* Copilot (Focus Mode only) + Focus shortcut buttons when ribbon collapsed */}
+        {isToolbarCollapsed && (
+          <div className="flex items-center gap-1 shrink-0">
+            {isFullscreen && (
+              <button
+                type="button"
+                onClick={triggerToggleCopilot}
+                className={`flex items-center gap-1 px-2 h-6 text-[11px] font-bold rounded border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isCopilotOpen
+                    ? "bg-[#1A1917] text-white border-[#1A1917]"
+                    : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
+                }`}
+                title="Toggle AI Research Copilot (⌘J)"
+              >
+                <Sparkles className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />
+                <span>Copilot</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => toggleFocusMode()}
+              className={`flex items-center gap-1 px-2 h-6 text-[11px] font-bold rounded border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isFullscreen
+                  ? "bg-[#1A1917] text-white border-[#1A1917]"
+                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300"
+              }`}
+              title={isFullscreen ? "Exit Full-Screen Focus Mode (Esc)" : "Full-Screen Focus Mode"}
+            >
+              {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+              <span>{isFullscreen ? "Exit Focus" : "Focus"}</span>
+            </button>
+          </div>
+        )}
 
         {/* AI Citation pill if active cell has provenance */}
         {selectedCell?.isAiModified && selectedCell.aiCitation && (
@@ -1456,7 +1610,7 @@ export function InteractiveExcelGrid({
 
           {/* Top Column Letter Headers */}
           <thead className="sticky top-0 z-20 bg-[#F4F1EA] shadow-xs">
-            <tr className="h-7 text-xs font-mono font-semibold text-[#6A655E]">
+            <tr className="h-6 text-[11px] font-mono font-semibold text-[#6A655E]">
               {/* Top-Left Select All Corner */}
               <th
                 onClick={() => {
@@ -1557,7 +1711,7 @@ export function InteractiveExcelGrid({
                   key={rowNum}
                   style={{ height: `${rowHeightPx}px` }}
                   className={`hover:bg-[#F9F8F5] transition-colors ${
-                    isStickyFirstRow ? "sticky top-7 z-15 shadow-2xs" : ""
+                    isStickyFirstRow ? "sticky top-6 z-15 shadow-2xs" : ""
                   }`}
                 >
                   {/* Sticky Row Number (1, 2, 3...) with bottom-edge resize handle */}
@@ -1692,7 +1846,7 @@ export function InteractiveExcelGrid({
                           setIsEditing(true);
                         }}
                         style={cellBgStyle}
-                        className={`border-b border-r border-[#E0DCD3] px-2 py-1 text-xs relative cursor-cell tabular-nums transition-colors ${alignClass} ${fontClass} ${
+                        className={`border-b border-r border-[#E0DCD3] px-2 py-0.5 text-xs relative cursor-cell tabular-nums transition-colors ${alignClass} ${fontClass} ${
                           isStickyColA ? "sticky left-12 z-10 shadow-2xs" : ""
                         } ${
                           isHeaderCell
@@ -1888,7 +2042,7 @@ export function InteractiveExcelGrid({
       )}
 
       {/* ─── 4. Excel Bottom Multi-Sheet Tab Strip ─────────────────────────── */}
-      <div className="shrink-0 bg-[#ECE8DF] border-t border-[#D5D0C5] px-2 py-1 flex items-center justify-between gap-2 select-none shadow-xs">
+      <div className="shrink-0 bg-[#ECE8DF] border-t border-[#D5D0C5] px-2 py-0.5 flex items-center justify-between gap-2 select-none shadow-xs">
         {/* Sheet navigation arrows (< >) + scrollable tabs */}
         <div className="flex items-center gap-1 min-w-0 flex-1">
           <div className="flex items-center shrink-0 border-r border-[#D5D0C5] pr-1 mr-1">

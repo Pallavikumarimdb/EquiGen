@@ -115,6 +115,10 @@ function WorkbookTab({
   workbookReloadKey,
   onAskAgent,
   onAskCopilot,
+  isFocusMode,
+  onToggleFocusMode,
+  isCopilotOpen,
+  onToggleCopilot,
 }: {
   ticker: string;
   activeNodeId: string | null;
@@ -124,6 +128,10 @@ function WorkbookTab({
   workbookReloadKey?: number;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
+  isFocusMode?: boolean;
+  onToggleFocusMode?: (next?: boolean) => void;
+  isCopilotOpen?: boolean;
+  onToggleCopilot?: () => void;
 }) {
   const selectedSheet = parseSheetFromNodeId(activeNodeId);
   const version = selectedVersion || parseVersionFromNodeId(activeNodeId);
@@ -137,6 +145,10 @@ function WorkbookTab({
       defaultWorkbookMode={defaultWorkbookMode}
       onAskAgent={onAskAgent}
       onAskCopilot={onAskCopilot}
+      isFocusMode={isFocusMode}
+      onToggleFocusMode={onToggleFocusMode}
+      isCopilotOpen={isCopilotOpen}
+      onToggleCopilot={onToggleCopilot}
     />
   );
 }
@@ -365,12 +377,16 @@ function NotesTab({
 function CompanyWorkspace({
   ticker,
   name,
+  isFocusMode,
+  onToggleFocusMode,
   onAskAgent,
   onNavigateToCopilot,
   onOpenReportTab: _onOpenReportTab,
 }: {
   ticker: string;
   name: string;
+  isFocusMode: boolean;
+  onToggleFocusMode: (next?: boolean) => void;
   onAskAgent?: (prompt?: string) => void;
   onNavigateToCopilot?: (prompt?: string) => void;
   onOpenReportTab?: () => void;
@@ -828,8 +844,8 @@ function CompanyWorkspace({
         className="hidden"
       />
 
-      {/* Left: file explorer (Collapsible + Resizable) */}
-      {isSidebarOpen && (
+      {/* Left: file explorer (Collapsible + Resizable, hidden in Focus Mode) */}
+      {isSidebarOpen && !isFocusMode && (
         <>
           <WorkspaceFileSidebar
             ticker={ticker}
@@ -867,12 +883,13 @@ function CompanyWorkspace({
 
       {/* Right: sub-tab content */}
       <div className="flex-1 flex flex-col overflow-hidden bg-[#FAF8F5]">
-        {/* Sub-tab bar with Sidebar Toggle */}
-        <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white gap-2 overflow-x-auto no-scrollbar">
+        {/* Sub-tab bar with Sidebar Toggle (hidden in Excel Focus Mode) */}
+        {!isFocusMode && (
+        <div className="shrink-0 flex items-center justify-between px-3 pt-1 pb-0 border-b border-[#E3DFD5] bg-white gap-2 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-0.5 shrink-0">
             <button
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="mr-2 p-1.5 rounded-lg text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] transition-all cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
+              className="mr-2 p-1 rounded-lg text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] transition-all cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
               title={isSidebarOpen ? "Collapse sidebar (expand workspace)" : "Show sidebar"}
             >
               {isSidebarOpen ? (
@@ -887,7 +904,7 @@ function CompanyWorkspace({
                 key={tab.id}
                 id={`workspace-subtab-${ticker.toLowerCase()}-${tab.id}`}
                 onClick={() => setActiveSubTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                   activeSubTab === tab.id
                     ? "border-[#1A1917] text-[#1A1917] bg-[#FAF8F5]"
                     : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
@@ -965,6 +982,7 @@ function CompanyWorkspace({
             </div>
           </div>
         </div>
+        )}
 
         {/* Tab content */}
         <div className="flex-1 flex overflow-hidden">
@@ -977,6 +995,10 @@ function CompanyWorkspace({
                 selectedCellRef={selectedCellTarget?.cellRef}
                 defaultWorkbookMode={workspaceConfig.defaultWorkbookMode}
                 workbookReloadKey={workbookReloadKey}
+                isFocusMode={isFocusMode}
+                onToggleFocusMode={onToggleFocusMode}
+                isCopilotOpen={isCopilotOpen}
+                onToggleCopilot={() => setIsCopilotOpen((prev) => !prev)}
                 onAskAgent={(query) => {
                   handleAskCopilot(query);
                   if (onAskAgent) onAskAgent(query);
@@ -1106,6 +1128,11 @@ export function WorkspaceView({
 }: WorkspaceViewProps) {
   const [activeTabTicker, setActiveTabTicker] = useState<string | null>(initialTicker || null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [isFocusMode, setIsFocusMode] = useState(false);
+
+  const handleToggleFocusMode = useCallback((next?: boolean) => {
+    setIsFocusMode((prev) => (typeof next === "boolean" ? next : !prev));
+  }, []);
 
   // Derive real coverage tabs dynamically from the Coverage Universe
   const coverageTabs: CompanyTabDef[] = useMemo(() => {
@@ -1194,7 +1221,8 @@ export function WorkspaceView({
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#FAF8F5] overflow-hidden">
-      {/* ── Company Tab Bar ────────────────────────────────────────────── */}
+      {/* ── Company Tab Bar (hidden in Focus Mode) ─────────────────────────── */}
+      {!isFocusMode && (
       <div className="shrink-0 flex items-center gap-1 px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white overflow-x-auto">
         {openTabs.map((tab) => (
           <button
@@ -1266,6 +1294,7 @@ export function WorkspaceView({
           </div>
         )}
       </div>
+      )}
 
       {/* ── Content ──────────────────────────────────────────────────────── */}
       {activeDef ? (
@@ -1273,6 +1302,8 @@ export function WorkspaceView({
           key={activeDef.ticker}
           ticker={activeDef.ticker}
           name={activeDef.name}
+          isFocusMode={isFocusMode}
+          onToggleFocusMode={handleToggleFocusMode}
           onAskAgent={onAskAgent}
           onNavigateToCopilot={onNavigateToCopilot}
           onOpenReportTab={onOpenReportTab}

@@ -1797,6 +1797,10 @@ interface WorkbookDiffViewerProps {
   onSelectSheet?: (sheet: string) => void;
   onAskAgent?: (query: string) => void;
   onAskCopilot?: (query: string) => void;
+  isFocusMode?: boolean;
+  onToggleFocusMode?: (next?: boolean) => void;
+  isCopilotOpen?: boolean;
+  onToggleCopilot?: () => void;
 }
 
 export function WorkbookDiffViewer({
@@ -1810,6 +1814,10 @@ export function WorkbookDiffViewer({
   onSelectSheet,
   onAskAgent,
   onAskCopilot,
+  isFocusMode,
+  onToggleFocusMode,
+  isCopilotOpen,
+  onToggleCopilot,
 }: WorkbookDiffViewerProps) {
   const companyProfile = getCompanyProfile(ticker);
   const companyName = propCompanyName || companyProfile.name;
@@ -2383,7 +2391,8 @@ export function WorkbookDiffViewer({
       )}
 
       {/* ─── Top Model Controls & Actions Toolbar ──────────────────────────────── */}
-      <div className="shrink-0 bg-white border-b border-[#E3DFD5] px-3.5 py-1.5 flex items-center justify-between gap-2 relative z-30 min-w-0 select-none shadow-2xs overflow-x-auto no-scrollbar">
+      {!isFocusMode && (
+      <div className="shrink-0 bg-white border-b border-[#E3DFD5] px-3 py-1 flex items-center justify-between gap-2 relative z-30 min-w-0 select-none shadow-2xs overflow-x-auto no-scrollbar">
         {/* Left: Primary View Switcher + Scalable Version Popover */}
         <div className="flex items-center gap-1.5 shrink-0 min-w-0">
           {/* Primary View Switcher: Real Excel Grid vs AI Diff Review */}
@@ -2814,6 +2823,7 @@ export function WorkbookDiffViewer({
           )}
         </div>
       </div>
+      )}
 
       {/* ─── Main Workspace: Interactive Excel Grid OR AI Diff Review ─────────── */}
       {workbookMode === "excel_grid" ? (
@@ -2838,6 +2848,10 @@ export function WorkbookDiffViewer({
           }}
           onOpenCitation={onOpenCitation}
           onCommitModel={() => setIsCommitModalOpen(true)}
+          isFocusMode={isFocusMode}
+          onToggleFocusMode={onToggleFocusMode}
+          isCopilotOpen={isCopilotOpen}
+          onToggleCopilot={onToggleCopilot}
         />
       ) : (
         <div className="flex-1 flex overflow-hidden">
