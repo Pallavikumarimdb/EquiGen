@@ -450,7 +450,7 @@ export class ModelingAgent {
             valuationStatus: "COMPUTED_SOTP",
             totalSegmentEvCr: sotpVal.totalSegmentEvCr,
             netEquityValueCr: sotpVal.netEquityValueCr,
-            holdingCompanyDiscountPct: `${(sotpVal.holdingCompanyDiscountPct * 100).toFixed(0)}%`,
+            holdingCompanyDiscountPct: `${sotpVal.holdingCompanyDiscountPct > 1 ? sotpVal.holdingCompanyDiscountPct : Math.round(sotpVal.holdingCompanyDiscountPct * 100)}%`,
           },
         };
       }

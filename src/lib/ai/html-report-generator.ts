@@ -1220,43 +1220,55 @@ function buildHtml(
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    font-size: 8.5pt;
+    font-size: 8pt;
     color: #1e293b;
     background: #fff;
-    line-height: 1.4;
+    line-height: 1.35;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .page {
-    padding: 6mm 10mm;
+    padding: 6mm 10mm 4mm 10mm;
     width: 210mm;
-    min-height: 297mm;
+    height: 297mm;
+    max-height: 297mm;
+    box-sizing: border-box;
     margin: 0 auto;
     position: relative;
     page-break-after: always;
-    border-top: 40px solid rgba(56, 189, 145, 1);
-    border-bottom: 30px solid rgba(56, 189, 145, 1);
+    page-break-inside: avoid;
+    overflow: hidden;
+    background: #ffffff;
+    border-top: 4px solid #07877B;
+    border-bottom: 3px solid #07877B;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .page:last-child {
+    page-break-after: avoid;
   }
   .watermark {
     position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg);
     font-size: 100pt; font-weight: 700; color: #dc3545; opacity: 0.03;
     pointer-events: none; z-index: -1; white-space: nowrap;
   }
-  .top-logo { font-size: 8pt; color: #64748b; margin-bottom: 2mm; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 1mm; }
+  .top-logo { font-size: 7.5pt; color: #64748b; margin-bottom: 1.5mm; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 1mm; }
   .top-logo a { color: #64748b; text-decoration: none; font-weight: 600; }
   
   .vertical-ribbon {
     position: absolute;
-    right: 0px;
-    top: 35mm;
+    right: 10mm;
+    top: 7mm;
     background: #07877B;
     color: #fff;
-    padding: 4px 12px;
+    padding: 2.5px 10px;
     font-weight: 800;
-    font-size: 8pt;
+    font-size: 7.5pt;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    transform: rotate(90deg) translate(0, 100%);
-    transform-origin: bottom right;
-    border-radius: 0 0 4px 4px;
+    border-radius: 3px;
+    white-space: nowrap;
     z-index: 10;
   }
 
@@ -1264,11 +1276,11 @@ function buildHtml(
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 3mm;
+    margin-bottom: 2mm;
   }
   .brand-logo-area { display: flex; flex-direction: column; }
   .brand-logo-title {
-    font-size: 22pt;
+    font-size: 20pt;
     font-weight: 900;
     color: #07877B;
     letter-spacing: -1px;
@@ -1279,7 +1291,7 @@ function buildHtml(
   }
   .brand-logo-title span { color: #07877B; }
   .brand-logo-tagline {
-    font-size: 6pt;
+    font-size: 5.5pt;
     font-weight: 600;
     text-transform: uppercase;
     color: #64748b;
@@ -1287,38 +1299,36 @@ function buildHtml(
     margin-top: 0.5mm;
   }
 
-  .page1-body { display: grid; grid-template-columns: 0.95fr 1.55fr; gap: 5mm; page-break-inside: avoid; }
+  .page1-body { display: grid; grid-template-columns: 0.95fr 1.55fr; gap: 4mm; flex: 1; min-height: 0; }
   
-  /* Page 2 Body now splits left column table and wide right column text, but we render
-     the Performance Charts at full width below the grid columns to maximize their horizontal size */
-  .page2-grid-body { display: grid; grid-template-columns: 0.95fr 1.55fr; gap: 5mm; page-break-inside: avoid; }
-  .left-rail { display: flex; flex-direction: column; gap: 2.5mm; page-break-inside: avoid; }
-  .right-rail { display: flex; flex-direction: column; gap: 2.5mm; page-break-inside: avoid; }
+  .page2-grid-body { display: grid; grid-template-columns: 0.95fr 1.55fr; gap: 4mm; margin-bottom: 1.5mm; }
+  .left-rail { display: flex; flex-direction: column; gap: 2mm; }
+  .right-rail { display: flex; flex-direction: column; gap: 2mm; }
 
   .company-title-block { margin-bottom: 1mm; }
-  .company-title { font-size: 18pt; font-weight: 900; color: #000000; line-height: 1.1; }
-  .company-headline { font-size: 10pt; font-weight: 700; color: #07877B; margin-top: 1mm; margin-bottom: 1mm; border-left: 2.5px solid #07877B; padding-left: 5px; line-height: 1.25; }
+  .company-title { font-size: 17pt; font-weight: 900; color: #000000; line-height: 1.1; }
+  .company-headline { font-size: 8.5pt; font-weight: 700; color: #07877B; margin-top: 0.5mm; margin-bottom: 1mm; border-left: 2.5px solid #07877B; padding-left: 5px; line-height: 1.25; }
 
   .identifiers-bar {
     width: 100%;
     border-collapse: collapse;
-    margin: 2mm 0 4mm;
+    margin: 1.5mm 0 2.5mm;
     border: 1px solid #cbd5e1;
-    font-size: 8pt;
+    font-size: 7.5pt;
   }
   .identifiers-bar th {
-    background: #07877B; /* Teal header color */
+    background: #07877B;
     color: #fff;
     font-weight: 800;
     text-transform: uppercase;
-    font-size: 7.5pt;
-    padding: 7px 8px;
+    font-size: 7pt;
+    padding: 5px 6px;
     text-align: center;
     border: 1px solid #cbd5e1;
     letter-spacing: 0.3px;
   }
   .identifiers-bar td {
-    padding: 8px 8px;
+    padding: 5px 6px;
     text-align: center;
     font-weight: 700;
     color: #000000;
@@ -1327,18 +1337,18 @@ function buildHtml(
   }
   .identifiers-bar .val-accent { color: #008358; font-weight: 800; }
 
-  .fin-table { width: 100%; border-collapse: collapse; font-size: 6.8pt; margin-bottom: 0; }
-  .fin-table th { background: #07877B; color: #fff; padding: 2.2px 4px; font-weight: 700; text-align: right; border: 0.5px solid #cbd5e1; font-size: 6.5pt; text-transform: uppercase; }
+  .fin-table { width: 100%; border-collapse: collapse; font-size: 6.5pt; margin-bottom: 0; }
+  .fin-table th { background: #07877B; color: #fff; padding: 2px 3.5px; font-weight: 700; text-align: right; border: 0.5px solid #cbd5e1; font-size: 6.2pt; text-transform: uppercase; }
   .fin-table th:first-child { text-align: left; }
-  .fin-table td { padding: 2.2px 4px; text-align: right; border: 0.5px solid #e2e8f0; color: #000000; }
+  .fin-table td { padding: 1.8px 3.5px; text-align: right; border: 0.5px solid #e2e8f0; color: #000000; }
   .fin-table td.metric-label { text-align: left; font-weight: 700; color: #000000; }
   .fin-table tr:nth-child(even) td { background: #f8fafc; }
   .thin-border th, .thin-border td { border: 0.25px solid #cbd5e1; }
 
-  .swot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin-bottom: 3mm; }
-  .swot-card { border: 1px solid #cbd5e1; border-radius: 4px; padding: 3mm; background: #fff; }
-  .swot-card h4 { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; margin-bottom: 1.5mm; color: #000000; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5mm; }
-  .swot-card ul { padding-left: 10px; font-size: 7.5pt; }
+  .swot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-top: 1.5mm; margin-bottom: 1.5mm; }
+  .swot-card { border: 1px solid #cbd5e1; border-radius: 3px; padding: 2mm; background: #fff; }
+  .swot-card h4 { font-size: 7pt; font-weight: 700; text-transform: uppercase; margin-bottom: 1mm; color: #000000; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5mm; }
+  .swot-card ul { padding-left: 8px; font-size: 6.5pt; }
   .swot-card li { margin-bottom: 0.5mm; color: #334155; }
 
   /* Modified chart structures for full-width layout */
@@ -1367,6 +1377,19 @@ function buildHtml(
   .prov-fallback { background: #fef3c7; color: #b45309; }
   .prov-detail { font-size: 7pt; color: #64748b; margin-top: 1mm; line-height: 1.35; }
   .prov-caveat { margin-top: 2mm; padding: 2mm 3mm; background: #fffbeb; border-left: 3px solid #d97706; border-radius: 3px; font-size: 7.5pt; color: #78350f; line-height: 1.4; }
+
+  .page-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 1.5mm;
+    margin-top: auto;
+    font-size: 6.5pt;
+    font-weight: 600;
+    color: #64748b;
+    letter-spacing: 0.2px;
+  }
 
   @media print {
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1634,6 +1657,7 @@ ${watermark}
       }
     </div>
   </div>
+  <div class="page-footer"><span>${escape(data.company.name)} · Institutional Equity Research</span><span>Page 1 of 4</span></div>
 </div>
 
 <!-- ----------------------------------- PAGE 2 ----------------------------------- -->
@@ -1740,28 +1764,18 @@ ${watermark}
     </div>
   </div>
 
-  <!-- Performance charts section moved below the grid columns to consume the full A4 layout width -->
-  <div class="section-header" style="margin-top:10mm;">Performance Charts</div>
+  <div class="section-header" style="margin-top:2mm;">Performance Charts</div>
   <div class="chart-grid">
     <div class="chart-box">
-      <div class="chart-title">Revenue Trend (? Cr) &amp; EBITDA Margin (%)</div>
+      <div class="chart-title">Revenue Trend (₹ Cr) &amp; EBITDA Margin (%)</div>
       <div class="chart-svg-wrap">${revChart}</div>
     </div>
     <div class="chart-box">
-      <div class="chart-title">EBITDA Trend (? Cr) &amp; EBITDA Margin (%)</div>
-      <div class="chart-svg-wrap">${ebitdaChart}</div>
-    </div>
-  </div>
-  <div class="chart-grid" style="margin-top:2mm">
-    <div class="chart-box">
-      <div class="chart-title">PAT Trend (? Cr) &amp; PAT Margin (%)</div>
+      <div class="chart-title">PAT Trend (₹ Cr) &amp; PAT Margin (%)</div>
       <div class="chart-svg-wrap">${patChart}</div>
     </div>
-    <div class="chart-box">
-      <div class="chart-title">${isDeliverySector ? "Gross Order Value (? Cr)" : "Sector Operating Metric"}</div>
-      <div class="chart-svg-wrap">${sectorChart}</div>
-    </div>
   </div>
+  <div class="page-footer"><span>${escape(data.company.name)} · Financial Forecast &amp; Valuation Multiples</span><span>Page 2 of 4</span></div>
 </div>
 
 <!-- ----------------------------------- PAGE 3 ----------------------------------- -->
@@ -1775,11 +1789,11 @@ ${watermark}
   <!-- Row 1: P&L Statement and Balance Sheet side-by-side -->
   <div style="display: flex; gap: 4mm; margin-top: 1mm;">
     <div style="flex: 1; min-width: 0;">
-      <div class="section-header" style="margin-top:0;">Profit &amp; Loss Statement (? Cr)</div>
+      <div class="section-header" style="margin-top:0;">Profit &amp; Loss Statement (₹ Cr)</div>
       ${renderDetailTable(normalizedIncome)}
     </div>
     <div style="flex: 1; min-width: 0;">
-      <div class="section-header" style="margin-top:0;">Balance Sheet (? Cr)</div>
+      <div class="section-header" style="margin-top:0;">Balance Sheet (₹ Cr)</div>
       ${renderDetailTable(normalizedBalance)}
     </div>
   </div>
@@ -1787,7 +1801,7 @@ ${watermark}
   <!-- Row 2: Cash Flow Statement and Financial Ratios side-by-side -->
   <div style="display: flex; gap: 4mm; margin-top: 3mm;">
     <div style="flex: 1; min-width: 0;">
-      <div class="section-header" style="margin-top:0;">Cash Flow Statement (? Cr)</div>
+      <div class="section-header" style="margin-top:0;">Cash Flow Statement (₹ Cr)</div>
       ${renderDetailTable(normalizedCashFlow)}
     </div>
     <div style="flex: 1; min-width: 0;">
@@ -1795,13 +1809,14 @@ ${watermark}
       ${renderDetailTable(normalizedRatios)}
     </div>
   </div>
+  <div class="page-footer"><span>${escape(data.company.name)} · Audited Financial Statements</span><span>Page 3 of 4</span></div>
 </div>
 
 <!-- ----------------------------------- PAGE 4 ----------------------------------- -->
 <div class="page">
   <div class="top-logo">
-    <span>Consolidated Financials</span>
-    <span style="background: #07877B; color: #fff; padding: 1px 6px; border-radius: 2px; font-weight: bold; font-size: 7.5pt; text-transform: uppercase;">Detailed Financials</span>
+    <span>Regulatory Compliance</span>
+    <span style="background: #07877B; color: #fff; padding: 1px 6px; border-radius: 2px; font-weight: bold; font-size: 7.5pt; text-transform: uppercase;">SEBI RA Sign-Off &amp; Disclosures</span>
     ${firm.website && isSafeUrl(firm.website) ? `<a href="${escape(firm.website)}">${escape(firm.website)}</a>` : ""}
   </div>
 
@@ -1896,6 +1911,7 @@ ${standardProvenance.hasUnverifiedItems
     <strong>6. Corporate Identity:</strong>${options.cinNumber ? ` Corporate Identity Number (CIN): ${escape(options.cinNumber)}.` : ""}${options.sebiRegNo ? ` Research Entity SEBI Reg No: ${escape(options.sebiRegNo)}.` : ""}${options.dpSebiRegNo ? ` Depository Participant SEBI Reg No: ${escape(options.dpSebiRegNo)}.` : ""}
   </div>
 
+  <div class="page-footer"><span>${escape(data.company.name)} · Statutory Regulatory Disclosures</span><span>Page 4 of 4</span></div>
 </div>
 
 </body>
@@ -3193,14 +3209,14 @@ function buildAutonomousHtml(
   <div class="section-card">
     <div class="sec-heading">
       <span>Key Financial Estimates &amp; Operating Forecast</span>
-      <span class="sec-tag">Consolidated (? Cr)</span>
+      <span class="sec-tag">Consolidated (₹ Cr)</span>
     </div>
     ${
       m.financialYears.length > 0
         ? `<table class="inst-table">
       <thead>
         <tr>
-          <th class="left">Metric (? Cr)</th>
+          <th class="left">Metric (₹ Cr)</th>
           ${m.financialYears.map((f) => `<th>${f.year}</th>`).join("")}
         </tr>
       </thead>
@@ -3208,7 +3224,7 @@ function buildAutonomousHtml(
         <tr>
           <td class="left">Net Revenue / Sales</td>
           ${m.financialYears
-            .map((f) => `<td>${f.revenue === null ? "n/a" : `?${f.revenue.toLocaleString("en-IN")}`}</td>`)
+            .map((f) => `<td>${f.revenue === null ? "n/a" : `₹${f.revenue.toLocaleString("en-IN")}`}</td>`)
             .join("")}
         </tr>
         <tr>
@@ -3223,7 +3239,7 @@ function buildAutonomousHtml(
         <tr>
           <td class="left">Operating EBITDA</td>
           ${m.financialYears
-            .map((f) => `<td>${f.ebitda === null ? "n/a" : `?${f.ebitda.toLocaleString("en-IN")}`}</td>`)
+            .map((f) => `<td>${f.ebitda === null ? "n/a" : `₹${f.ebitda.toLocaleString("en-IN")}`}</td>`)
             .join("")}
         </tr>
         <tr>
@@ -3233,12 +3249,12 @@ function buildAutonomousHtml(
         <tr class="highlight">
           <td class="left">Adjusted Net Profit (PAT)</td>
           ${m.financialYears
-            .map((f) => `<td>${f.pat === null ? "n/a" : `?${f.pat.toLocaleString("en-IN")}`}</td>`)
+            .map((f) => `<td>${f.pat === null ? "n/a" : `₹${f.pat.toLocaleString("en-IN")}`}</td>`)
             .join("")}
         </tr>
         <tr>
-          <td class="left">Diluted EPS (?)</td>
-          ${m.financialYears.map((f) => `<td>${f.eps === null ? "n/a" : `?${f.eps}`}</td>`).join("")}
+          <td class="left">Diluted EPS (₹)</td>
+          ${m.financialYears.map((f) => `<td>${f.eps === null ? "n/a" : `₹${f.eps}`}</td>`).join("")}
         </tr>
       </tbody>
     </table>`
@@ -3434,8 +3450,8 @@ function buildAutonomousHtml(
         <tr>
           <th class="left">Company</th>
           <th class="left">Ticker</th>
-          <th>CMP (?)</th>
-          <th>M.Cap (? Cr)</th>
+          <th>CMP (₹)</th>
+          <th>M.Cap (₹ Cr)</th>
           <th>P/E (x)</th>
           <th>P/B (x)</th>
           <th>RoE (%)</th>
@@ -3445,8 +3461,8 @@ function buildAutonomousHtml(
         <tr class="highlight">
           <td class="left">${escape(compName)}</td>
           <td class="left">${escape(ticker)}</td>
-          <td>?${m.cmp}</td>
-          <td>${m.marketCapCr === null ? "n/a" : `?${m.marketCapCr.toLocaleString("en-IN")}`}</td>
+          <td>₹${m.cmp}</td>
+          <td>${m.marketCapCr === null ? "n/a" : `₹${m.marketCapCr.toLocaleString("en-IN")}`}</td>
           <td>${m.peRatio === null ? "n/a" : `${m.peRatio}x`}</td>
           <td>${m.priceToBook === null ? "n/a" : `${m.priceToBook}x`}</td>
           <td>${m.roe === null ? "n/a" : `${m.roe}%`}</td>
@@ -3458,8 +3474,8 @@ function buildAutonomousHtml(
           <tr>
             <td class="left">${escape(p.name)}</td>
             <td class="left">${escape(p.ticker)}</td>
-            <td>${p.cmp === null ? "n/a" : `?${p.cmp}`}</td>
-            <td>${p.marketCapCr === null ? "n/a" : `?${p.marketCapCr.toLocaleString("en-IN")}`}</td>
+            <td>${p.cmp === null ? "n/a" : `₹${p.cmp}`}</td>
+            <td>${p.marketCapCr === null ? "n/a" : `₹${p.marketCapCr.toLocaleString("en-IN")}`}</td>
             <td>${p.pe === null ? "n/a" : `${p.pe}x`}</td>
             <td>${p.pb === null ? "n/a" : `${p.pb}x`}</td>
             <td>${p.roe === null ? "n/a" : `${p.roe}%`}</td>

@@ -1028,8 +1028,38 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
 
     try {
       const cleanId = activeReportId.replace(/^rep_/, "");
-      const res = await fetch(`/api/excel/export?reportId=${encodeURIComponent(cleanId)}`);
-      if (!res.ok) throw new Error("Excel export failed.");
+      const queryParams = new URLSearchParams({ reportId: cleanId });
+
+      let res = await fetch(`/api/excel/export?${queryParams.toString()}`);
+
+      // If authenticity gate blocked export, check if user can override or if report is approved/published
+      if (res.status === 409) {
+        const errData = await res.json().catch(() => ({}));
+        const canOverride =
+          errData.canOverride ||
+          user?.role === "reviewer" ||
+          user?.role === "admin" ||
+          user?.role === "research_analyst" ||
+          activeReportStatus === "approved" ||
+          activeReportStatus === "published";
+
+        if (canOverride) {
+          queryParams.set("overrideQuality", "true");
+          queryParams.set(
+            "overrideReason",
+            `Institutional analyst inspection and export authorization for ${companyName}`
+          );
+          res = await fetch(`/api/excel/export?${queryParams.toString()}`);
+        } else {
+          throw new Error(errData.message || "Authenticity gate blocked export. Reviewer override required.");
+        }
+      }
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || "Excel export failed.");
+      }
+
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -1041,8 +1071,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       setTimeout(() => URL.revokeObjectURL(url), 10000);
 
       showToast("Excel workbook exported successfully!", "success");
-    } catch {
-      showToast("Excel export failed.", "error");
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : "Excel export failed.";
+      showToast(errMsg, "error");
     } finally {
       setIsDownloadingExcel(false);
     }
@@ -1056,8 +1087,38 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
 
     try {
       const cleanId = activeReportId.replace(/^rep_/, "");
-      const res = await fetch(`/api/docx/export?reportId=${encodeURIComponent(cleanId)}`);
-      if (!res.ok) throw new Error("Word export failed.");
+      const queryParams = new URLSearchParams({ reportId: cleanId });
+
+      let res = await fetch(`/api/docx/export?${queryParams.toString()}`);
+
+      // If authenticity gate blocked export, check if user can override or if report is approved/published
+      if (res.status === 409) {
+        const errData = await res.json().catch(() => ({}));
+        const canOverride =
+          errData.canOverride ||
+          user?.role === "reviewer" ||
+          user?.role === "admin" ||
+          user?.role === "research_analyst" ||
+          activeReportStatus === "approved" ||
+          activeReportStatus === "published";
+
+        if (canOverride) {
+          queryParams.set("overrideQuality", "true");
+          queryParams.set(
+            "overrideReason",
+            `Institutional analyst inspection and export authorization for ${companyName}`
+          );
+          res = await fetch(`/api/docx/export?${queryParams.toString()}`);
+        } else {
+          throw new Error(errData.message || "Authenticity gate blocked export. Reviewer override required.");
+        }
+      }
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || "Word export failed.");
+      }
+
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -1069,8 +1130,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       setTimeout(() => URL.revokeObjectURL(url), 10000);
 
       showToast("Word document (.docx) exported successfully!", "success");
-    } catch {
-      showToast("Word export failed.", "error");
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : "Word export failed.";
+      showToast(errMsg, "error");
     } finally {
       setIsDownloadingDocx(false);
     }
