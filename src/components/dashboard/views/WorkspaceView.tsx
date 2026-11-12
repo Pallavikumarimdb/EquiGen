@@ -231,11 +231,10 @@ function NotesTab({
           </span>
           <button
             onClick={() => setSelectedTagFilter(null)}
-            className={`text-[9px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
-              selectedTagFilter === null
+            className={`text-[9px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${selectedTagFilter === null
                 ? "bg-[#1A1917] text-white border-[#1A1917]"
                 : "bg-white text-[#7A7569] border-[#E3DFD5] hover:border-[#1A1917]"
-            }`}
+              }`}
           >
             All Notes ({notes.length})
           </button>
@@ -243,11 +242,10 @@ function NotesTab({
             <button
               key={tag}
               onClick={() => setSelectedTagFilter(selectedTagFilter === tag ? null : tag)}
-              className={`text-[9px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
-                selectedTagFilter === tag
+              className={`text-[9px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${selectedTagFilter === tag
                   ? "bg-indigo-600 text-white border-indigo-600"
                   : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:border-indigo-400"
-              }`}
+                }`}
             >
               {tag}
             </button>
@@ -643,7 +641,7 @@ function CompanyWorkspace({
           },
         });
         setTreeCustomization(next);
-      } catch (_e) {}
+      } catch (_e) { }
     } else if (ext === "docx") {
       try {
         const { extractTextFromDocxArrayBuffer } = await import("../workspace/docxHelpers");
@@ -658,7 +656,7 @@ function CompanyWorkspace({
           });
           setTreeCustomization(next);
         }
-      } catch (_e) {}
+      } catch (_e) { }
     }
   };
 
@@ -710,8 +708,8 @@ function CompanyWorkspace({
         ext === "xlsx" || ext === "xls"
           ? "workbook"
           : ext === "pdf"
-          ? "filing"
-          : "doc";
+            ? "filing"
+            : "doc";
 
       const newNode: FileTreeNode = {
         id: newId,
@@ -782,8 +780,8 @@ function CompanyWorkspace({
       ext === "xlsx" || ext === "xls"
         ? "workbook"
         : ext === "pdf"
-        ? "filing"
-        : "doc";
+          ? "filing"
+          : "doc";
 
     const newNode: FileTreeNode = {
       id: newId,
@@ -855,8 +853,8 @@ function CompanyWorkspace({
     workspaceConfig.currencyUnit === "INR_Lakhs"
       ? "₹ Lakhs"
       : workspaceConfig.currencyUnit === "USD_Mn"
-      ? "$ Mn"
-      : "₹ Cr";
+        ? "$ Mn"
+        : "₹ Cr";
 
   return (
     <div className="flex-1 flex overflow-hidden">
@@ -910,106 +908,103 @@ function CompanyWorkspace({
       <div className="flex-1 flex flex-col overflow-hidden bg-[#FAF8F5]">
         {/* Sub-tab bar with Sidebar Toggle (hidden in Excel Focus Mode) */}
         {!isFocusMode && (
-        <div className="shrink-0 flex items-center justify-between px-3 pt-1 pb-0 border-b border-[#E3DFD5] bg-white gap-2 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="mr-2 p-1 rounded-lg text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] transition-all cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
-              title={isSidebarOpen ? "Collapse sidebar (expand workspace)" : "Show sidebar"}
-            >
-              {isSidebarOpen ? (
-                <PanelLeftClose className="w-4 h-4 text-[#7A7569]" />
-              ) : (
-                <PanelLeftOpen className="w-4 h-4 text-indigo-600" />
-              )}
-            </button>
-
-            {visibleSubTabs.map((tab) => (
+          <div className="shrink-0 flex items-center justify-between px-3 pt-1 pb-0 border-b border-[#E3DFD5] bg-white gap-2 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-0.5 shrink-0">
               <button
-                key={tab.id}
-                id={`workspace-subtab-${ticker.toLowerCase()}-${tab.id}`}
-                onClick={() => setActiveSubTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeSubTab === tab.id
-                    ? "border-[#1A1917] text-[#1A1917] bg-[#FAF8F5]"
-                    : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
-                }`}
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                className="mr-2 p-1 rounded-lg text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] transition-all cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
+                title={isSidebarOpen ? "Collapse sidebar (expand workspace)" : "Show sidebar"}
               >
-                {tab.label}
-                {tab.id === "changelog" && changelogCount > 0 && (
-                  <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.25 text-[9px] font-bold text-amber-800 border border-amber-200/80">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                    {changelogCount}
-                  </span>
+                {isSidebarOpen ? (
+                  <PanelLeftClose className="w-4 h-4 text-[#7A7569]" />
+                ) : (
+                  <PanelLeftOpen className="w-4 h-4 text-indigo-600" />
                 )}
               </button>
-            ))}
 
-            {/* Active Document Viewer Tab (shown when a PDF, DOCX, MD, or TXT is opened) */}
-            {activeDocument && (
-              <button
-                id={`workspace-subtab-${ticker.toLowerCase()}-doc`}
-                onClick={() => setActiveSubTab("viewer")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeSubTab === "viewer"
-                    ? "border-indigo-600 text-indigo-950 bg-[#FAF8F5] font-bold"
-                    : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                <span className="truncate max-w-[140px]">{activeDocument.name}</span>
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveDocument(null);
-                    if (activeSubTab === "viewer") setActiveSubTab("workbook");
-                  }}
-                  className="ml-1 text-[#8C877D] hover:text-black font-bold text-xs"
-                  title="Close Document"
+              {visibleSubTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  id={`workspace-subtab-${ticker.toLowerCase()}-${tab.id}`}
+                  onClick={() => setActiveSubTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeSubTab === tab.id
+                      ? "border-[#1A1917] text-[#1A1917] bg-[#FAF8F5]"
+                      : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
+                    }`}
                 >
-                  ×
+                  {tab.label}
+                  {tab.id === "changelog" && changelogCount > 0 && (
+                    <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.25 text-[9px] font-bold text-amber-800 border border-amber-200/80">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                      {changelogCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+
+              {/* Active Document Viewer Tab (shown when a PDF, DOCX, MD, or TXT is opened) */}
+              {activeDocument && (
+                <button
+                  id={`workspace-subtab-${ticker.toLowerCase()}-doc`}
+                  onClick={() => setActiveSubTab("viewer")}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeSubTab === "viewer"
+                      ? "border-indigo-600 text-indigo-950 bg-[#FAF8F5] font-bold"
+                      : "border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
+                    }`}
+                >
+                  <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                  <span className="truncate max-w-[140px]">{activeDocument.name}</span>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveDocument(null);
+                      if (activeSubTab === "viewer") setActiveSubTab("workbook");
+                    }}
+                    className="ml-1 text-[#8C877D] hover:text-black font-bold text-xs"
+                    title="Close Document"
+                  >
+                    ×
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 pr-1 shrink-0 pb-1">
+              <button
+                type="button"
+                onClick={() => setIsCustomizeOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-[#E3DFD5] bg-[#FAF8F5] hover:bg-[#EFECE6] hover:border-[#1A1917] text-[#1A1917] transition-all cursor-pointer whitespace-nowrap"
+                title={`Customize model template (${activeTemplateMeta.shortLabel}), units (${currencyLabel}), folders, and layout`}
+              >
+                <SlidersHorizontal className="w-3 h-3 text-indigo-600" />
+                <span className="hidden md:inline">{activeTemplateMeta.shortLabel}</span>
+                <span className="text-[10px] font-mono text-[#7A7569] hidden lg:inline">
+                  · {currencyLabel}
                 </span>
               </button>
-            )}
-          </div>
 
-          <div className="flex items-center gap-1.5 pr-1 shrink-0 pb-1">
-            <button
-              type="button"
-              onClick={() => setIsCustomizeOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-[#E3DFD5] bg-[#FAF8F5] hover:bg-[#EFECE6] hover:border-[#1A1917] text-[#1A1917] transition-all cursor-pointer whitespace-nowrap"
-              title={`Customize model template (${activeTemplateMeta.shortLabel}), units (${currencyLabel}), folders, and layout`}
-            >
-              <SlidersHorizontal className="w-3 h-3 text-indigo-600" />
-              <span className="hidden md:inline">{activeTemplateMeta.shortLabel}</span>
-              <span className="text-[10px] font-mono text-[#7A7569] hidden lg:inline">
-                · {currencyLabel}
-              </span>
-            </button>
-
-            <button
-              id={`workspace-copilot-toggle-${ticker.toLowerCase()}`}
-              onClick={() => setIsCopilotOpen(!isCopilotOpen)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
-                isCopilotOpen
-                  ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
-                  : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs"
-              }`}
-              title="Toggle AI Research Copilot (⌘J)"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-              <span>Copilot</span>
-              <kbd className={`text-[10px] font-mono px-1 py-0.2 rounded border ${isCopilotOpen ? "bg-zinc-800 text-zinc-300 border-zinc-700" : "bg-white text-amber-900 border-amber-300"}`}>
-                ⌘J
-              </kbd>
-            </button>
-            <div className="text-[11px] text-[#8C877D] font-mono hidden xl:block whitespace-nowrap">
-              {ticker} · {activeSubTab.toUpperCase()}
+              <button
+                id={`workspace-copilot-toggle-${ticker.toLowerCase()}`}
+                onClick={() => setIsCopilotOpen(!isCopilotOpen)}
+                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${isCopilotOpen
+                    ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
+                    : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs"
+                  }`}
+                title="Toggle AI Research Copilot (⌘J)"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                <span>Copilot</span>
+                <kbd className={`text-[10px] font-mono px-1 py-0.2 rounded border ${isCopilotOpen ? "bg-zinc-800 text-zinc-300 border-zinc-700" : "bg-white text-amber-900 border-amber-300"}`}>
+                  ⌘J
+                </kbd>
+              </button>
+              <div className="text-[11px] text-[#8C877D] font-mono hidden xl:block whitespace-nowrap">
+                {ticker} · {activeSubTab.toUpperCase()}
+              </div>
             </div>
           </div>
-        </div>
         )}
 
         {/* Tab content */}
@@ -1163,7 +1158,7 @@ interface WorkspaceViewProps {
 }
 
 export function WorkspaceView({
-  onOpenNewResearch: _onOpenNewResearch,
+  onOpenNewResearch,
   onAskAgent,
   onNavigateToCopilot,
   onOpenReportTab,
@@ -1221,6 +1216,37 @@ export function WorkspaceView({
   const prevInitialTickerRef = useRef<string | null>(initialTicker || null);
   const closedTickersRef = useRef<Set<string>>(new Set());
 
+  // Listen for direct company selection events (e.g. from CoverageSidebar or search)
+  useEffect(() => {
+    const handleOpenWorkspaceCompany = (e: Event) => {
+      const customEvent = e as CustomEvent<{ ticker: string; name?: string }>;
+      const { ticker, name } = customEvent.detail || {};
+      if (!ticker) return;
+      closedTickersRef.current.delete(ticker);
+      setOpenTabs((prev) => {
+        const existing = prev.find((t) => t.ticker === ticker);
+        if (existing) return prev;
+        const matchingCoverage = coverageTabs.find((t) => t.ticker === ticker);
+        return [
+          ...prev,
+          matchingCoverage || {
+            ticker,
+            name: name || `${ticker} Ltd.`,
+            badge: "Active",
+            colorClass: getTickerColor(ticker),
+          },
+        ];
+      });
+      setActiveTabTicker(ticker);
+      prevInitialTickerRef.current = ticker;
+    };
+
+    window.addEventListener("equigen:open-workspace-company", handleOpenWorkspaceCompany);
+    return () => {
+      window.removeEventListener("equigen:open-workspace-company", handleOpenWorkspaceCompany);
+    };
+  }, [coverageTabs]);
+
   // Only open a tab automatically when initialTicker changes to a DIFFERENT company (e.g. user selected from sidebar)
   useEffect(() => {
     if (initialTicker && initialTicker !== prevInitialTickerRef.current) {
@@ -1245,6 +1271,7 @@ export function WorkspaceView({
 
   const openTab = (def: CompanyTabDef) => {
     closedTickersRef.current.delete(def.ticker);
+    prevInitialTickerRef.current = def.ticker;
     if (!openTabs.find((t) => t.ticker === def.ticker)) {
       setOpenTabs((prev) => [...prev, def]);
     }
@@ -1254,14 +1281,15 @@ export function WorkspaceView({
 
   const closeTab = (ticker: string) => {
     closedTickersRef.current.add(ticker);
+    if (prevInitialTickerRef.current === ticker) {
+      prevInitialTickerRef.current = null;
+    }
     const next = openTabs.filter((t) => t.ticker !== ticker);
     setOpenTabs(next);
     if (activeTabTicker === ticker) {
       const fallback = next.length > 0 ? next[next.length - 1] : null;
       setActiveTabTicker(fallback ? fallback.ticker : null);
-      if (fallback) {
-        onSelectCompany?.(fallback.ticker, fallback.name);
-      }
+      onSelectCompany?.(fallback ? fallback.ticker : "", fallback ? fallback.name : "");
     }
   };
 
@@ -1272,77 +1300,99 @@ export function WorkspaceView({
     <div className="flex-1 flex flex-col h-full bg-[#FAF8F5] overflow-hidden">
       {/* ── Company Tab Bar (hidden in Focus Mode) ─────────────────────────── */}
       {!isFocusMode && (
-      <div className="shrink-0 flex items-center gap-1 px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white overflow-x-auto">
-        {openTabs.map((tab) => (
-          <button
-            key={tab.ticker}
-            id={`workspace-tab-${tab.ticker.toLowerCase()}`}
-            onClick={() => {
-              setActiveTabTicker(tab.ticker);
-              onSelectCompany?.(tab.ticker, tab.name);
-            }}
-            className={`group flex items-center gap-2 px-3.5 py-2 rounded-t-lg border border-b-0 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer select-none ${
-              activeTabTicker === tab.ticker
-                ? "bg-[#FAF8F5] border-[#E3DFD5] text-[#1A1917] shadow-xs"
-                : "bg-transparent border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
-            }`}
-          >
-            <span className={`w-2 h-2 rounded-full ${tab.colorClass}`} />
-            {tab.ticker}
-            {tab.badge && (
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200">
-                {tab.badge}
-              </span>
-            )}
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={(e) => { e.stopPropagation(); closeTab(tab.ticker); }}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); closeTab(tab.ticker); } }}
-              className="ml-0.5 opacity-0 group-hover:opacity-60 hover:!opacity-100 text-[#7A7569] transition-opacity"
-              title={`Close ${tab.ticker}`}
-            >
-              ×
-            </span>
-          </button>
-        ))}
-
-        {/* If there are unopened coverage companies, offer an Open Model picker */}
-        {unopenedCoverageTabs.length > 0 && (
-          <div className="relative">
+        <div className="shrink-0 flex items-center gap-1 px-3 pt-2 pb-0 border-b border-[#E3DFD5] bg-white overflow-x-auto">
+          {openTabs.map((tab) => (
             <button
-              onClick={() => setIsPickerOpen(!isPickerOpen)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] rounded-md transition-all cursor-pointer whitespace-nowrap"
-              title="Open another model from your coverage universe"
+              key={tab.ticker}
+              id={`workspace-tab-${tab.ticker.toLowerCase()}`}
+              onClick={() => {
+                setActiveTabTicker(tab.ticker);
+                onSelectCompany?.(tab.ticker, tab.name);
+              }}
+              className={`group flex items-center gap-2 px-3.5 py-2 rounded-t-lg border border-b-0 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer select-none ${activeTabTicker === tab.ticker
+                  ? "bg-[#FAF8F5] border-[#E3DFD5] text-[#1A1917] shadow-xs"
+                  : "bg-transparent border-transparent text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA]"
+                }`}
             >
-              <FolderPlus className="w-3.5 h-3.5 text-[#8C877D]" />
-              <span>Open Model</span>
-              <ChevronDown className="w-3 h-3 text-[#A8A296]" />
+              <span className={`w-2 h-2 rounded-full ${tab.colorClass}`} />
+              {tab.ticker}
+              {tab.badge && (
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200">
+                  {tab.badge}
+                </span>
+              )}
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => { e.stopPropagation(); closeTab(tab.ticker); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); closeTab(tab.ticker); } }}
+                className="ml-0.5 opacity-0 group-hover:opacity-60 hover:!opacity-100 text-[#7A7569] transition-opacity"
+                title={`Close ${tab.ticker}`}
+              >
+                ×
+              </span>
             </button>
-            {isPickerOpen && (
-              <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#E3DFD5] rounded-xl shadow-lg z-50 py-1.5 animate-fadeIn">
-                <div className="px-3 py-1 text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
-                  Coverage Universe
+          ))}
+
+          {/* If there are unopened coverage companies, offer an Open Model picker */}
+          {unopenedCoverageTabs.length > 0 ? (
+            <div className="relative">
+              <button
+                onClick={() => setIsPickerOpen(!isPickerOpen)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] rounded-md transition-all cursor-pointer whitespace-nowrap"
+                title="Open another model from your coverage universe"
+              >
+                <FolderPlus className="w-3.5 h-3.5 text-[#8C877D]" />
+                <span>Open Model</span>
+                <ChevronDown className="w-3 h-3 text-[#A8A296]" />
+              </button>
+              {isPickerOpen && (
+                <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#E3DFD5] rounded-xl shadow-lg z-50 py-1.5 animate-fadeIn">
+                  <div className="px-3 py-1 text-[10px] font-bold text-[#8C877D] uppercase tracking-wider">
+                    Coverage Universe
+                  </div>
+                  {unopenedCoverageTabs.map((ct) => (
+                    <button
+                      key={ct.ticker}
+                      onClick={() => {
+                        openTab(ct);
+                        setIsPickerOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-[#FAF8F5] text-xs font-semibold text-[#1A1917] cursor-pointer"
+                    >
+                      <span className={`w-2 h-2 rounded-full ${ct.colorClass}`} />
+                      <span className="font-bold">{ct.ticker}</span>
+                      <span className="text-[11px] text-[#7A7569] truncate font-normal">{ct.name}</span>
+                    </button>
+                  ))}
+                  {onOpenNewResearch && (
+                    <div className="border-t border-[#E3DFD5] mt-1 pt-1">
+                      <button
+                        onClick={() => {
+                          setIsPickerOpen(false);
+                          onOpenNewResearch();
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-[#FAF8F5] text-xs font-bold text-[#1A1917] cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                        <span>Add New Coverage</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {unopenedCoverageTabs.map((ct) => (
-                  <button
-                    key={ct.ticker}
-                    onClick={() => {
-                      openTab(ct);
-                      setIsPickerOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-[#FAF8F5] text-xs font-semibold text-[#1A1917] cursor-pointer"
-                  >
-                    <span className={`w-2 h-2 rounded-full ${ct.colorClass}`} />
-                    <span className="font-bold">{ct.ticker}</span>
-                    <span className="text-[11px] text-[#7A7569] truncate font-normal">{ct.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+              )}
+            </div>
+          ) : onOpenNewResearch ? (
+            <button
+              onClick={onOpenNewResearch}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#7A7569] hover:text-[#1A1917] hover:bg-[#F4F1EA] rounded-md transition-all cursor-pointer whitespace-nowrap"
+              title="Add a new company to your coverage universe"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <span>Add Coverage</span>
+            </button>
+          ) : null}
+        </div>
       )}
 
       {/* ── Content ──────────────────────────────────────────────────────── */}

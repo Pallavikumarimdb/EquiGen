@@ -15,7 +15,6 @@ import {
 } from "../../components/dashboard/workspace/financialModelData";
 import {
   GENESIS_CHAIN_HASH,
-  sha256HexSync,
   computeChangelogRecordHash,
   ChangelogEventType,
   ChangelogTriggerType,
@@ -329,10 +328,6 @@ const SEED_CHANGELOGS: Record<string, ChangeEventItem[]> = {
     },
   ],
 };
-
-function generatePseudoHash(seed: string): string {
-  return sha256HexSync(seed);
-}
 
 // ─── Version Retrieval & Creation ─────────────────────────────────────────────
 

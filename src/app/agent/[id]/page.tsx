@@ -1,5 +1,7 @@
 import Dashboard from "@/components/Dashboard";
 
+export const dynamic = "force-dynamic";
+
 type RouteParams = { params: Promise<{ id: string }> };
 
 export default async function AgentPage({ params }: RouteParams) {

@@ -1,17 +1,68 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { HeaderNav } from "./dashboard/HeaderNav";
 import { CoverageSidebar } from "./dashboard/CoverageSidebar";
 import { NewResearchModal, type LaunchResearchParams } from "./dashboard/NewResearchModal";
-import { AgentChatView } from "./dashboard/views/AgentChatView";
-import { WorkspaceView } from "./dashboard/views/WorkspaceView";
 import { SignoffModal } from "./dashboard/SignoffModal";
-import { UnifiedReportView } from "./dashboard/views/UnifiedReportView";
-import { StockScreener } from "./dashboard/StockScreener";
 import { AlertToast } from "./dashboard/events/AlertToast";
-import { EventFeedLanes } from "./dashboard/events/EventFeedLanes";
+
+const WorkspaceView = dynamic(
+  () => import("./dashboard/views/WorkspaceView").then((m) => m.WorkspaceView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center h-full bg-[#FAF8F5]">
+        <div className="animate-pulse text-xs font-semibold text-[#8C877D]">Loading Workspace...</div>
+      </div>
+    ),
+  }
+);
+
+const AgentChatView = dynamic(
+  () => import("./dashboard/views/AgentChatView").then((m) => m.AgentChatView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center h-full bg-white">
+        <div className="animate-pulse text-xs font-semibold text-[#8C877D]">Loading Agent Chat...</div>
+      </div>
+    ),
+  }
+);
+
+const UnifiedReportView = dynamic(
+  () => import("./dashboard/views/UnifiedReportView").then((m) => m.UnifiedReportView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center h-full bg-white">
+        <div className="animate-pulse text-xs font-semibold text-[#8C877D]">Loading Report...</div>
+      </div>
+    ),
+  }
+);
+
+const StockScreener = dynamic(
+  () => import("./dashboard/StockScreener").then((m) => m.StockScreener),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center h-full bg-white">
+        <div className="animate-pulse text-xs font-semibold text-[#8C877D]">Loading Screener...</div>
+      </div>
+    ),
+  }
+);
+
+const EventFeedLanes = dynamic(
+  () => import("./dashboard/events/EventFeedLanes").then((m) => m.EventFeedLanes),
+  {
+    ssr: false,
+  }
+);
 import {
   DashboardHistoryItem,
   UserSessionProfile,
@@ -479,6 +530,13 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
     setApprovedAt(item.approvedAt || null);
     setActiveViewMode(targetMode);
     syncUrl(cleanId, targetMode);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("equigen:open-workspace-company", {
+          detail: { ticker: resolved.ticker, name: item.companyName },
+        })
+      );
+    }
   };
 
   // Delete Report
@@ -1230,6 +1288,25 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
               onSelectCompany={(tickerSelected, nameSelected) => {
                 setActiveTicker(tickerSelected);
                 setCompanyName(nameSelected);
+                if (tickerSelected) {
+                  const match = history.find((h) => {
+                    const hTicker = (h.reportData?.company?.ticker || h.companyName || "").trim().toUpperCase();
+                    return hTicker === tickerSelected.trim().toUpperCase();
+                  });
+                  if (match) {
+                    const cleanId = match.id.replace(/^rep_/, "");
+                    setActiveReportId(cleanId);
+                    setReportData(match.reportData);
+                    setReportPdfBase64(match.reportPdfBase64);
+                    setActiveReportStatus(match.status || "draft");
+                    try {
+                      if (typeof window !== "undefined") {
+                        localStorage.setItem("equigen_active_report_id", cleanId);
+                      }
+                    } catch { }
+                    syncUrl(cleanId, "workspace");
+                  }
+                }
               }}
               onAskAgent={(prompt) => {
                 if (typeof window !== "undefined") {

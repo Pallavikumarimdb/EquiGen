@@ -51,8 +51,8 @@ export function HeaderNav({
   onSignOut,
   searchQuery,
   onSearchChange,
-  hasActiveReport,
-  onOpenSignoff,
+  hasActiveReport: _hasActiveReport,
+  onOpenSignoff: _onOpenSignoff,
   activeReportStatus: _activeReportStatus,
   onToggleCopilot: _onToggleCopilot,
 }: HeaderNavProps) {
@@ -84,11 +84,11 @@ export function HeaderNav({
   // Get user initials for avatar
   const initials = user?.name
     ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2)
     : "EQ";
 
   return (
@@ -116,11 +116,10 @@ export function HeaderNav({
           <button
             id="nav-tab-workspace"
             onClick={() => onViewModeChange("workspace")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "workspace"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${activeViewMode === "workspace"
                 ? "bg-[#1A1917] text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
+              }`}
             title="Institutional Research Workspace Studio (Interactive Models, Filings, Notes)"
           >
             <LayoutGrid className="w-3.5 h-3.5 text-amber-400" />
@@ -130,11 +129,10 @@ export function HeaderNav({
           <button
             id="nav-tab-agent"
             onClick={() => onViewModeChange("agent")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "agent"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${activeViewMode === "agent"
                 ? "bg-[#1A1917] text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
+              }`}
             title="Switch to interactive AI research agent"
           >
             <Bot className="w-3.5 h-3.5 text-amber-500" />
@@ -145,11 +143,10 @@ export function HeaderNav({
           <button
             id="nav-tab-report"
             onClick={() => onViewModeChange("report")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "report"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${activeViewMode === "report"
                 ? "bg-[#1A1917] text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
+              }`}
             title="Switch to equity research report view"
           >
             <FileText className="w-3.5 h-3.5 text-blue-500" />
@@ -162,11 +159,10 @@ export function HeaderNav({
           <button
             id="nav-tab-screener"
             onClick={() => onViewModeChange("screener")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "screener"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${activeViewMode === "screener"
                 ? "bg-[#1A1917] text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
+              }`}
             title="Open Market Stock Screener"
           >
             <BarChart3 className="w-3.5 h-3.5 text-indigo-500" />
@@ -176,11 +172,10 @@ export function HeaderNav({
           <button
             id="nav-tab-events"
             onClick={() => onViewModeChange("events")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-              activeViewMode === "events"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${activeViewMode === "events"
                 ? "bg-[#1A1917] text-white font-bold shadow-xs"
                 : "text-[#6E695E] hover:text-[#1A1917]"
-            }`}
+              }`}
             title="Real-time Exchange Disclosures & Event Feed"
           >
             <Bell className="w-3.5 h-3.5 text-amber-500" />
@@ -216,26 +211,24 @@ export function HeaderNav({
           title="Add a new company to your coverage universe"
         >
           <Sparkles className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-          <span>+ Add Coverage</span>
+          <span>Add Coverage</span>
         </button>
 
         {/* Interactive User Avatar & Profile Dropdown */}
         <div className="relative" ref={profileMenuRef}>
           <button
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className={`h-10 flex items-center gap-2.5 px-3 rounded-xl border transition-all cursor-pointer ${
-              isProfileOpen
+            className={`h-10 flex items-center gap-2.5 px-3 rounded-xl border transition-all cursor-pointer ${isProfileOpen
                 ? "bg-[#1A1917] text-white border-[#1A1917] shadow-xs"
                 : "bg-[#FAF8F5] hover:bg-[#F2EFE8] text-[#1A1917] border-[#E0DCD3] hover:border-[#1A1917] shadow-2xs"
-            }`}
+              }`}
             title="User Profile, Analyst Settings & LLM API Keys"
           >
             <div
-              className={`w-6 h-6 rounded-lg text-xs font-black flex items-center justify-center transition-colors ${
-                isProfileOpen
+              className={`w-6 h-6 rounded-lg text-xs font-black flex items-center justify-center transition-colors ${isProfileOpen
                   ? "bg-white text-[#1A1917]"
                   : "bg-[#1A1917] text-white"
-              }`}
+                }`}
             >
               {initials}
             </div>
@@ -244,17 +237,15 @@ export function HeaderNav({
                 {user?.name || "Analyst"}
               </span>
               <span
-                className={`text-[10px] font-medium leading-none mt-0.5 ${
-                  isProfileOpen ? "text-zinc-300" : "text-[#7A7569]"
-                }`}
+                className={`text-[10px] font-medium leading-none mt-0.5 ${isProfileOpen ? "text-zinc-300" : "text-[#7A7569]"
+                  }`}
               >
                 {user?.role === "analyst" ? "Research Analyst" : user?.role || "Analyst"}
               </span>
             </div>
             <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                isProfileOpen ? "rotate-180 text-white" : "text-[#7A7569]"
-              }`}
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${isProfileOpen ? "rotate-180 text-white" : "text-[#7A7569]"
+                }`}
             />
           </button>
 
