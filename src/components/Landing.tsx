@@ -17,25 +17,25 @@ import PlanGrid from "@/components/billing/PlanGrid";
 const CAPABILITIES = [
   {
     icon: Bot,
-    title: "Autonomous Research Runs",
-    body: "Multi-agent swarms pull filings, transcripts, and sector data to draft a full research note end to end.",
+    title: "Analyst-in-the-Loop Drafting",
+    body: "Multi-agent pipelines extract filings, balance sheet historicals, and concall transcripts to assemble institutional initiation notes under your direct steering.",
   },
   {
     icon: LineChart,
-    title: "Linked Financial Modeling",
-    body: "Three-statement DCF with scenario toggles and historical multiple bands, reconciled to source documents.",
+    title: "Deterministic 3-Statement Model",
+    body: "Circular P&L, balance sheet and cash flow (Δ = ₹0.00 tie-out) with 160+ active Excel formulas and zero LLM arithmetic hallucination.",
   },
   {
     icon: FileCheck2,
-    title: "SEBI Sign-off",
-    body: "Registered Analyst credentials are attached to every published note, with a full revision audit trail.",
+    title: "SEBI Compliance & Audit Seal",
+    body: "Enforces SEBI RA Regulation 19/20 conflict checks, Regulation 24(7) AI disclosures, and immutable SHA-256 hash-chained provenance.",
   },
 ];
 
 const TRUST_POINTS = [
-  { icon: FileCheck2, label: "SEBI (RA) compliant note sign-off" },
-  { icon: Sparkles, label: "Multi-agent research swarms" },
-  { icon: ShieldCheck, label: "Full audit trail on every revision" },
+  { icon: FileCheck2, label: "SEBI RA (2014) Reg 19/20 & 24(7) sign-off" },
+  { icon: Sparkles, label: "Deterministic Δ = ₹0.00 3-statement models" },
+  { icon: ShieldCheck, label: "Cryptographic SHA-256 audit ledger" },
 ];
 
 export default function Landing() {
@@ -91,14 +91,13 @@ export default function Landing() {
           <div id="about" className="text-center animate-fadeIn scroll-mt-24">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-[#E3DFD5] rounded-full text-[10px] font-bold uppercase tracking-wider text-[#6E695E] shadow-2xs mb-4">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Autonomous Equity Research Workspace
+              Institutional Equity Research Copilot
             </span>
             <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight text-[#1A1917] leading-[1.1] max-w-3xl mx-auto">
-              Institutional equity research, <span className="text-amber-600">generated autonomously</span>
+              First-draft initiation notes & tied-out models <span className="text-amber-600">in hours, not days</span>
             </h1>
             <p className="text-xs md:text-sm text-[#7A7569] mt-3 font-medium max-w-xl mx-auto leading-relaxed">
-              Draft, model, audit, and publish SEBI-compliant research notes from a single terminal — with
-              multi-agent pipelines and a traceable audit trail on every revision.
+              EquiGen pairs senior research analysts with deterministic financial modeling engines and statutory SEBI compliance checks — keeping the licensed analyst firmly in supervisory control.
             </p>
 
             {/* CTAs */}
@@ -155,7 +154,7 @@ export default function Landing() {
               {[
                 { step: "01", title: "Register your firm", body: "Create your org workspace and claim the admin seat." },
                 { step: "02", title: "Pick your desk role", body: "Analyst, SEBI reviewer, or org administrator." },
-                { step: "03", title: "Launch research", body: "Spin up an autonomous run and publish with sign-off." },
+                { step: "03", title: "Launch research", body: "Launch coverage, steer models, and publish with certified SEBI sign-off." },
               ].map((item) => (
                 <div key={item.step} className="flex items-start gap-3">
                   <div className="w-7 h-7 rounded-lg bg-[#F1EFEA] border border-[#E3DFD5] text-[#6E695E] flex items-center justify-center shrink-0">
@@ -208,6 +207,19 @@ export default function Landing() {
                 <span>{item.label}</span>
               </div>
             ))}
+          </div>
+
+          {/* ── Statutory Regulatory & Demo Sandbox Notice ──────────────── */}
+          <div className="mt-6 p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-2xl text-center space-y-1">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#1A1917]">
+              ⚖️ Statutory Notice & Public Sandbox Disclaimer
+            </div>
+            <p className="text-[10px] text-[#7A7569] leading-relaxed max-w-4xl mx-auto">
+              EquiGen is an institutional workflow automation platform for SEBI-registered Research Analysts (RAs) and brokerages. 
+              Public guest demos, sample stock tickers, and synthetic target prices are provided <strong>strictly for illustrative software demonstration and evaluation purposes</strong>. 
+              Nothing on this platform constitutes investment advice, research recommendation, or public solicitation under SEBI (Investment Advisers) or SEBI (Research Analysts) Regulations. 
+              Formal research dissemination requires a licensed institutional tenant and supervisory sign-off by a registered analyst.
+            </p>
           </div>
         </div>
       </main>

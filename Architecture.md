@@ -186,14 +186,15 @@ graph TD
 
 | Tier | Provider | Model ID | Primary Role & Allocation | Context / Quota Profile |
 | :--- | :--- | :--- | :--- | :--- |
-| **Cloud Freemium** | **Groq LPU** | `openai/gpt-oss-120b` | Primary Report Synthesis, Master Planning, Concall Q&A, SEBI Compliance Audit | 8k TPM ceiling, ~97k TPD daily quota |
-| **Cloud Freemium** | **Groq LPU** | `openai/gpt-oss-20b` | High-throughput parallel PDF chunk extraction, financial statement pre-parsing | 8k TPM ceiling, 1,000,000 TPD daily quota |
+| **Cloud Freemium** | **Groq LPU** | `llama-3.3-70b-versatile` | Primary Report Synthesis, Master Planning, Concall Q&A, SEBI Compliance Audit | High throughput, fast response |
+| **Cloud Freemium** | **Groq LPU** | `llama-3.1-8b-instant` | High-throughput parallel PDF chunk extraction, financial statement pre-parsing | Lightweight, high daily quota |
 | **Cloud Freemium** | **Groq LPU** | `llama-3.2-11b-vision-preview` | Multi-modal OCR for scanned filing pages, balance sheet graphics, and charts | Vision-enabled, high-speed table extraction |
 | **Cloud Freemium** | **OpenRouter** | `openrouter/free` | Copilot conversational turns, dynamic free model pool switching | Automated zero-cost router |
-| **Cloud Freemium** | **OpenRouter** | `meta-llama/llama-3.3-70b-instruct:free` | High-context fallback when prompt exceeds Groq's 8,000 token ceiling | 128k context window, avoids HTTP 413 |
-| **Local / Offline** | **Ollama** | `llama3.3`, `qwen2.5:32b`, `deepseek-r1:14b` | Private, confidential on-premise execution; zero API keys, infinite TPM/TPD | Hardware-dependent, OpenAI-compatible API (`/v1`) |
-| **Paid BYOK** | **Anthropic** | `claude-3-5-sonnet-20241022`, `claude-3-5-haiku-20241022` | Institutional-grade equity research notes, complex multi-segment breakdown | 200k context, state-of-the-art financial reasoning |
-| **Paid BYOK** | **OpenAI** | `gpt-4o`, `gpt-4o-mini` | Enterprise institutional deployment via Azure or OpenAI BYOK keys | High throughput, deterministic structured output |
+| **Cloud Freemium** | **OpenRouter** | `meta-llama/llama-3.3-70b-instruct:free` | High-context fallback when prompt exceeds Groq's token ceiling | 128k context window, avoids HTTP 413 |
+| **Local / Offline** | **Ollama** | `llama3.3:70b`, `qwen2.5:32b`, `deepseek-r1:14b/70b` | Private, confidential on-premise execution; zero API keys, infinite TPM/TPD | Hardware-dependent, OpenAI-compatible API (`/v1`) |
+| **Paid BYOK** | **Anthropic** | `claude-3-7-sonnet`, `claude-3-5-sonnet-latest`, `claude-3-5-haiku-latest` | Institutional-grade equity research notes, complex multi-segment breakdown | 200k context, state-of-the-art financial reasoning |
+| **Paid BYOK** | **OpenAI** | `gpt-4.5`, `gpt-4o`, `o3-mini`, `gpt-4o-mini` | Enterprise institutional deployment via Azure or OpenAI BYOK keys | High throughput, deterministic structured output |
+| **Paid BYOK** | **Google Gemini** | `gemini-2.5-pro`, `gemini-2.0-flash` | Ultra-long document context (Annual Reports / DRHPs) | 1M+ token context window |
 
 ### 2. Subagent Model Mapping & Architectural Justification
 

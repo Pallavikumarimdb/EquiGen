@@ -57,13 +57,12 @@ export default function MarketingFooter() {
               </div>
             </div>
             <p className="text-[11px] text-[#59554A] leading-relaxed max-w-xs">
-              An autonomous equity research terminal for institutional desks — multi-agent
-              drafting, linked financial modelling, and SEBI-compliant sign-off with a full
-              audit trail.
+              An analyst-in-the-loop equity research copilot for institutional desks — linked
+              financial modeling, SEBI RA sign-off, and cryptographic audit trails.
             </p>
             <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 bg-[#F4F1EA] border border-[#E2DFD6] rounded-xl text-[10px] font-bold uppercase tracking-wider text-[#6E695E]">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Institutional Research Terminal</span>
+              <span>Analyst-in-the-Loop Platform</span>
             </div>
           </div>
 

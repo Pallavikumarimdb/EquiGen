@@ -121,6 +121,9 @@ const ALLOWLIST = [
   /unit-test|test-internal-secret|test-secret/,
   // Test file that verifies the old JWT secret literal is NOT present.
   /jwt-session-signing\.test\.ts/,
+  // E2E and unit test fixture credentials for simulated login and mock connection strings
+  /Password123!/,
+  /neondb_owner:supersecret/,
   // Test assertion that verifies the old JWT secret literal is NOT present.
   /default-secret-key-at-least-32-chars-long/,
 ];
