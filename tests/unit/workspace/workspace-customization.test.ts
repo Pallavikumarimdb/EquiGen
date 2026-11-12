@@ -7,6 +7,9 @@ import {
   saveWorkspaceTreeCustomization,
   resetWorkspaceTreeCustomization,
   getWorkspaceFileTree,
+  moveWorkspaceNode,
+  wouldCreateFolderCycle,
+  ROOT_FOLDER_TARGET,
   getWorkspaceNotes,
   createWorkspaceNote,
   updateWorkspaceNote,
@@ -129,6 +132,39 @@ describe("Workspace Customization & Real-World Equity Research Preferences", () 
     const deleted = deleteWorkspaceNote("TCS", note.id);
     expect(deleted).toBe(true);
     expect(getWorkspaceNotes("TCS").some((n) => n.id === note.id)).toBe(false);
+  });
+
+  it("supports dragging and moving files & folders across folders and back to root with cycle protection", () => {
+    // Move a filing PDF from Filings into Research Docs
+    moveWorkspaceNode("RELIANCE", "RELIANCE-f1", "RELIANCE-docs");
+    let tree = getWorkspaceFileTree("RELIANCE");
+    const filingsAfterFileMove = tree.find((f) => f.id === "RELIANCE-filings");
+    const docsAfterFileMove = tree.find((f) => f.id === "RELIANCE-docs");
+    expect(filingsAfterFileMove?.children?.some((c) => c.id === "RELIANCE-f1")).toBe(false);
+    expect(docsAfterFileMove?.children?.some((c) => c.id === "RELIANCE-f1")).toBe(true);
+
+    // Move an entire folder (Notes) into Research Docs (keeping its child notes)
+    moveWorkspaceNode("RELIANCE", "RELIANCE-notes", "RELIANCE-docs");
+    tree = getWorkspaceFileTree("RELIANCE");
+    expect(tree.some((f) => f.id === "RELIANCE-notes")).toBe(false);
+    const docsWithNestedNotes = tree.find((f) => f.id === "RELIANCE-docs");
+    const nestedNotes = docsWithNestedNotes?.children?.find((c) => c.id === "RELIANCE-notes");
+    expect(nestedNotes?.kind).toBe("folder");
+    expect((nestedNotes?.children?.length ?? 0) > 0).toBe(true);
+
+    // Guard against dropping an ancestor folder (Research Docs) into its nested descendant (Notes)
+    expect(wouldCreateFolderCycle(tree, "RELIANCE-docs", "RELIANCE-notes")).toBe(true);
+    expect(wouldCreateFolderCycle(tree, "RELIANCE-docs", "RELIANCE-docs")).toBe(true);
+    moveWorkspaceNode("RELIANCE", "RELIANCE-docs", "RELIANCE-notes");
+    tree = getWorkspaceFileTree("RELIANCE");
+    expect(tree.some((f) => f.id === "RELIANCE-docs")).toBe(true);
+
+    // Move nested folder (Notes) and file back out to top-level Root
+    moveWorkspaceNode("RELIANCE", "RELIANCE-notes", ROOT_FOLDER_TARGET);
+    moveWorkspaceNode("RELIANCE", "RELIANCE-f1", ROOT_FOLDER_TARGET);
+    tree = getWorkspaceFileTree("RELIANCE");
+    expect(tree.some((f) => f.id === "RELIANCE-notes")).toBe(true);
+    expect(tree.some((f) => f.id === "RELIANCE-f1")).toBe(true);
   });
 });
 

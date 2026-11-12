@@ -10,6 +10,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  FolderInput,
   FileCheck,
   StickyNote,
   Edit3,
@@ -19,6 +20,10 @@ import {
   Check,
   X,
 } from "lucide-react";
+import {
+  ROOT_FOLDER_TARGET,
+  wouldCreateFolderCycle,
+} from "@/lib/workspace/workspaceManager";
 
 // ─── Data model ──────────────────────────────────────────────────────────────
 
@@ -133,12 +138,58 @@ function StatusBadge({ node }: { node: FileTreeNode }) {
   return null;
 }
 
+// ─── Tree lookup helpers ────────────────────────────────────────────────────
+
+function findParentFolderId(
+  nodes: FileTreeNode[],
+  targetId: string,
+  parentId: string | null = null
+): string | null {
+  for (const n of nodes) {
+    if (n.id === targetId) return parentId;
+    if (n.children) {
+      const found = findParentFolderId(
+        n.children,
+        targetId,
+        n.kind === "folder" ? n.id : parentId
+      );
+      if (found !== undefined && found !== null) return found;
+      // Direct child of root or non-folder
+      if (n.children.some((c) => c.id === targetId)) {
+        return n.kind === "folder" ? n.id : parentId;
+      }
+    }
+  }
+  return null;
+}
+
+function collectDestinationFolders(
+  nodes: FileTreeNode[],
+  depth = 0
+): Array<{ id: string; name: string; depth: number }> {
+  const out: Array<{ id: string; name: string; depth: number }> = [];
+  for (const n of nodes) {
+    if (n.kind === "folder") {
+      out.push({ id: n.id, name: n.name, depth });
+      if (n.children) {
+        out.push(...collectDestinationFolders(n.children, depth + 1));
+      }
+    }
+  }
+  return out;
+}
+
 // ─── Single tree row ─────────────────────────────────────────────────────────
 
 function TreeRow({
   node,
   depth,
+  parentFolderId,
+  fullTree,
   activeNodeId,
+  draggingNodeId,
+  onStartDragNode,
+  onEndDragNode,
   onSelectNode,
   onReplaceFile,
   onRenameNode,
@@ -148,7 +199,12 @@ function TreeRow({
 }: {
   node: FileTreeNode;
   depth: number;
+  parentFolderId: string | null;
+  fullTree: FileTreeNode[];
   activeNodeId: string | null;
+  draggingNodeId: string | null;
+  onStartDragNode: (nodeId: string) => void;
+  onEndDragNode: () => void;
   onSelectNode: (n: FileTreeNode) => void;
   onReplaceFile?: (nodeId: string, file: File) => void;
   onRenameNode?: (nodeId: string, newName: string) => void;
@@ -164,7 +220,20 @@ function TreeRow({
   const [isDragOver, setIsDragOver] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(node.name);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; showMoveList?: boolean } | null>(null);
+  const dragEnterCountRef = useRef(0);
+  const hoverExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!draggingNodeId) {
+      dragEnterCountRef.current = 0;
+      setIsDragOver(false);
+      if (hoverExpandTimerRef.current) {
+        clearTimeout(hoverExpandTimerRef.current);
+        hoverExpandTimerRef.current = null;
+      }
+    }
+  }, [draggingNodeId]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -180,7 +249,20 @@ function TreeRow({
   const isFolder = node.kind === "folder";
   const isSheet = node.kind === "sheet";
   const canReplace = node.kind === "workbook" || node.kind === "filing" || node.kind === "doc";
-  const isDraggable = !isFolder && !isSheet && !isRenaming;
+  // Both files AND folders can be dragged into other folders (or root); only sheets stay tied to their workbook
+  const isDraggable = !isSheet && !isRenaming;
+  const isBeingDragged = draggingNodeId === node.id;
+
+  // Dropping onto a folder moves into that folder; dropping onto a sibling file moves into that file's parent folder
+  const dropTargetFolderId = isFolder ? node.id : !isSheet ? parentFolderId : null;
+
+  const canAcceptInternalDrag = (dragId: string | null): boolean => {
+    if (!dragId || !dropTargetFolderId) return false;
+    if (dragId === dropTargetFolderId) return false;
+    const draggedParentId = findParentFolderId(fullTree, dragId);
+    if (draggedParentId === dropTargetFolderId) return false;
+    return !wouldCreateFolderCycle(fullTree, dragId, dropTargetFolderId);
+  };
 
   const commitRename = () => {
     const trimmed = renameDraft.trim();
@@ -198,7 +280,7 @@ function TreeRow({
       : ".docx,.doc,.md,.txt,.csv";
 
   const handleClick = () => {
-    if (hasChildren) setExpanded((e) => !e);
+    if (hasChildren || isFolder) setExpanded((e) => !e);
     onSelectNode(node);
   };
 
@@ -209,6 +291,22 @@ function TreeRow({
     }
     if (e.target) e.target.value = "";
   };
+
+  const clearHoverTimers = () => {
+    if (hoverExpandTimerRef.current) {
+      clearTimeout(hoverExpandTimerRef.current);
+      hoverExpandTimerRef.current = null;
+    }
+  };
+
+  const validMoveDestinations = contextMenu?.showMoveList
+    ? collectDestinationFolders(fullTree).filter(
+        (dest) =>
+          dest.id !== node.id &&
+          dest.id !== parentFolderId &&
+          !wouldCreateFolderCycle(fullTree, node.id, dest.id)
+      )
+    : [];
 
   return (
     <>
@@ -229,54 +327,95 @@ function TreeRow({
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setContextMenu({ x: e.clientX, y: e.clientY });
+          setContextMenu({ x: e.clientX, y: e.clientY, showMoveList: false });
         }}
         draggable={isDraggable}
         onDragStart={(e) => {
-          if (isDraggable) {
-            e.dataTransfer.setData("text/plain", node.id);
-            e.dataTransfer.effectAllowed = "move";
+          if (!isDraggable) return;
+          e.stopPropagation();
+          e.dataTransfer.setData("text/plain", node.id);
+          e.dataTransfer.setData("application/x-equigen-node", node.id);
+          e.dataTransfer.effectAllowed = "move";
+          onStartDragNode(node.id);
+        }}
+        onDragEnd={() => {
+          dragEnterCountRef.current = 0;
+          setIsDragOver(false);
+          clearHoverTimers();
+          onEndDragNode();
+        }}
+        onDragEnter={(e) => {
+          if (!dropTargetFolderId) return;
+          const isExternalFileDrag = Array.from(e.dataTransfer.types || []).includes("Files");
+          if (!isExternalFileDrag && !canAcceptInternalDrag(draggingNodeId)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          dragEnterCountRef.current += 1;
+          setIsDragOver(true);
+          if (isFolder && !expanded && !hoverExpandTimerRef.current) {
+            hoverExpandTimerRef.current = setTimeout(() => {
+              setExpanded(true);
+              hoverExpandTimerRef.current = null;
+            }, 450);
           }
         }}
         onDragOver={(e) => {
-          if (isFolder) {
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = "move";
-            setIsDragOver(true);
+          if (!dropTargetFolderId) return;
+          const isExternalFileDrag = Array.from(e.dataTransfer.types || []).includes("Files");
+          if (!isExternalFileDrag && draggingNodeId && !canAcceptInternalDrag(draggingNodeId)) {
+            return;
           }
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = "move";
+          if (!isDragOver) setIsDragOver(true);
         }}
         onDragLeave={(e) => {
-          if (isFolder) {
-            e.preventDefault();
-            e.stopPropagation();
+          if (!dropTargetFolderId) return;
+          e.preventDefault();
+          e.stopPropagation();
+          dragEnterCountRef.current = Math.max(0, dragEnterCountRef.current - 1);
+          if (dragEnterCountRef.current === 0) {
             setIsDragOver(false);
+            clearHoverTimers();
           }
         }}
         onDrop={(e) => {
-          if (isFolder) {
-            e.preventDefault();
-            e.stopPropagation();
-            setIsDragOver(false);
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0 && onDropExternalFiles) {
-              onDropExternalFiles(node.id, e.dataTransfer.files);
-              return;
-            }
-            const draggedId = e.dataTransfer.getData("text/plain");
-            if (draggedId && draggedId !== node.id && onMoveNode) {
-              onMoveNode(draggedId, node.id);
-            }
+          dragEnterCountRef.current = 0;
+          setIsDragOver(false);
+          clearHoverTimers();
+          if (!dropTargetFolderId) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (e.dataTransfer.files && e.dataTransfer.files.length > 0 && onDropExternalFiles) {
+            onDropExternalFiles(dropTargetFolderId, e.dataTransfer.files);
+            if (isFolder) setExpanded(true);
+            onEndDragNode();
+            return;
           }
+
+          const draggedId =
+            e.dataTransfer.getData("application/x-equigen-node") ||
+            e.dataTransfer.getData("text/plain") ||
+            draggingNodeId;
+          if (draggedId && canAcceptInternalDrag(draggedId) && onMoveNode) {
+            onMoveNode(draggedId, dropTargetFolderId);
+            if (isFolder) setExpanded(true);
+          }
+          onEndDragNode();
         }}
-        className={`group w-full h-7 flex items-center gap-1.5 pr-2 rounded-lg text-left transition-colors duration-100 cursor-pointer select-none ${
+        className={`group w-full h-7 flex items-center gap-1.5 pr-2 rounded-lg text-left transition-colors duration-100 select-none ${
+          isBeingDragged ? "opacity-45" : ""
+        } ${
           isDragOver
             ? "bg-amber-500/20 ring-1 ring-amber-400 text-white"
             : isActive
             ? "bg-white/10 text-white"
             : "text-[#A09890] hover:text-white hover:bg-white/[0.06]"
-        } ${isDraggable ? "cursor-grab active:cursor-grabbing" : ""}`}
+        } ${isDraggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
         style={{ paddingLeft: `${10 + depth * 14}px` }}
-        title={isDraggable ? `${node.name} · Right-click for options · Drag to move` : `${node.name} · Right-click for options`}
+        title={isDraggable ? `${node.name} · Drag to move · Right-click for options` : `${node.name} · Right-click for options`}
       >
         {/* Expand chevron or spacer */}
         {hasChildren ? (
@@ -359,7 +498,12 @@ function TreeRow({
               key={child.id}
               node={child}
               depth={depth + 1}
+              parentFolderId={isFolder ? node.id : parentFolderId}
+              fullTree={fullTree}
               activeNodeId={activeNodeId}
+              draggingNodeId={draggingNodeId}
+              onStartDragNode={onStartDragNode}
+              onEndDragNode={onEndDragNode}
               onSelectNode={onSelectNode}
               onReplaceFile={onReplaceFile}
               onRenameNode={onRenameNode}
@@ -376,7 +520,7 @@ function TreeRow({
         <div
           onClick={(e) => e.stopPropagation()}
           style={{ position: "fixed", left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
-          className="z-50 w-44 bg-[#25221E] border border-[#3A3532] rounded-xl shadow-2xl py-1 text-xs text-[#E5DFD7] select-none"
+          className="z-50 w-48 bg-[#25221E] border border-[#3A3532] rounded-xl shadow-2xl py-1 text-xs text-[#E5DFD7] select-none"
         >
           <button
             type="button"
@@ -388,6 +532,59 @@ function TreeRow({
           >
             Open {isFolder ? (expanded ? "(Collapse)" : "(Expand)") : ""}
           </button>
+          {onMoveNode && !isSheet && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setContextMenu((prev) =>
+                    prev ? { ...prev, showMoveList: !prev.showMoveList } : null
+                  )
+                }
+                className="w-full px-3 py-1.5 text-left hover:bg-white/10 cursor-pointer flex items-center justify-between"
+              >
+                <span className="flex items-center gap-1.5">
+                  <FolderInput className="w-3.5 h-3.5 text-amber-400" />
+                  Move to...
+                </span>
+                <ChevronRight
+                  className={`w-3 h-3 text-[#8C877D] transition-transform ${
+                    contextMenu.showMoveList ? "rotate-90" : ""
+                  }`}
+                />
+              </button>
+              {contextMenu.showMoveList && (
+                <div className="mx-1.5 my-1 max-h-36 overflow-y-auto rounded-lg bg-[#1A1816] border border-[#3A3532] py-1">
+                  {parentFolderId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        onMoveNode(node.id, ROOT_FOLDER_TARGET);
+                      }}
+                      className="w-full px-2.5 py-1 text-left text-[11px] hover:bg-amber-500/20 text-amber-300 cursor-pointer"
+                    >
+                      Top Level (Root)
+                    </button>
+                  )}
+                  {validMoveDestinations.map((dest) => (
+                    <button
+                      key={`move-dest-${dest.id}`}
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        onMoveNode(node.id, dest.id);
+                      }}
+                      style={{ paddingLeft: `${10 + dest.depth * 10}px` }}
+                      className="w-full pr-2.5 py-1 text-left text-[11px] hover:bg-white/10 truncate cursor-pointer"
+                    >
+                      {dest.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
           {onRenameNode && !isSheet && (
             <button
               type="button"
@@ -464,6 +661,8 @@ export function WorkspaceFileSidebar({
   const [isCreatingDoc, setIsCreatingDoc] = useState(false);
   const [docNameDraft, setDocNameDraft] = useState("");
   const docInputRef = useRef<HTMLInputElement | null>(null);
+  const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
+  const [isRootDragOver, setIsRootDragOver] = useState(false);
 
   const handleStartCreateFolder = () => {
     setIsCreatingDoc(false);
@@ -551,7 +750,33 @@ export function WorkspaceFileSidebar({
       </div>
 
       {/* ── File Tree ────────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5 scrollbar-thin scrollbar-thumb-[#3A3532] scrollbar-track-transparent">
+      <div
+        onDragOver={(e) => {
+          if (draggingNodeId && findParentFolderId(tree, draggingNodeId)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (!isRootDragOver) setIsRootDragOver(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) {
+            setIsRootDragOver(false);
+          }
+        }}
+        onDrop={(e) => {
+          const draggedId =
+            e.dataTransfer.getData("application/x-equigen-node") ||
+            e.dataTransfer.getData("text/plain") ||
+            draggingNodeId;
+          setIsRootDragOver(false);
+          setDraggingNodeId(null);
+          if (draggedId && findParentFolderId(tree, draggedId) && onMoveNode) {
+            e.preventDefault();
+            onMoveNode(draggedId, ROOT_FOLDER_TARGET);
+          }
+        }}
+        className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5 scrollbar-thin scrollbar-thumb-[#3A3532] scrollbar-track-transparent"
+      >
         {/* Inline Folder Creation Prompt */}
         {isCreatingFolder && (
           <div className="mb-2 p-2 bg-[#25221E] border border-[#3A3532] rounded-lg flex items-center gap-1.5 animate-fadeIn">
@@ -623,7 +848,15 @@ export function WorkspaceFileSidebar({
             key={node.id}
             node={node}
             depth={0}
+            parentFolderId={null}
+            fullTree={tree}
             activeNodeId={activeNodeId}
+            draggingNodeId={draggingNodeId}
+            onStartDragNode={(id) => setDraggingNodeId(id)}
+            onEndDragNode={() => {
+              setDraggingNodeId(null);
+              setIsRootDragOver(false);
+            }}
             onSelectNode={onSelectNode}
             onReplaceFile={onReplaceFile}
             onRenameNode={onRenameNode}
@@ -632,11 +865,43 @@ export function WorkspaceFileSidebar({
             onDropExternalFiles={onDropExternalFiles}
           />
         ))}
+
+        {/* Root Drop Zone: shown when dragging any file/folder inside a nested folder */}
+        {draggingNodeId && findParentFolderId(tree, draggingNodeId) && onMoveNode && (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              setIsRootDragOver(true);
+            }}
+            onDragLeave={() => setIsRootDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const draggedId =
+                e.dataTransfer.getData("application/x-equigen-node") ||
+                e.dataTransfer.getData("text/plain") ||
+                draggingNodeId;
+              setIsRootDragOver(false);
+              setDraggingNodeId(null);
+              if (draggedId) {
+                onMoveNode(draggedId, ROOT_FOLDER_TARGET);
+              }
+            }}
+            className={`mt-2 mx-1 px-2 py-2 rounded-lg border border-dashed text-center text-[10px] font-semibold transition-colors ${
+              isRootDragOver
+                ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                : "border-[#3A3532] bg-[#24211E]/70 text-[#8C877D]"
+            }`}
+          >
+            Drop here to move to top level (Root)
+          </div>
+        )}
       </div>
 
       {/* Hint */}
       <div className="px-2 py-1 text-[9px] text-[#6B6560] text-center font-sans border-t border-[#25221E]">
-        Right-click for options · Drag files to move
+        Right-click or drag files & folders to move
       </div>
 
       {/* ── Footer Actions (+ Upload, + Doc, + Folder) ────────────── */}

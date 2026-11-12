@@ -38,6 +38,7 @@ import {
   getWorkspaceTreeCustomization,
   saveWorkspaceTreeCustomization,
   resetWorkspaceTreeCustomization,
+  moveWorkspaceNode,
   getWorkspaceNotes,
   createWorkspaceNote,
   updateWorkspaceNote,
@@ -584,10 +585,7 @@ function CompanyWorkspace({
   };
 
   const handleMoveNode = (sourceNodeId: string, targetFolderId: string) => {
-    const current = getWorkspaceTreeCustomization(ticker);
-    const next = saveWorkspaceTreeCustomization(ticker, {
-      movedNodeMap: { ...current.movedNodeMap, [sourceNodeId]: targetFolderId },
-    });
+    const next = moveWorkspaceNode(ticker, sourceNodeId, targetFolderId);
     setTreeCustomization(next);
   };
 

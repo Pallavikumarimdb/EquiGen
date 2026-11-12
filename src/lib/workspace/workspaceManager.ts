@@ -1865,6 +1865,62 @@ export interface WorkspaceFileNode {
   isCustom?: boolean;
 }
 
+export const ROOT_FOLDER_TARGET = "__ROOT__";
+
+function containsNodeInSubtree(node: WorkspaceFileNode, targetId: string): boolean {
+  if (node.id === targetId) return true;
+  if (!node.children) return false;
+  return node.children.some((child) => containsNodeInSubtree(child, targetId));
+}
+
+/**
+ * Returns true if moving `sourceNodeId` into `targetFolderId` would place a folder
+ * inside itself or one of its own descendants.
+ */
+export function wouldCreateFolderCycle(
+  tree: WorkspaceFileNode[],
+  sourceNodeId: string,
+  targetFolderId: string
+): boolean {
+  if (!sourceNodeId || !targetFolderId || targetFolderId === ROOT_FOLDER_TARGET) {
+    return false;
+  }
+  if (sourceNodeId === targetFolderId) return true;
+  const findNode = (nodes: WorkspaceFileNode[]): WorkspaceFileNode | null => {
+    for (const n of nodes) {
+      if (n.id === sourceNodeId) return n;
+      if (n.children) {
+        const found = findNode(n.children);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  const sourceNode = findNode(tree);
+  if (!sourceNode) return false;
+  return containsNodeInSubtree(sourceNode, targetFolderId);
+}
+
+/**
+ * Moves a file or folder into another folder (or top-level root via ROOT_FOLDER_TARGET),
+ * preventing folder cycles and sheet detachment.
+ */
+export function moveWorkspaceNode(
+  ticker: string,
+  sourceNodeId: string,
+  targetFolderId: string
+): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceTreeCustomization(cleanTicker);
+  const tree = getWorkspaceFileTree(cleanTicker);
+  if (wouldCreateFolderCycle(tree, sourceNodeId, targetFolderId)) {
+    return current;
+  }
+  return saveWorkspaceTreeCustomization(cleanTicker, {
+    movedNodeMap: { ...current.movedNodeMap, [sourceNodeId]: targetFolderId },
+  });
+}
+
 export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
   const versions = getWorkspaceVersions(cleanTicker);
@@ -1978,15 +2034,22 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
     .map(mapNode)
     .filter((n): n is WorkspaceFileNode => n !== null);
 
-  const allFilesMap: Record<string, WorkspaceFileNode> = {};
-  const collectFiles = (nodes: WorkspaceFileNode[]) => {
-    nodes.forEach((n) => {
-      if (n.kind !== "folder") {
-        allFilesMap[n.id] = n;
-      } else if (n.children) {
-        collectFiles(n.children);
+  const allNodesMap: Record<string, WorkspaceFileNode> = {};
+  const cloneWithoutMovedChildren = (nodes: WorkspaceFileNode[]): WorkspaceFileNode[] => {
+    const kept: WorkspaceFileNode[] = [];
+    for (const n of nodes) {
+      const cloned: WorkspaceFileNode = {
+        ...n,
+        ...(n.children ? { children: cloneWithoutMovedChildren(n.children) } : {}),
+      };
+      if (n.kind !== "sheet") {
+        allNodesMap[n.id] = cloned;
       }
-    });
+      if (!custom.movedNodeMap[n.id]) {
+        kept.push(cloned);
+      }
+    }
+    return kept;
   };
   // Attach parsed sheet children for custom uploaded Excel workbooks when available
   let uploadedSheetNames: string[] = [];
@@ -2031,14 +2094,6 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
     .filter((f) => !deletedSet.has(f.id))
     .map(withCustomWorkbookChildren);
 
-  collectFiles(mappedBase);
-  collectFiles(mappedCustomFiles);
-
-  const folderList: WorkspaceFileNode[] = mappedBase.map((f) => ({
-    ...f,
-    children: (f.children || []).filter((child) => !custom.movedNodeMap[child.id]),
-  }));
-
   const visibleCustomFolders: WorkspaceFileNode[] = custom.customFolders
     .filter((f) => !deletedSet.has(f.id))
     .map((cf) => ({
@@ -2047,28 +2102,51 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
       children: [...(cf.children || [])],
     }));
 
-  const allFolders = [...folderList, ...visibleCustomFolders];
+  // Register all canonical nodes in allNodesMap before stripping moved items from their default parents
+  const rootBaseFolders = cloneWithoutMovedChildren(mappedBase);
+  const rootCustomFolders = cloneWithoutMovedChildren(visibleCustomFolders);
+  const unmovedCustomFiles = cloneWithoutMovedChildren(mappedCustomFiles);
 
-  mappedCustomFiles
-    .filter((f) => !custom.movedNodeMap[f.id])
-    .forEach((cf) => {
-      let dest = allFolders.find((folder) => {
-        if (folder.id.endsWith("-filings") && cf.kind === "filing") return true;
-        if (folder.id.endsWith("-docs") && cf.kind === "doc") return true;
-        if (folder.id.endsWith("-models") && cf.kind === "workbook") return true;
-        return false;
-      });
-      if (!dest && allFolders.length > 0) dest = allFolders[0];
-      if (dest) {
-        dest.children = dest.children || [];
-        dest.children.push(cf);
-      }
+  const allRootFolders: WorkspaceFileNode[] = [...rootBaseFolders, ...rootCustomFolders];
+  const rootExtraNodes: WorkspaceFileNode[] = [];
+
+  unmovedCustomFiles.forEach((cf) => {
+    let dest: WorkspaceFileNode | undefined = allRootFolders.find((folder) => {
+      if (folder.id.endsWith("-filings") && cf.kind === "filing") return true;
+      if (folder.id.endsWith("-docs") && cf.kind === "doc") return true;
+      if (folder.id.endsWith("-models") && cf.kind === "workbook") return true;
+      return false;
     });
+    if (!dest) dest = allNodesMap[`${cleanTicker}-filings`] || allRootFolders[0];
+    if (dest) {
+      dest.children = dest.children || [];
+      dest.children.push(cf);
+    } else {
+      rootExtraNodes.push(cf);
+    }
+  });
 
   Object.entries(custom.movedNodeMap).forEach(([nodeId, targetFolderId]) => {
-    const targetFolder = allFolders.find((f) => f.id === targetFolderId);
-    const nodeToMove = allFilesMap[nodeId];
-    if (targetFolder && nodeToMove && !deletedSet.has(nodeId)) {
+    const nodeToMove = allNodesMap[nodeId];
+    if (!nodeToMove || deletedSet.has(nodeId)) return;
+
+    if (targetFolderId === ROOT_FOLDER_TARGET) {
+      if (nodeToMove.kind === "folder") {
+        if (!allRootFolders.some((f) => f.id === nodeId)) {
+          allRootFolders.push(nodeToMove);
+        }
+      } else if (!rootExtraNodes.some((n) => n.id === nodeId)) {
+        rootExtraNodes.push(nodeToMove);
+      }
+      return;
+    }
+
+    const targetFolder = allNodesMap[targetFolderId];
+    if (
+      targetFolder &&
+      targetFolder.kind === "folder" &&
+      !containsNodeInSubtree(nodeToMove, targetFolderId)
+    ) {
       targetFolder.children = targetFolder.children || [];
       if (!targetFolder.children.some((c) => c.id === nodeId)) {
         targetFolder.children.push(nodeToMove);
@@ -2076,7 +2154,7 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
     }
   });
 
-  return allFolders;
+  return [...allRootFolders, ...rootExtraNodes];
 }
 
 // ─── Grounded Evidence Pack Provider ──────────────────────────────────────────
