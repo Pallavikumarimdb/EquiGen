@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Sparkles, ArrowRight, Crown } from "lucide-react";
+import { Check, Sparkles, ArrowRight, Crown, Mail } from "lucide-react";
 import {
   PLANS,
   PLAN_ORDER,
@@ -15,14 +15,20 @@ import CheckoutButton from "./CheckoutButton";
 
 interface PlanGridProps {
   /**
-   * "marketing" — anonymous visitors: paid CTAs route to signup with the plan as intent.
-   * "manage"    — signed-in users: paid CTAs go straight to hosted checkout.
+   * "marketing" — anonymous visitors: paid CTAs route to signup or contact sales.
+   * "manage"    — signed-in users: paid CTAs go to hosted checkout or contact sales.
    */
   mode: "marketing" | "manage";
   currentPlanId?: PlanId;
+  /** When false (no Dodo keys configured), paid plans route to Contact Sales. */
+  billingConfigured?: boolean;
 }
 
-export default function PlanGrid({ mode, currentPlanId }: PlanGridProps) {
+export default function PlanGrid({
+  mode,
+  currentPlanId,
+  billingConfigured = false,
+}: PlanGridProps) {
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
 
   return (
@@ -130,6 +136,19 @@ export default function PlanGrid({ mode, currentPlanId }: PlanGridProps) {
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                     Start free
+                  </Link>
+                ) : !billingConfigured ? (
+                  <Link
+                    href={`/contact-sales?plan=${planId}&cycle=${cycle}`}
+                    className={`h-11 w-full flex items-center justify-center gap-2 text-xs font-bold rounded-xl shadow-xs transition-all duration-200 active:scale-[0.98] ${
+                      plan.highlighted
+                        ? "bg-[#1A1917] hover:bg-[#2C2A26] text-white"
+                        : "bg-white border border-[#E0DCD3] hover:bg-[#FAF8F5] hover:border-[#D5D0C3] text-[#1A1917]"
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Contact Sales</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 ) : mode === "manage" ? (
                   <CheckoutButton

@@ -56,6 +56,10 @@ export default function CheckoutButton({
       });
 
       const data = (await res.json()) as CheckoutResponse;
+      if (res.status === 503) {
+        window.location.href = `/contact-sales?plan=${encodeURIComponent(planId)}&cycle=${encodeURIComponent(cycle)}`;
+        return;
+      }
       if (!res.ok) throw new Error(data.message || "Could not start checkout.");
 
       // Full navigation: the hosted checkout is a separate origin.

@@ -193,14 +193,27 @@ function BillingInner() {
           ) : state ? (
             <>
               {!state.billingConfigured && (
-                <div className="mb-5 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs font-medium flex items-start gap-2.5">
-                  <Info className="w-4 h-4 text-amber-600 shrink-0 mt-px" />
-                  <span>
-                    Dodo Payments keys are not configured on this deployment, so checkout is
-                    disabled. Set <strong>DODO_PAYMENTS_API_KEY</strong>,{" "}
-                    <strong>DODO_PAYMENTS_WEBHOOK_KEY</strong>, and the product IDs to enable
-                    payments.
-                  </span>
+                <div className="mb-5 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs font-medium flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Info className="w-4 h-4 text-amber-600 shrink-0 mt-px" />
+                    <span>
+                      Online self-serve checkout is currently handled via{" "}
+                      <strong>Sales-Assisted Onboarding</strong>. Select any plan below or email{" "}
+                      <a
+                        href="mailto:pallavikumari2000mdb@gmail.com"
+                        className="underline font-bold"
+                      >
+                        pallavikumari2000mdb@gmail.com
+                      </a>{" "}
+                      to upgrade your workspace.
+                    </span>
+                  </div>
+                  <Link
+                    href="/contact-sales"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1A1917] hover:bg-[#2C2A26] text-white text-[11px] font-bold rounded-xl transition-all"
+                  >
+                    Contact Sales
+                  </Link>
                 </div>
               )}
 
@@ -338,7 +351,11 @@ function BillingInner() {
                     Upgrades apply immediately; downgrades take effect at the next renewal.
                   </p>
                 </div>
-                <PlanGrid mode="manage" currentPlanId={state.planId} />
+                <PlanGrid
+                  mode="manage"
+                  currentPlanId={state.planId}
+                  billingConfigured={state.billingConfigured}
+                />
               </div>
             </>
           ) : null}

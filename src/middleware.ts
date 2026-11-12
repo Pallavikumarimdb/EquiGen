@@ -35,7 +35,9 @@ export async function middleware(request: NextRequest) {
   const isAuthPage = pathname.startsWith("/signin") || pathname.startsWith("/signup");
   const isLandingPage = pathname === "/";
   const isLegalPage =
-    pathname.startsWith("/terms") || pathname.startsWith("/privacy");
+    pathname.startsWith("/terms") ||
+    pathname.startsWith("/privacy") ||
+    pathname.startsWith("/contact-sales");
 
   // 2. Retrieve token from cookies
   const token = request.cookies.get("session_token")?.value;
