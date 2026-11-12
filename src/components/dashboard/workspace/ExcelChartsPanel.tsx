@@ -658,6 +658,7 @@ export function ExcelChartsPanel({
                   <ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
                   <span className="truncate">{img.name}</span>
                 </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={img.dataUrl}
                   alt={img.name}

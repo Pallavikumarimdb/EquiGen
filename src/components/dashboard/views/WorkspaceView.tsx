@@ -420,10 +420,10 @@ function CompanyWorkspace({
   const resizingSidebarRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [workbookReloadKey, setWorkbookReloadKey] = useState(0);
-  const changelogCount = useMemo(
-    () => getWorkspaceChangelog(ticker).length,
-    [ticker, workbookReloadKey]
-  );
+  const changelogCount = useMemo(() => {
+    void workbookReloadKey;
+    return getWorkspaceChangelog(ticker).length;
+  }, [ticker, workbookReloadKey]);
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
     name: string;

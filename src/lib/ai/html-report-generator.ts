@@ -1008,14 +1008,6 @@ function buildHtml(
     "#d97706",
     "%",
   );
-  const ebitdaChart = svgComboChart(
-    periods,
-    ebitda,
-    ebitdaMargins,
-    "#008358",
-    "#d97706",
-    "%",
-  );
   const patChart = svgComboChart(
     periods,
     pat,
@@ -1024,25 +1016,6 @@ function buildHtml(
     "#d97706",
     "%",
   );
-
-  let sectorChart = `<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:9.5pt;color:#64748b;font-weight:600;">Not applicable for this sector</div>`;
-  const isDeliverySector = [
-    "delivery",
-    "logistics",
-    "e-commerce",
-    "retail",
-    "quick commerce",
-  ].some(
-    (sec) =>
-      data.company.sector?.toLowerCase().includes(sec) ||
-      data.company.industry?.toLowerCase().includes(sec),
-  );
-  if (isDeliverySector) {
-    const govValues = getValues("Gross Order Value");
-    if (govValues.length > 0 && govValues.some((v) => v > 0)) {
-      sectorChart = svgBarChart(periods, govValues, "#008358");
-    }
-  }
 
   // Guard: companyData must be a plain object. If an agent incorrectly set it to a string
   // (e.g. "Quarterly financials available..."), fall back to null so the live-data note shows.
