@@ -1,5 +1,38 @@
 import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 
+export interface ExcelCellBorders {
+  top?: string;
+  bottom?: string;
+  left?: string;
+  right?: string;
+}
+
+export interface ExcelChartSeries {
+  name: string;
+  nameFormula?: string;
+  categoriesFormula?: string;
+  valuesFormula?: string;
+  categories: string[];
+  values: number[];
+  color?: string;
+}
+
+export interface ExcelSheetChart {
+  id: string;
+  title: string;
+  type: "column" | "bar" | "line" | "area" | "pie";
+  anchorRow?: number;
+  anchorCol?: number;
+  series: ExcelChartSeries[];
+}
+
+export interface ExcelSheetImage {
+  name: string;
+  dataUrl: string;
+  anchorRow?: number;
+  anchorCol?: number;
+}
+
 export interface ExcelCellData {
   value: string | number;
   formula?: string;
@@ -13,6 +46,11 @@ export interface ExcelCellData {
   numFmt?: string;
   bgColor?: string;
   textColor?: string;
+  borders?: ExcelCellBorders;
+  wrapText?: boolean;
+  fontSize?: number;
+  dataBarPct?: number;
+  dataBarColor?: string;
   colSpan?: number;
   rowSpan?: number;
   mergedInto?: string;
@@ -38,6 +76,8 @@ export interface ExcelGridSheet {
   rowHeights?: Record<number, number>;
   frozenRows?: number;
   frozenCols?: number;
+  charts?: ExcelSheetChart[];
+  images?: ExcelSheetImage[];
 }
 
 export type ExcelWorkbookModel = Record<string, ExcelGridSheet>;
@@ -680,6 +720,403 @@ export function recalculateWorkbookFormulas(workbook: ExcelWorkbookModel): Excel
   }
 
   return nextWb;
+}
+
+/**
+ * Formats a numeric Excel cell using its OOXML `numFmt` string or inferred `format`
+ * while keeping underlying raw numbers intact for editing and formula calculations.
+ */
+export function formatExcelDisplayValue(
+  value: string | number | undefined,
+  numFmt?: string,
+  format?: ExcelCellData["format"]
+): string {
+  if (value == null) return "";
+  if (typeof value !== "number") return String(value);
+  if (!isFinite(value)) return String(value);
+
+  const primaryFmt = numFmt ? numFmt.split(";")[0].replace(/"([^"]*)"/g, "$1") : "";
+
+  // Dash zero format e.g. `#,##0;(#,##0);"-"`
+  if (value === 0 && numFmt && /;"-"\s*$|;-;/.test(numFmt)) {
+    return "-";
+  }
+
+  // Percentage formats (e.g. `0%`, `0.0%`, `0.00%`)
+  if (primaryFmt.includes("%") || format === "percent") {
+    const decMatch = primaryFmt.match(/\.([0#]+)%/);
+    const decimals = decMatch ? decMatch[1].length : primaryFmt.includes("%") ? 0 : 1;
+    const pct = value * 100;
+    return `${pct.toFixed(decimals)}%`;
+  }
+
+  // Multiple formats (e.g. `0.0"x"`, `0.00x`)
+  if (/\bx\b/i.test(primaryFmt) && /[0#]/.test(primaryFmt)) {
+    const decMatch = primaryFmt.match(/\.([0#]+)/);
+    const decimals = decMatch ? decMatch[1].length : 1;
+    return `${value.toFixed(decimals)}x`;
+  }
+
+  // Accounting / Currency / Numeric decimals
+  const decMatch = primaryFmt.match(/\.([0#]+)/);
+  const hasDecimals = Boolean(decMatch);
+  const decimals = decMatch ? decMatch[1].length : 0;
+  const usesParens = Boolean(numFmt && /\([^)]*[0#]/.test(numFmt));
+  const currencyMatch = primaryFmt.match(/([₹$€£])/);
+  const currencySymbol = currencyMatch?.[1] || (format === "currency" ? "₹" : "");
+
+  if (currencySymbol || format === "currency" || primaryFmt.includes("#,##") || hasDecimals) {
+    const absVal = Math.abs(value);
+    const locale = currencySymbol === "₹" ? "en-IN" : "en-US";
+    const formatted = absVal.toLocaleString(locale, {
+      minimumFractionDigits: hasDecimals ? decimals : 0,
+      maximumFractionDigits: hasDecimals ? decimals : 2,
+    });
+    const prefixed = currencySymbol ? `${currencySymbol}${formatted}` : formatted;
+    if (value < 0) {
+      return usesParens ? `(${prefixed})` : `-${prefixed}`;
+    }
+    return prefixed;
+  }
+
+  // Plain integer/decimal fallback
+  if (Number.isInteger(value)) {
+    return value.toLocaleString("en-IN");
+  }
+  return value.toLocaleString("en-US", { maximumFractionDigits: 4 });
+}
+
+function resolveRangeSliceValues(
+  formulaRef: string,
+  workbook: ExcelWorkbookModel,
+  fallbackSheetName: string
+): Array<string | number | undefined> {
+  const clean = formulaRef.trim().replace(/^=/, "");
+  const bangIdx = clean.indexOf("!");
+  const rawSheet = bangIdx >= 0 ? clean.slice(0, bangIdx) : fallbackSheetName;
+  const rangePart = bangIdx >= 0 ? clean.slice(bangIdx + 1) : clean;
+  const targetSheetKey = findWorkbookSheetKey(workbook, rawSheet) || fallbackSheetName;
+  const targetSheet = workbook[targetSheetKey];
+  if (!targetSheet) return [];
+
+  const parts = rangePart.split(":");
+  const startCoord = parseExcelCoord(parts[0].replace(/\$/g, ""));
+  const endCoord = parseExcelCoord((parts[1] || parts[0]).replace(/\$/g, ""));
+  if (!startCoord || !endCoord) return [];
+
+  const c1 = Math.min(excelColToIndex(startCoord.col), excelColToIndex(endCoord.col));
+  const c2 = Math.max(excelColToIndex(startCoord.col), excelColToIndex(endCoord.col));
+  const r1 = Math.min(startCoord.row, endCoord.row);
+  const r2 = Math.max(startCoord.row, endCoord.row);
+
+  const out: Array<string | number | undefined> = [];
+  for (let r = r1; r <= r2; r++) {
+    for (let c = c1; c <= c2; c++) {
+      const coord = `${indexToExcelCol(c)}${r}`;
+      out.push(targetSheet.data[coord]?.value);
+    }
+  }
+  return out;
+}
+
+/**
+ * Resolves live cell labels and numeric series from the workbook for an embedded
+ * or user-created Excel chart so charts dynamically react to grid scenario edits.
+ */
+export function resolveChartDataFromWorkbook(
+  chart: ExcelSheetChart,
+  workbook: ExcelWorkbookModel,
+  fallbackSheetName: string
+): {
+  categories: string[];
+  series: Array<{ name: string; color: string; values: number[] }>;
+} {
+  const defaultPalette = [
+    "#107C41",
+    "#2563EB",
+    "#D97706",
+    "#7C3AED",
+    "#DC2626",
+    "#0891B2",
+  ];
+
+  let categories: string[] = [];
+  const resolvedSeries = chart.series.map((ser, idx) => {
+    let name = ser.name;
+    if (ser.nameFormula) {
+      const nameVals = resolveRangeSliceValues(ser.nameFormula, workbook, fallbackSheetName);
+      if (nameVals[0] != null && String(nameVals[0]).trim() !== "") {
+        name = String(nameVals[0]).trim();
+      }
+    }
+
+    if (categories.length === 0) {
+      if (ser.categoriesFormula) {
+        const rawCats = resolveRangeSliceValues(ser.categoriesFormula, workbook, fallbackSheetName);
+        if (rawCats.length > 0) {
+          categories = rawCats.map((v, i) =>
+            v != null && String(v).trim() !== "" ? String(v).trim() : `#${i + 1}`
+          );
+        }
+      }
+      if (categories.length === 0 && ser.categories.length > 0) {
+        categories = [...ser.categories];
+      }
+    }
+
+    let values: number[] = [];
+    if (ser.valuesFormula) {
+      const rawVals = resolveRangeSliceValues(ser.valuesFormula, workbook, fallbackSheetName);
+      if (rawVals.length > 0) {
+        values = rawVals.map((v) => {
+          if (typeof v === "number") return isFinite(v) ? v : 0;
+          if (typeof v === "string") {
+            const pct = v.trim().endsWith("%");
+            const num = Number(v.replace(/[₹$,%\s,]/g, ""));
+            if (!isNaN(num) && isFinite(num)) return pct ? num / 100 : num;
+          }
+          return 0;
+        });
+      }
+    }
+    if (values.length === 0) {
+      values = [...ser.values];
+    }
+
+    return {
+      name: name || `Series ${idx + 1}`,
+      color: ser.color || defaultPalette[idx % defaultPalette.length],
+      values,
+    };
+  });
+
+  const maxLen = Math.max(
+    categories.length,
+    ...resolvedSeries.map((s) => s.values.length),
+    0
+  );
+  if (categories.length < maxLen) {
+    for (let i = categories.length; i < maxLen; i++) {
+      categories.push(`P${i + 1}`);
+    }
+  }
+
+  return { categories, series: resolvedSeries };
+}
+
+/**
+ * Extracts a clean finite number from raw numeric cells or formatted financial strings
+ * (e.g. "₹1,420.5", "8.0%", "(250)"). Rejects labels/period identifiers like "FY26E" or "2026E".
+ */
+export function parseNumericCellValue(raw: string | number | undefined): number | null {
+  if (raw == null) return null;
+  if (typeof raw === "number") return isFinite(raw) ? raw : null;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !/^\(?[-₹$€£+\d,\s.]+\)?%?$/.test(trimmed)) return null;
+  const isNegativeParens = trimmed.startsWith("(") && trimmed.endsWith(")");
+  const isPercent = trimmed.endsWith("%");
+  const cleaned = trimmed.replace(/[()₹$€£%,\s]/g, "");
+  if (!cleaned || cleaned === "-" || cleaned === ".") return null;
+  const num = Number(cleaned);
+  if (isNaN(num) || !isFinite(num)) return null;
+  const signed = isNegativeParens ? -Math.abs(num) : num;
+  return isPercent ? signed / 100 : signed;
+}
+
+/**
+ * Smartly builds a live-linked ExcelSheetChart from a grid selection (or nearest table block
+ * when only a single cell is selected).
+ */
+export function buildChartFromGridSelection(
+  sheet: ExcelGridSheet,
+  sheetName: string,
+  bounds: { r1: number; c1: number; r2: number; c2: number; isMulti: boolean },
+  selectedRow: number,
+  chartType: ExcelSheetChart["type"] = "column"
+): { chart: ExcelSheetChart | null; error?: string } {
+  const seriesPalette = ["#107C41", "#2563EB", "#D97706", "#7C3AED", "#DC2626"];
+  const maxCols = Math.max(sheet.columns.length, 1);
+
+  const scanRangeForNumericRows = (rStart: number, rEnd: number, cStart: number, cEnd: number) => {
+    const rowsWithNumbers: number[] = [];
+    const colHits = new Map<number, number>();
+    for (let r = rStart; r <= rEnd; r++) {
+      let rowNumCount = 0;
+      let nonYearNum = false;
+      for (let c = cStart; c <= cEnd; c++) {
+        const coord = `${indexToExcelCol(c)}${r}`;
+        const val = parseNumericCellValue(sheet.data[coord]?.value);
+        if (val !== null) {
+          rowNumCount++;
+          if (!(Number.isInteger(val) && val >= 1990 && val <= 2050)) {
+            nonYearNum = true;
+          }
+          colHits.set(c, (colHits.get(c) || 0) + 1);
+        }
+      }
+      // Exclude obvious standalone calendar-year header rows unless single cell range
+      const labelTxt = String(sheet.data[`${indexToExcelCol(cStart)}${r}`]?.value || "").toLowerCase();
+      const looksLikeHeaderRow =
+        rowNumCount >= 2 &&
+        !nonYearNum &&
+        (!labelTxt || /assumption|metric|line item|year|period/i.test(labelTxt));
+      if (rowNumCount > 0 && (!looksLikeHeaderRow || bounds.isMulti)) {
+        rowsWithNumbers.push(r);
+      }
+    }
+    return { rowsWithNumbers, colHits };
+  };
+
+  let scanR1 = bounds.r1;
+  let scanR2 = bounds.r2;
+  let scanC1 = bounds.c1;
+  let scanC2 = bounds.c2;
+
+  if (!bounds.isMulti) {
+    scanC1 = 0;
+    scanC2 = maxCols - 1;
+    // Prefer a local window near user's active row first; fall back to entire sheet
+    const nearStart = Math.max(1, selectedRow - 10);
+    const nearEnd = Math.min(sheet.rowCount, selectedRow + 10);
+    const nearScan = scanRangeForNumericRows(nearStart, nearEnd, scanC1, scanC2);
+    if (nearScan.rowsWithNumbers.length > 0) {
+      scanR1 = Math.min(...nearScan.rowsWithNumbers);
+      scanR2 = Math.max(...nearScan.rowsWithNumbers);
+    } else {
+      scanR1 = 1;
+      scanR2 = sheet.rowCount;
+    }
+  }
+
+  const { rowsWithNumbers } = scanRangeForNumericRows(scanR1, scanR2, scanC1, scanC2);
+  if (rowsWithNumbers.length === 0) {
+    return {
+      chart: null,
+      error: `No numeric values found on "${sheetName}"${bounds.isMulti ? " inside your selection" : ""}. Select cells with numbers and try again.`,
+    };
+  }
+
+  // Recompute column hits strictly across confirmed numeric data rows
+  const numColSet = new Set<number>();
+  for (const r of rowsWithNumbers) {
+    for (let c = scanC1; c <= scanC2; c++) {
+      if (parseNumericCellValue(sheet.data[`${indexToExcelCol(c)}${r}`]?.value) !== null) {
+        numColSet.add(c);
+      }
+    }
+  }
+  const numCols = Array.from(numColSet).sort((a, b) => a - b);
+  if (numCols.length === 0) {
+    return { chart: null, error: "Selected cells contain no numeric data." };
+  }
+
+  const firstDataRow = rowsWithNumbers[0];
+  // Find best header row immediately above firstDataRow (or inside multi-selection if first row is text)
+  let headerRow = -1;
+  if (bounds.isMulti && scanR1 < firstDataRow) {
+    headerRow = scanR1;
+  } else {
+    for (let r = firstDataRow - 1; r >= 1; r--) {
+      let labelHits = 0;
+      for (const c of numCols) {
+        const v = sheet.data[`${indexToExcelCol(c)}${r}`]?.value;
+        if (v != null && String(v).trim() !== "") labelHits++;
+      }
+      if (labelHits >= Math.min(2, numCols.length)) {
+        headerRow = r;
+        break;
+      }
+    }
+  }
+
+  const labelColIdx = numCols[0] > 0 ? 0 : scanC1;
+  const labelColLetter = indexToExcelCol(labelColIdx);
+
+  // Case A: 2+ numeric columns -> plot rows as series across period columns
+  if (numCols.length >= 2) {
+    const pickedRows = rowsWithNumbers.slice(0, 5);
+    const categories = numCols.map((c) => {
+      const colL = indexToExcelCol(c);
+      const hdr = headerRow > 0 ? sheet.data[`${colL}${headerRow}`]?.value : undefined;
+      return hdr != null && String(hdr).trim() !== ""
+        ? String(hdr).trim()
+        : sheet.columnHeaders?.[colL] || colL;
+    });
+
+    const isContiguous = numCols[numCols.length - 1] - numCols[0] + 1 === numCols.length;
+    const firstColL = indexToExcelCol(numCols[0]);
+    const lastColL = indexToExcelCol(numCols[numCols.length - 1]);
+    const categoriesFormula =
+      isContiguous && headerRow > 0
+        ? `'${sheetName}'!${firstColL}${headerRow}:${lastColL}${headerRow}`
+        : undefined;
+
+    const series: ExcelChartSeries[] = pickedRows.map((r, idx) => {
+      const lblVal = sheet.data[`${labelColLetter}${r}`]?.value;
+      const name =
+        lblVal != null && String(lblVal).trim() !== "" ? String(lblVal).trim() : `Row ${r}`;
+      const values = numCols.map(
+        (c) => parseNumericCellValue(sheet.data[`${indexToExcelCol(c)}${r}`]?.value) ?? 0
+      );
+      return {
+        name,
+        nameFormula: `'${sheetName}'!${labelColLetter}${r}`,
+        categoriesFormula,
+        ...(isContiguous
+          ? { valuesFormula: `'${sheetName}'!${firstColL}${r}:${lastColL}${r}` }
+          : {}),
+        categories,
+        values,
+        color: seriesPalette[idx % seriesPalette.length],
+      };
+    });
+
+    return {
+      chart: {
+        id: `chart-${Date.now()}`,
+        title:
+          series.length === 1
+            ? `${series[0].name} — ${sheetName}`
+            : `${sheetName} (${firstColL}${pickedRows[0]}:${lastColL}${pickedRows[pickedRows.length - 1]})`,
+        type: chartType,
+        series,
+      },
+    };
+  }
+
+  // Case B: single numeric column -> plot rows as categories for that series
+  const valColIdx = numCols[0];
+  const valColL = indexToExcelCol(valColIdx);
+  const pickedRows = rowsWithNumbers.slice(0, 10);
+  const categories = pickedRows.map((r) => {
+    const lbl = sheet.data[`${labelColLetter}${r}`]?.value;
+    return lbl != null && String(lbl).trim() !== "" ? String(lbl).trim() : `Row ${r}`;
+  });
+  const values = pickedRows.map(
+    (r) => parseNumericCellValue(sheet.data[`${valColL}${r}`]?.value) ?? 0
+  );
+  const hdrVal = headerRow > 0 ? sheet.data[`${valColL}${headerRow}`]?.value : undefined;
+  const seriesName =
+    hdrVal != null && String(hdrVal).trim() !== ""
+      ? String(hdrVal).trim()
+      : sheet.columnHeaders?.[valColL] || `Column ${valColL}`;
+
+  return {
+    chart: {
+      id: `chart-${Date.now()}`,
+      title: `${seriesName} — ${sheetName}`,
+      type: chartType,
+      series: [
+        {
+          name: seriesName,
+          categories,
+          values,
+          color: seriesPalette[0],
+        },
+      ],
+    },
+  };
 }
 
 /**
@@ -1759,12 +2196,29 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
   assumpRowsDef.forEach((item) => {
     const r = item.row;
     assumpData[`A${r}`] = { value: item.metric, isHeader: item.isHeader, isBold: item.isHeader, align: "left" };
-    assumpData[`B${r}`] = { value: item.baseline, align: "right", isHeader: item.isHeader };
+    assumpData[`B${r}`] = {
+      value: item.baseline,
+      align: "right",
+      isHeader: item.isHeader,
+      ...(!item.isHeader ? { textColor: "#1E40AF" } : {}),
+    };
     assumpData[`C${r}`] = {
       value: item.updated,
       align: "right",
       isBold: !item.isHeader,
       isHeader: item.isHeader,
+      ...(!item.isHeader
+        ? {
+            bgColor: "#FEF9C3",
+            textColor: "#854D0E",
+            borders: {
+              top: "1px solid #FDE047",
+              bottom: "1px solid #FDE047",
+              left: "1px solid #FDE047",
+              right: "1px solid #FDE047",
+            },
+          }
+        : {}),
       isAiModified: item.isAi,
       aiDelta: item.delta,
       aiCitation: item.isAi
@@ -1790,6 +2244,41 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
     rowCount: pnlRowsDef.length + 5,
     colCount: standardCols.length,
     modifiedCount: pnlAiCount,
+    charts: [
+      {
+        id: "pnl-rev-ebitda",
+        title: `${profile.name} — Revenue & EBITDA Trajectory (₹ Cr)`,
+        type: "column",
+        series: [
+          {
+            name: "Revenue from Operations",
+            categories: ["FY22", "FY23", "FY24", "FY26E", "FY27E", "FY28E"],
+            values: [
+              Math.round(rev * 0.72),
+              Math.round(rev * 0.83),
+              Math.round(rev * 0.94),
+              Math.round(rev * 4.08),
+              Math.round(rev * 4.55),
+              Math.round(rev * 5.08),
+            ],
+            color: "#107C41",
+          },
+          {
+            name: "EBITDA (Operating Profit)",
+            categories: ["FY22", "FY23", "FY24", "FY26E", "FY27E", "FY28E"],
+            values: [
+              Math.round(opProf * 0.72),
+              Math.round(opProf * 0.83),
+              Math.round(opProf * 0.94),
+              Math.round(opProf * 4.1),
+              Math.round(opProf * 4.65),
+              Math.round(opProf * 5.25),
+            ],
+            color: "#2563EB",
+          },
+        ],
+      },
+    ],
   };
 
   return {

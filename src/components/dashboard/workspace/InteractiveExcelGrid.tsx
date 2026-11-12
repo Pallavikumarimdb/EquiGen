@@ -33,6 +33,8 @@ import {
   Maximize2,
   Minimize2,
   Trash2,
+  BarChart3,
+  BarChart2,
 } from "lucide-react";
 import {
   generateVersionedExcelWorkbook,
@@ -41,12 +43,16 @@ import {
   normalizeWorkbookModel,
   recalculateWorkbookFormulas,
   evaluateExcelFormula,
+  formatExcelDisplayValue,
+  parseNumericCellValue,
+  buildChartFromGridSelection,
   indexToExcelCol,
   excelColToIndex,
   computeRangeStats,
   type ExcelWorkbookModel,
   type ExcelGridSheet,
   type ExcelCellData,
+  type ExcelSheetChart,
 } from "./financialModelData";
 import {
   getWorkspaceVersions,
@@ -56,16 +62,30 @@ import {
   isValidExcelWorkbookModel,
   persistUploadedExcelToWorkspace,
 } from "./excelParser";
+import { isDarkHexColor } from "./excelOoxmlUtils";
+import { ExcelChartsPanel } from "./ExcelChartsPanel";
 
 const MAX_UNDO_STEPS = 30;
 const DEFAULT_ROW_HEIGHT = 23;
 const BG_SWATCHES = [
   { label: "Clear Fill", color: "" },
-  { label: "Input Yellow", color: "#FEF3C7" },
+  { label: "Scenario Yellow", color: "#FEF3C7" },
+  { label: "Excel Input Yellow", color: "#FFF2CC" },
+  { label: "Bright Yellow", color: "#FEF08A" },
   { label: "Section Slate", color: "#F1F5F9" },
   { label: "Verified Green", color: "#ECFDF5" },
-  { label: "Flag Rose", color: "#FFF1F2" },
   { label: "Highlight Blue", color: "#EFF6FF" },
+  { label: "Flag Rose", color: "#FFF1F2" },
+  { label: "Header Navy", color: "#1E293B" },
+] as const;
+
+const TEXT_SWATCHES = [
+  { label: "Auto", color: "" },
+  { label: "Dark Ink", color: "#1A1917" },
+  { label: "Input Blue", color: "#1D4ED8" },
+  { label: "Link Green", color: "#15803D" },
+  { label: "Alert Red", color: "#DC2626" },
+  { label: "White", color: "#FFFFFF" },
 ] as const;
 
 function getEffectiveColWidth(sheet: ExcelGridSheet, colLetter: string): number {
@@ -226,6 +246,8 @@ export function InteractiveExcelGrid({
       rowHeights: rawSheet?.rowHeights,
       frozenRows: rawSheet?.frozenRows,
       frozenCols: rawSheet?.frozenCols,
+      charts: rawSheet?.charts,
+      images: rawSheet?.images,
     };
 
     if (activeSheetName === "Assumptions") {
@@ -294,6 +316,8 @@ export function InteractiveExcelGrid({
   }, [onToggleCopilot]);
   const [isToolbarCollapsed, setIsToolbarCollapsed] = useState<boolean>(false);
   const [showFillMenu, setShowFillMenu] = useState<boolean>(false);
+  const [showChartsPanel, setShowChartsPanel] = useState<boolean>(false);
+  const [chartNotice, setChartNotice] = useState<string | null>(null);
   const [cellContextMenu, setCellContextMenu] = useState<{
     x: number;
     y: number;
@@ -685,8 +709,8 @@ export function InteractiveExcelGrid({
   // Formatting operations applied across full selected range
   const applyCellFormat = useCallback(
     (
-      type: "bold" | "italic" | "alignLeft" | "alignCenter" | "alignRight" | "bgColor",
-      bgColorValue?: string
+      type: "bold" | "italic" | "alignLeft" | "alignCenter" | "alignRight" | "bgColor" | "textColor",
+      colorValue?: string
     ) => {
       const sheet = workbook[activeSheetName];
       if (!sheet) return;
@@ -705,7 +729,8 @@ export function InteractiveExcelGrid({
           if (type === "alignLeft") updated.align = "left";
           if (type === "alignCenter") updated.align = "center";
           if (type === "alignRight") updated.align = "right";
-          if (type === "bgColor") updated.bgColor = bgColorValue || undefined;
+          if (type === "bgColor") updated.bgColor = colorValue || undefined;
+          if (type === "textColor") updated.textColor = colorValue || undefined;
           nextData[coord] = updated;
         }
       }
@@ -719,6 +744,160 @@ export function InteractiveExcelGrid({
       });
     },
     [workbook, activeSheetName, selectedCoord, selectionBounds, saveWorkbook]
+  );
+
+  const applyCellBorderPreset = useCallback(
+    (preset: "all" | "bottom" | "total" | "none") => {
+      const sheet = workbook[activeSheetName];
+      if (!sheet) return;
+      const nextData = { ...sheet.data };
+      const thin = "1px solid #475569";
+      const dbl = "3px double #1E293B";
+
+      for (let r = selectionBounds.r1; r <= selectionBounds.r2; r++) {
+        for (let c = selectionBounds.c1; c <= selectionBounds.c2; c++) {
+          const coord = `${indexToExcelCol(c)}${r}`;
+          const cell = nextData[coord] || { value: "" };
+          const updated: ExcelCellData = { ...cell };
+          if (preset === "none") {
+            delete updated.borders;
+          } else if (preset === "all") {
+            updated.borders = { top: thin, bottom: thin, left: thin, right: thin };
+          } else if (preset === "bottom") {
+            updated.borders = { ...(updated.borders || {}), bottom: thin };
+          } else if (preset === "total") {
+            updated.borders = { top: thin, bottom: dbl };
+          }
+          nextData[coord] = updated;
+        }
+      }
+
+      saveWorkbook({
+        ...workbook,
+        [activeSheetName]: { ...sheet, data: nextData },
+      });
+    },
+    [workbook, activeSheetName, selectionBounds, saveWorkbook]
+  );
+
+  const handleToggleDataBars = useCallback(() => {
+    const sheet = workbook[activeSheetName];
+    if (!sheet) return;
+    const nextData = { ...sheet.data };
+    const numericCells: Array<{ coord: string; absVal: number }> = [];
+    let anyHasBar = false;
+
+    for (let r = selectionBounds.r1; r <= selectionBounds.r2; r++) {
+      for (let c = selectionBounds.c1; c <= selectionBounds.c2; c++) {
+        const coord = `${indexToExcelCol(c)}${r}`;
+        const cell = nextData[coord];
+        if (!cell) continue;
+        if (typeof cell.dataBarPct === "number" && cell.dataBarPct > 0) {
+          anyHasBar = true;
+        }
+        const parsedNum = parseNumericCellValue(cell.value);
+        if (parsedNum !== null) {
+          numericCells.push({ coord, absVal: Math.abs(parsedNum) });
+        }
+      }
+    }
+
+    if (anyHasBar) {
+      for (let r = selectionBounds.r1; r <= selectionBounds.r2; r++) {
+        for (let c = selectionBounds.c1; c <= selectionBounds.c2; c++) {
+          const coord = `${indexToExcelCol(c)}${r}`;
+          if (nextData[coord]) {
+            const copy = { ...nextData[coord] };
+            delete copy.dataBarPct;
+            delete copy.dataBarColor;
+            nextData[coord] = copy;
+          }
+        }
+      }
+    } else if (numericCells.length > 0) {
+      const maxVal = Math.max(1e-9, ...numericCells.map((item) => item.absVal));
+      for (const item of numericCells) {
+        const pct = Math.max(6, Math.min(100, Math.round((item.absVal / maxVal) * 100)));
+        const raw = parseNumericCellValue(nextData[item.coord].value) ?? 0;
+        nextData[item.coord] = {
+          ...nextData[item.coord],
+          dataBarPct: pct,
+          dataBarColor: raw < 0 ? "rgba(225, 29, 72, 0.16)" : "rgba(16, 124, 65, 0.16)",
+        };
+      }
+    }
+
+    saveWorkbook({
+      ...workbook,
+      [activeSheetName]: { ...sheet, data: nextData },
+    });
+  }, [workbook, activeSheetName, selectionBounds, saveWorkbook]);
+
+  const handleCreateChartFromSelection = useCallback(
+    (chartType: ExcelSheetChart["type"] = "column") => {
+      const sheet = workbook[activeSheetName] || currentSheet;
+      if (!sheet) {
+        setShowChartsPanel(true);
+        setChartNotice("Active worksheet is not ready yet. Select a numeric table range and try again.");
+        return;
+      }
+
+      const { chart, error } = buildChartFromGridSelection(
+        sheet,
+        activeSheetName,
+        selectionBounds,
+        selectedRow,
+        chartType
+      );
+
+      setShowChartsPanel(true);
+      if (!chart) {
+        setChartNotice(
+          error || "Select a range containing numeric values to generate a chart."
+        );
+        return;
+      }
+
+      setChartNotice(null);
+      saveWorkbook({
+        ...workbook,
+        [activeSheetName]: {
+          ...sheet,
+          charts: [...(sheet.charts || []), chart],
+        },
+      });
+    },
+    [workbook, activeSheetName, currentSheet, selectionBounds, selectedRow, saveWorkbook]
+  );
+
+  const handleChangeChartType = useCallback(
+    (chartId: string, nextType: ExcelSheetChart["type"]) => {
+      const sheet = workbook[activeSheetName];
+      if (!sheet?.charts) return;
+      saveWorkbook({
+        ...workbook,
+        [activeSheetName]: {
+          ...sheet,
+          charts: sheet.charts.map((c) => (c.id === chartId ? { ...c, type: nextType } : c)),
+        },
+      });
+    },
+    [workbook, activeSheetName, saveWorkbook]
+  );
+
+  const handleDeleteChart = useCallback(
+    (chartId: string) => {
+      const sheet = workbook[activeSheetName];
+      if (!sheet?.charts) return;
+      saveWorkbook({
+        ...workbook,
+        [activeSheetName]: {
+          ...sheet,
+          charts: sheet.charts.filter((c) => c.id !== chartId),
+        },
+      });
+    },
+    [workbook, activeSheetName, saveWorkbook]
   );
 
   // Keyboard navigation & cell shortcuts
@@ -1003,6 +1182,10 @@ export function InteractiveExcelGrid({
         const first = Object.keys(gridModel)[0];
         setActiveSheetName(first);
         onSelectSheet?.(first);
+        const firstSheet = gridModel[first];
+        if ((firstSheet?.charts && firstSheet.charts.length > 0) || (firstSheet?.images && firstSheet.images.length > 0)) {
+          setShowChartsPanel(true);
+        }
         alert(`Successfully parsed and loaded "${file.name}" with ${Object.keys(gridModel).length} worksheets!`);
       }
     } catch (err) {
@@ -1062,6 +1245,38 @@ export function InteractiveExcelGrid({
                 type: "pattern",
                 pattern: "solid",
                 fgColor: { argb: "FFF4F1EA" },
+              };
+            }
+
+            if (cellData.numFmt) {
+              excelCell.numFmt = cellData.numFmt;
+            }
+
+            if (cellData.borders) {
+              const mapEdge = (css?: string) => {
+                if (!css) return undefined;
+                const style = css.includes("double")
+                  ? "double"
+                  : css.includes("3px")
+                  ? "thick"
+                  : css.includes("2px")
+                  ? "medium"
+                  : css.includes("dashed")
+                  ? "dashed"
+                  : css.includes("dotted")
+                  ? "dotted"
+                  : "thin";
+                const hex = css.match(/#([0-9A-Fa-f]{6})/)?.[1];
+                return {
+                  style: style as "thin" | "medium" | "thick" | "double" | "dashed" | "dotted",
+                  ...(hex ? { color: { argb: `FF${hex.toUpperCase()}` } } : {}),
+                };
+              };
+              excelCell.border = {
+                ...(cellData.borders.top ? { top: mapEdge(cellData.borders.top) } : {}),
+                ...(cellData.borders.bottom ? { bottom: mapEdge(cellData.borders.bottom) } : {}),
+                ...(cellData.borders.left ? { left: mapEdge(cellData.borders.left) } : {}),
+                ...(cellData.borders.right ? { right: mapEdge(cellData.borders.right) } : {}),
               };
             }
 
@@ -1354,27 +1569,98 @@ export function InteractiveExcelGrid({
                       setShowFillMenu((s) => !s);
                     }}
                     className="w-7 h-7 flex items-center justify-center rounded hover:bg-white text-[#5A554E] transition-colors cursor-pointer"
-                    title="Cell Fill Color"
+                    title="Cell Fill, Font Color & Borders"
                   >
                     <PaintBucket className="w-3.5 h-3.5 text-amber-600" />
                   </button>
                   {showFillMenu && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="absolute left-0 top-full mt-1 z-50 bg-white border border-[#D5D0C5] rounded-lg shadow-lg p-1.5 flex items-center gap-1"
+                      className="absolute left-0 top-full mt-1 z-50 bg-white border border-[#D5D0C5] rounded-lg shadow-xl p-2 flex flex-col gap-2 w-60"
                     >
-                      {BG_SWATCHES.map((swatch) => (
-                        <button
-                          key={swatch.label}
-                          onClick={() => {
-                            applyCellFormat("bgColor", swatch.color);
-                            setShowFillMenu(false);
-                          }}
-                          title={swatch.label}
-                          style={{ backgroundColor: swatch.color || "#FFFFFF" }}
-                          className="w-5 h-5 rounded border border-[#C8C2B6] hover:scale-110 transition-transform cursor-pointer"
-                        />
-                      ))}
+                      <div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A7569] mb-1">
+                          Cell Fill Color
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {BG_SWATCHES.map((swatch) => (
+                            <button
+                              key={swatch.label}
+                              onClick={() => {
+                                applyCellFormat("bgColor", swatch.color);
+                                setShowFillMenu(false);
+                              }}
+                              title={swatch.label}
+                              style={{ backgroundColor: swatch.color || "#FFFFFF" }}
+                              className="w-5 h-5 rounded border border-[#C8C2B6] hover:scale-110 transition-transform cursor-pointer"
+                            />
+                          ))}
+                          <label
+                            title="Pick custom fill color"
+                            className="w-5 h-5 rounded border border-[#C8C2B6] cursor-pointer overflow-hidden relative bg-gradient-to-br from-amber-200 via-emerald-200 to-sky-300"
+                          >
+                            <input
+                              type="color"
+                              value={selectedCell?.bgColor || "#FEF3C7"}
+                              onChange={(e) => applyCellFormat("bgColor", e.target.value)}
+                              className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                            />
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-[#F0ECE3] pt-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A7569] mb-1">
+                          Font Text Color
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {TEXT_SWATCHES.map((swatch) => (
+                            <button
+                              key={swatch.label}
+                              onClick={() => {
+                                applyCellFormat("textColor", swatch.color);
+                                setShowFillMenu(false);
+                              }}
+                              title={swatch.label}
+                              className="w-5 h-5 rounded border border-[#C8C2B6] flex items-center justify-center text-[10px] font-bold hover:bg-[#F4F1EA] cursor-pointer"
+                              style={{
+                                backgroundColor: swatch.color === "#FFFFFF" ? "#1E293B" : "#FFFFFF",
+                                color: swatch.color || "#1A1917",
+                              }}
+                            >
+                              A
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="border-t border-[#F0ECE3] pt-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A7569] mb-1">
+                          Cell Borders
+                        </div>
+                        <div className="grid grid-cols-4 gap-1 text-[10px]">
+                          {(
+                            [
+                              { id: "all", label: "All" },
+                              { id: "bottom", label: "Bottom" },
+                              { id: "total", label: "Total =" },
+                              { id: "none", label: "Clear" },
+                            ] as const
+                          ).map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => {
+                                applyCellBorderPreset(b.id);
+                                setShowFillMenu(false);
+                              }}
+                              className="px-1.5 py-1 rounded border border-[#D5D0C5] hover:bg-[#F4F1EA] font-medium cursor-pointer"
+                            >
+                              {b.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1480,6 +1766,50 @@ export function InteractiveExcelGrid({
                   title="Insert new column"
                 >
                   + Col
+                </button>
+              </div>
+
+              <div className="h-4 w-px bg-[#D5D0C5] mx-0.5 shrink-0" />
+
+              {/* Visuals: Conditional Data Bars & Charts */}
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleDataBars}
+                  className="flex items-center gap-1 px-1.5 h-7 text-[11px] font-medium rounded hover:bg-white text-[#5A554E] border border-transparent hover:border-[#D5D0C5] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Toggle Excel conditional Data Bars on selected numeric cells"
+                >
+                  <BarChart2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <span className="hidden sm:inline">Data Bars</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowChartsPanel((prev) => !prev)}
+                  className={`flex items-center gap-1 px-2 h-7 text-[11px] font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    showChartsPanel
+                      ? "bg-[#107C41] text-white border-[#107C41]"
+                      : "bg-white hover:bg-emerald-50 text-[#1A1917] border-[#D5D0C5] hover:border-emerald-500"
+                  }`}
+                  title="Open Charts & Visuals panel (embedded .xlsx charts or create from selection)"
+                >
+                  <BarChart3
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      showChartsPanel ? "text-white" : "text-indigo-600"
+                    }`}
+                  />
+                  <span className="hidden sm:inline">Charts</span>
+                  {((currentSheet.charts?.length || 0) + (currentSheet.images?.length || 0)) > 0 && (
+                    <span
+                      className={`text-[9px] font-bold px-1 rounded-full ${
+                        showChartsPanel
+                          ? "bg-white/20 text-white"
+                          : "bg-indigo-100 text-indigo-800"
+                      }`}
+                    >
+                      {(currentSheet.charts?.length || 0) + (currentSheet.images?.length || 0)}
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
@@ -1783,13 +2113,32 @@ export function InteractiveExcelGrid({
                     const isHeaderCell = cell?.isHeader;
                     const isStickyColA = freezeFirstCol && colLetter === "A";
 
+                    const effectiveTextColor =
+                      cell?.textColor ||
+                      (cell?.bgColor && isDarkHexColor(cell.bgColor) ? "#FFFFFF" : undefined);
+
                     const cellBgStyle: React.CSSProperties = {
                       ...(cell?.bgColor && !isSelected && !inSelectionRange
                         ? { backgroundColor: cell.bgColor }
                         : {}),
-                      ...(cell?.textColor ? { color: cell.textColor } : {}),
+                      ...(effectiveTextColor ? { color: effectiveTextColor } : {}),
+                      ...(cell?.fontSize ? { fontSize: `${Math.max(10, Math.min(20, cell.fontSize))}px` } : {}),
+                      ...(cell?.borders?.top ? { borderTop: cell.borders.top } : {}),
+                      ...(cell?.borders?.bottom
+                        ? { borderBottom: cell.borders.bottom }
+                        : cell?.isTotal
+                        ? { borderTop: "1px solid #94A3B8", borderBottom: "3px double #475569" }
+                        : {}),
+                      ...(cell?.borders?.left ? { borderLeft: cell.borders.left } : {}),
+                      ...(cell?.borders?.right ? { borderRight: cell.borders.right } : {}),
                       height: `${rowHeightPx}px`,
                     };
+
+                    const displayValue = formatExcelDisplayValue(
+                      cell?.value,
+                      cell?.numFmt,
+                      cell?.format
+                    );
 
                     return (
                       <td
@@ -1850,8 +2199,10 @@ export function InteractiveExcelGrid({
                           isStickyColA ? "sticky left-12 z-10 shadow-2xs" : ""
                         } ${
                           isHeaderCell
-                            ? "bg-[#F7F5F0] text-[#1A1917] font-bold"
-                            : "text-[#1A1917]"
+                            ? `${!cell?.bgColor ? "bg-[#F7F5F0]" : ""} ${!effectiveTextColor ? "text-[#1A1917]" : ""} font-bold`
+                            : !effectiveTextColor
+                            ? "text-[#1A1917]"
+                            : ""
                         } ${
                           isSelected
                             ? "outline-2 outline-[#107C41] -outline-offset-2 z-10 bg-emerald-50/40 shadow-xs"
@@ -1862,6 +2213,17 @@ export function InteractiveExcelGrid({
                             : ""
                         }`}
                       >
+                        {/* Conditional Formatting Data Bar */}
+                        {typeof cell?.dataBarPct === "number" && cell.dataBarPct > 0 && (
+                          <div
+                            className="absolute inset-y-0.5 left-0.5 rounded-2xs pointer-events-none z-0"
+                            style={{
+                              width: `calc(${Math.min(100, Math.max(0, cell.dataBarPct))}% - 4px)`,
+                              backgroundColor: cell.dataBarColor || "rgba(16, 124, 65, 0.16)",
+                            }}
+                          />
+                        )}
+
                         {/* Cell Contents: Inline Input or Formatted Display */}
                         {isSelected && isEditing ? (
                           <input
@@ -1900,16 +2262,18 @@ export function InteractiveExcelGrid({
                                 );
                               }
                             }}
-                            className="w-full h-full bg-white text-xs font-mono text-[#1A1917] border border-emerald-600 rounded-2xs px-1 py-0.5 outline-none shadow-inner"
+                            className="w-full h-full bg-white text-xs font-mono text-[#1A1917] border border-emerald-600 rounded-2xs px-1 py-0.5 outline-none shadow-inner relative z-10"
                           />
                         ) : (
-                          <div className="flex items-center justify-between gap-1 overflow-hidden w-full">
+                          <div className="flex items-center justify-between gap-1 overflow-hidden w-full relative z-1">
                             <span
-                              className={`truncate block font-inherit select-text ${
+                              className={`${
+                                cell?.wrapText ? "whitespace-normal break-words leading-tight" : "truncate"
+                              } block font-inherit select-text ${
                                 alignClass === "text-right" ? "w-full text-right" : ""
                               }`}
                             >
-                              {cell?.value != null ? String(cell.value) : ""}
+                              {displayValue}
                             </span>
 
                             {/* AI Provenance Marker */}
@@ -2041,6 +2405,26 @@ export function InteractiveExcelGrid({
         </div>
       )}
 
+      {/* ─── Dockable Charts & Visuals Panel ──────────────────────────────── */}
+      {showChartsPanel && (
+        <ExcelChartsPanel
+          sheetName={activeSheetName}
+          workbook={workbook}
+          charts={currentSheet.charts || []}
+          images={currentSheet.images}
+          selectionLabel={
+            selectionBounds.isMulti
+              ? `${indexToExcelCol(selectionBounds.c1)}${selectionBounds.r1}:${indexToExcelCol(selectionBounds.c2)}${selectionBounds.r2}`
+              : selectedCoord
+          }
+          notice={chartNotice}
+          onCreateChartFromSelection={handleCreateChartFromSelection}
+          onChangeChartType={handleChangeChartType}
+          onDeleteChart={handleDeleteChart}
+          onClose={() => setShowChartsPanel(false)}
+        />
+      )}
+
       {/* ─── 4. Excel Bottom Multi-Sheet Tab Strip ─────────────────────────── */}
       <div className="shrink-0 bg-[#ECE8DF] border-t border-[#D5D0C5] px-2 py-0.5 flex items-center justify-between gap-2 select-none shadow-xs">
         {/* Sheet navigation arrows (< >) + scrollable tabs */}
@@ -2101,6 +2485,7 @@ export function InteractiveExcelGrid({
                       type="button"
                       onClick={() => {
                         commitEdit();
+                        setChartNotice(null);
                         setActiveSheetName(sheetName);
                         onSelectSheet?.(sheetName);
                       }}

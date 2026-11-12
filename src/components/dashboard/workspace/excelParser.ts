@@ -135,24 +135,43 @@ import {
   excelColToIndex,
   parseExcelCoord,
   recalculateWorkbookFormulas,
+  type ExcelCellBorders,
+  type ExcelSheetChart,
 } from "./financialModelData";
+import {
+  extractWorkbookVisualsFromBuffer,
+  resolveExcelColor,
+  resolveExcelBorderEdge,
+  type ExcelColorInput,
+} from "./excelOoxmlUtils";
 
-function parseArgbColor(argb?: string): string | undefined {
-  if (!argb || typeof argb !== "string") return undefined;
-  const clean = argb.trim().replace(/^#/, "");
-  if (clean.length === 8) {
-    const hex = `#${clean.slice(2).toUpperCase()}`;
-    return hex === "#000000" ? undefined : hex;
+function extractFillBgColor(fill: unknown, themePalette: string[]): string | undefined {
+  if (!fill || typeof fill !== "object") return undefined;
+  const f = fill as {
+    type?: string;
+    pattern?: string;
+    fgColor?: ExcelColorInput;
+    bgColor?: ExcelColorInput;
+    stops?: Array<{ color?: ExcelColorInput }>;
+  };
+  if (f.type === "pattern") {
+    if (f.pattern === "none") return undefined;
+    return (
+      resolveExcelColor(f.fgColor, themePalette) ||
+      resolveExcelColor(f.bgColor, themePalette)
+    );
   }
-  if (clean.length === 6) {
-    return `#${clean.toUpperCase()}`;
+  if (f.type === "gradient" && Array.isArray(f.stops) && f.stops.length > 0) {
+    return resolveExcelColor(f.stops[0]?.color, themePalette);
   }
   return undefined;
 }
 
 /**
  * Parses a user-uploaded Microsoft Excel (.xlsx / .xls) workbook into
- * EquiGen's full-fidelity multi-column 2D InteractiveExcelGrid model.
+ * EquiGen's full-fidelity multi-column 2D InteractiveExcelGrid model,
+ * preserving OOXML theme/indexed/ARGB fills, fonts, borders, number formats,
+ * merged ranges, embedded charts, and embedded images.
  */
 export async function parseExcelFileToWorkbookModel(
   file: File
@@ -160,7 +179,15 @@ export async function parseExcelFileToWorkbookModel(
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   const arrayBuffer = await file.arrayBuffer();
-  await wb.xlsx.load(arrayBuffer);
+  const [_, visuals] = await Promise.all([
+    wb.xlsx.load(arrayBuffer),
+    extractWorkbookVisualsFromBuffer(arrayBuffer).catch(() => ({
+      themePalette: undefined,
+      chartsBySheetName: {} as Record<string, never[]>,
+      imagesBySheetName: {} as Record<string, never[]>,
+    })),
+  ]);
+  const themePalette = visuals.themePalette;
 
   const parsedWb: import("./financialModelData").ExcelWorkbookModel = {};
 
@@ -217,15 +244,16 @@ export async function parseExcelFileToWorkbookModel(
         rowHeights[rowNumber] = Math.min(180, Math.max(24, Math.round(row.height * 1.33)));
       }
 
-      row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
         if (colNumber > 26) return;
-        if (colNumber > maxCol) maxCol = colNumber;
         const colLetter = indexToExcelCol(colNumber - 1);
         const coord = `${colLetter}${rowNumber}`;
 
         // Detect ExcelJS master/slave merge even if worksheet.model.merges didn't list it
         const masterAddress = cell.isMerged && cell.master ? cell.master.address : undefined;
-        const slaveOf = mergedSlaves.get(coord) || (masterAddress && masterAddress !== cell.address ? masterAddress : undefined);
+        const slaveOf =
+          mergedSlaves.get(coord) ||
+          (masterAddress && masterAddress !== cell.address ? masterAddress : undefined);
         if (slaveOf) {
           sheetData[coord] = {
             value: "",
@@ -240,7 +268,10 @@ export async function parseExcelFileToWorkbookModel(
         if (cell.value != null) {
           if (typeof cell.value === "number") {
             val = cell.value;
-          } else if (typeof cell.value === "object" && ("result" in cell.value || "formula" in cell.value)) {
+          } else if (
+            typeof cell.value === "object" &&
+            ("result" in cell.value || "formula" in cell.value)
+          ) {
             const res = cell.value as { result?: unknown; formula?: unknown };
             if (typeof res.result === "number") {
               val = res.result;
@@ -255,15 +286,49 @@ export async function parseExcelFileToWorkbookModel(
           }
         }
 
-        // Fill & font metadata (e.g. yellow assumption inputs)
-        const fill = cell.fill as { type?: string; pattern?: string; fgColor?: { argb?: string } } | undefined;
+        // Fill (supports ARGB, OOXML theme + tint, indexed palette, gradient) & font metadata
         const bgColor =
-          fill?.type === "pattern" && fill.pattern === "solid"
-            ? parseArgbColor(fill.fgColor?.argb)
-            : undefined;
-        const textColor = parseArgbColor(
-          (cell.font?.color as { argb?: string } | undefined)?.argb
+          extractFillBgColor(cell.fill, themePalette || []) ||
+          extractFillBgColor(row.fill, themePalette || []);
+        const textColor = resolveExcelColor(
+          cell.font?.color as ExcelColorInput | undefined,
+          themePalette,
+          { treatBlackAsUndefined: !bgColor }
         );
+
+        // Cell borders (thin / medium / thick / double / dashed / dotted)
+        const rawBorder = cell.border as
+          | {
+              top?: { style?: string; color?: ExcelColorInput };
+              bottom?: { style?: string; color?: ExcelColorInput };
+              left?: { style?: string; color?: ExcelColorInput };
+              right?: { style?: string; color?: ExcelColorInput };
+            }
+          | undefined;
+        let borders: ExcelCellBorders | undefined;
+        if (rawBorder) {
+          const top = resolveExcelBorderEdge(rawBorder.top, themePalette || []);
+          const bottom = resolveExcelBorderEdge(rawBorder.bottom, themePalette || []);
+          const left = resolveExcelBorderEdge(rawBorder.left, themePalette || []);
+          const right = resolveExcelBorderEdge(rawBorder.right, themePalette || []);
+          if (top || bottom || left || right) {
+            borders = {
+              ...(top ? { top } : {}),
+              ...(bottom ? { bottom } : {}),
+              ...(left ? { left } : {}),
+              ...(right ? { right } : {}),
+            };
+          }
+        }
+
+        const mergeMeta = mergedMasters.get(coord);
+        // Skip unstyled empty filler cells emitted when `includeEmpty: true`
+        if (val === "" && !form && !bgColor && !borders && !mergeMeta) {
+          return;
+        }
+
+        if (colNumber > maxCol) maxCol = colNumber;
+
         const rawAlign = cell.alignment?.horizontal;
         const align: "left" | "center" | "right" =
           rawAlign === "right" || rawAlign === "center" || rawAlign === "left"
@@ -272,13 +337,18 @@ export async function parseExcelFileToWorkbookModel(
             ? "right"
             : "left";
 
-        const mergeMeta = mergedMasters.get(coord);
         if (!mergeMeta && val !== "") {
           const textLen = String(val).length;
-          colMaxTextLen[colLetter] = Math.max(colMaxTextLen[colLetter] || 0, Math.min(textLen, 42));
+          colMaxTextLen[colLetter] = Math.max(
+            colMaxTextLen[colLetter] || 0,
+            Math.min(textLen, 42)
+          );
         }
 
-        const numFmt = typeof cell.numFmt === "string" && cell.numFmt !== "General" ? cell.numFmt : undefined;
+        const numFmt =
+          typeof cell.numFmt === "string" && cell.numFmt !== "General"
+            ? cell.numFmt
+            : undefined;
         const format =
           numFmt?.includes("%")
             ? "percent"
@@ -298,6 +368,11 @@ export async function parseExcelFileToWorkbookModel(
           numFmt,
           bgColor,
           textColor,
+          ...(borders ? { borders } : {}),
+          ...(cell.alignment?.wrapText ? { wrapText: true } : {}),
+          ...(typeof cell.font?.size === "number" && cell.font.size !== 11
+            ? { fontSize: cell.font.size }
+            : {}),
           ...(mergeMeta && mergeMeta.colSpan > 1 ? { colSpan: mergeMeta.colSpan } : {}),
           ...(mergeMeta && mergeMeta.rowSpan > 1 ? { rowSpan: mergeMeta.rowSpan } : {}),
         };
@@ -325,6 +400,17 @@ export async function parseExcelFileToWorkbookModel(
       }
     }
 
+    const rawCharts = visuals.chartsBySheetName[worksheet.name] || [];
+    const sheetCharts: ExcelSheetChart[] = rawCharts.map((ch, idx) => ({
+      id: `ooxml-${worksheet.name}-${idx}`,
+      title: ch.title,
+      type: ch.type,
+      anchorRow: ch.anchorRow,
+      anchorCol: ch.anchorCol,
+      series: ch.series,
+    }));
+    const sheetImages = visuals.imagesBySheetName[worksheet.name];
+
     parsedWb[worksheet.name] = {
       name: worksheet.name,
       columns,
@@ -335,6 +421,8 @@ export async function parseExcelFileToWorkbookModel(
       modifiedCount: 0,
       colWidths,
       ...(Object.keys(rowHeights).length > 0 ? { rowHeights } : {}),
+      ...(sheetCharts.length > 0 ? { charts: sheetCharts } : {}),
+      ...(sheetImages && sheetImages.length > 0 ? { images: sheetImages } : {}),
     };
   });
 
