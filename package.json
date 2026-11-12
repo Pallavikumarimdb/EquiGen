@@ -19,6 +19,13 @@
     "test:e2e": "playwright test",
     "test:all": "vitest run && playwright test",
     "spike:table": "tsx scripts/table-extraction-spike.ts",
+    "db:migrate:status": "prisma migrate status",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:setup": "tsx scripts/db-setup.ts",
+    "db:backup": "tsx scripts/db-backup.ts",
+    "db:restore": "tsx scripts/db-restore.ts",
+    "db:verify-backup": "tsx scripts/db-backup.ts --verify",
     "format": "prettier --write \"src/**/*.{ts,tsx,md}\""
   },
   "dependencies": {

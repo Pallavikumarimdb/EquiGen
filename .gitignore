@@ -51,6 +51,7 @@ next-env.d.ts
 # local generated assets
 /public/temp/
 /scratch/
+/backups/
 
 # Tesseract OCR language data (large binary files — download separately, see README)
 *.traineddata

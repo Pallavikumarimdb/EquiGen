@@ -90,10 +90,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Apply schema
+      - name: Apply production migrations
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/equigen_e2e
-        run: pnpm prisma db push --skip-generate
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/equigen_e2e
+        run: pnpm db:migrate:deploy
 
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
