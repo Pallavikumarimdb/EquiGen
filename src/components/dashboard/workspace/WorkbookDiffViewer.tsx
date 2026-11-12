@@ -2288,24 +2288,11 @@ export function WorkbookDiffViewer({
   const handleCommitConfirm = () => {
     const newVersionNum = versionHistoryList.length + 1;
     const newVersionId = `v${newVersionNum}.0.0-q2-recalibrated`;
-    const newHash = Array.from({ length: 40 }, () =>
-      Math.floor(Math.random() * 16).toString(16)
-    ).join("");
-
-    const newRecord = {
-      versionNumber: newVersionNum,
-      versionId: newVersionId,
-      message: commitMessage || `Recalibrated ${ticker} model based on Q2 filing`,
-      timestamp: new Date().toISOString(),
-      reviewer: reviewerAttestation,
-      hash: newHash,
-    };
-
-    setVersionHistoryList([newRecord, ...versionHistoryList]);
 
     // Persist to unified Workspace Manager so Changelog and File Tree update live
+    let realHash = "";
     try {
-      createWorkspaceVersion(ticker, {
+      const committed = createWorkspaceVersion(ticker, {
         title: commitMessage || `Recalibrated ${ticker} model based on latest filing`,
         author: reviewerAttestation || "Institutional Analyst",
         targetPrice: activeOverview.targetPrice.updated,
@@ -2323,13 +2310,25 @@ export function WorkbookDiffViewer({
           citation: p.citations?.[0] ? `${p.citations[0].document}, Page ${p.citations[0].page}` : "Filing Excerpt",
         })),
       });
+      realHash = committed.changelogEvent.recordHash;
     } catch (err) {
       console.warn("[WorkbookDiffViewer] Failed to create workspace version:", err);
     }
 
+    const displayHash = realHash || `sha256-pending-${Date.now()}`;
+    const newRecord = {
+      versionNumber: newVersionNum,
+      versionId: newVersionId,
+      message: commitMessage || `Recalibrated ${ticker} model based on Q2 filing`,
+      timestamp: new Date().toISOString(),
+      reviewer: reviewerAttestation,
+      hash: displayHash,
+    };
+
+    setVersionHistoryList([newRecord, ...versionHistoryList]);
     setIsCommitModalOpen(false);
     setCommitSuccessBanner(
-      `Committed v${newVersionNum} model (${newHash.substring(0, 10)}...) to SHA-256 Change Log signed by ${reviewerAttestation}.`
+      `Committed v${newVersionNum} model (${displayHash.substring(0, 10)}...) to SHA-256 Change Log signed by ${reviewerAttestation}.`
     );
     setTimeout(() => {
       setCommitSuccessBanner(null);

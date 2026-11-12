@@ -55,9 +55,11 @@ import {
   type ExcelSheetChart,
 } from "./financialModelData";
 import {
+  appendWorkspaceChangelogEvent,
   getWorkspaceVersions,
   type WorkspaceVersion,
 } from "@/lib/workspace/workspaceManager";
+import { calculateChangeDelta } from "@/lib/workspace/changelogChain";
 import {
   isValidExcelWorkbookModel,
   persistUploadedExcelToWorkspace,
@@ -599,68 +601,119 @@ export function InteractiveExcelGrid({
     []
   );
 
+  // Listen for direct cell-jump events from Change Log Timeline or Diff Inspector
+  useEffect(() => {
+    const handleFocusCell = (e: Event) => {
+      const detail = (e as CustomEvent<{ ticker?: string; sheet?: string; coord?: string }>).detail;
+      if (!detail?.coord) return;
+      if (detail.ticker && detail.ticker.toUpperCase() !== ticker.toUpperCase()) return;
+      if (detail.sheet && workbook[detail.sheet]) {
+        setActiveSheetName(detail.sheet);
+      }
+      const match = detail.coord.trim().toUpperCase().match(/^([A-Z]+)(\d+)$/);
+      if (match) {
+        setSelectedCol(match[1]);
+        setSelectedRow(Number(match[2]));
+      }
+    };
+    window.addEventListener("equigen:focus-workspace-cell", handleFocusCell);
+    return () => window.removeEventListener("equigen:focus-workspace-cell", handleFocusCell);
+  }, [ticker, workbook]);
+
   // Update a single cell's value or formula
   const updateCell = useCallback(
     (col: string, row: number, rawInput: string) => {
       const coord = `${col}${row}`;
       const isFormula = rawInput.trim().startsWith("=");
+      const currentSheetSnapshot = workbook[activeSheetName];
+      const currentCell = currentSheetSnapshot?.data?.[coord] || { value: "" };
 
-      setWorkbook((prevWb) => {
-        const sheet = prevWb[activeSheetName];
-        if (!sheet) return prevWb;
-
-        undoStackRef.current = [...undoStackRef.current.slice(-(MAX_UNDO_STEPS - 1)), prevWb];
-        redoStackRef.current = [];
-        setHistoryMeta({ canUndo: true, canRedo: false });
-
-        const currentCell = sheet.data[coord] || { value: "" };
-        let computedValue: string | number = rawInput;
-
+      let computedValue: string | number = rawInput;
+      if (currentSheetSnapshot) {
         if (isFormula) {
-          computedValue = evaluateExcelFormula(rawInput, sheet.data, prevWb);
+          computedValue = evaluateExcelFormula(rawInput, currentSheetSnapshot.data, workbook);
         } else {
           const cleanNum = rawInput.replace(/,/g, "").trim();
           if (cleanNum !== "" && !isNaN(Number(cleanNum))) {
             computedValue = Number(cleanNum);
           }
         }
+      }
+
+      const oldStr = currentCell.value != null ? String(currentCell.value) : "";
+      const newStr = String(computedValue);
+      const nextFormula = isFormula ? rawInput : undefined;
+      const didChange = oldStr !== newStr || (currentCell.formula || undefined) !== nextFormula;
+
+      if (currentSheetSnapshot) {
+        undoStackRef.current = [...undoStackRef.current.slice(-(MAX_UNDO_STEPS - 1)), workbook];
+        redoStackRef.current = [];
+        setHistoryMeta({ canUndo: true, canRedo: false });
 
         const updatedCell: ExcelCellData = {
           ...currentCell,
           value: computedValue,
-          formula: isFormula ? rawInput : undefined,
+          formula: nextFormula,
         };
 
         const updatedSheet: ExcelGridSheet = {
-          ...sheet,
+          ...currentSheetSnapshot,
           data: {
-            ...sheet.data,
+            ...currentSheetSnapshot.data,
             [coord]: updatedCell,
           },
         };
 
-        const rawNewWb = {
-          ...prevWb,
+        const newWb = recalculateWorkbookFormulas({
+          ...workbook,
           [activeSheetName]: updatedSheet,
-        };
-        const newWb = recalculateWorkbookFormulas(rawNewWb);
+        });
 
         try {
           localStorage.setItem(storageKey, JSON.stringify(newWb));
         } catch (_e) {}
 
-        recordTelemetryCellEdit(
-          ticker,
-          activeSheetName,
-          coord,
-          currentCell.value != null ? String(currentCell.value) : "",
-          String(computedValue)
-        );
+        setWorkbook(newWb);
+      }
 
-        return newWb;
-      });
+      if (didChange) {
+        recordTelemetryCellEdit(ticker, activeSheetName, coord, oldStr, newStr);
+        const rowLabel = currentSheetSnapshot?.data?.[`A${row}`]?.value;
+        const metricName =
+          rowLabel != null && String(rowLabel).trim()
+            ? String(rowLabel).trim()
+            : `${activeSheetName}!${coord}`;
+        const { delta, isNegative } = calculateChangeDelta(oldStr, newStr);
+
+        appendWorkspaceChangelogEvent(ticker, {
+          eventType: "manual_edit",
+          title: `Manual Cell Edit: ${metricName} (${coord})`,
+          triggerType: "manual",
+          triggerSource: `Direct Spreadsheet Edit on ${activeSheetName}!${coord}`,
+          exchange: "Analyst Workbook",
+          actorName: "Research Analyst (Direct Edit)",
+          actorRole: "Equity Research Analyst",
+          changes: [
+            {
+              cellId: `${activeSheetName}!${coord}`,
+              metric: metricName,
+              sheet: activeSheetName,
+              oldValue: oldStr || "—",
+              newValue: newStr || "—",
+              oldFormula: currentCell.formula,
+              newFormula: nextFormula,
+              delta,
+              isNegative,
+              reason: nextFormula
+                ? `Updated cell formula to ${nextFormula}`
+                : `Analyst edited ${coord} directly in grid`,
+              citation: `${activeSheetName}!${coord}`,
+            },
+          ],
+        });
+      }
     },
-    [activeSheetName, storageKey]
+    [activeSheetName, storageKey, ticker, workbook]
   );
 
   // Clear all cells inside selected range

@@ -43,6 +43,7 @@ import {
   createWorkspaceNote,
   updateWorkspaceNote,
   deleteWorkspaceNote,
+  getWorkspaceChangelog,
   SECTOR_TEMPLATE_DEFINITIONS,
   type WorkspaceConfig,
   type WorkspaceNote,
@@ -157,8 +158,14 @@ function WorkbookTab({
 
 // ─── Change Log sub-tab (SEBI RA Hash-Chained Timeline) ────────────────────────
 
-function ChangeLogTab({ ticker }: { ticker: string }) {
-  return <ChangeLogTimeline ticker={ticker} />;
+function ChangeLogTab({
+  ticker,
+  onJumpToCell,
+}: {
+  ticker: string;
+  onJumpToCell?: (sheet: string, coord: string) => void;
+}) {
+  return <ChangeLogTimeline ticker={ticker} onJumpToCell={onJumpToCell} />;
 }
 
 // ─── Notes sub-tab (Persistent Researcher Scratchpad) ─────────────────────────
@@ -415,6 +422,10 @@ function CompanyWorkspace({
   const resizingSidebarRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [workbookReloadKey, setWorkbookReloadKey] = useState(0);
+  const changelogCount = useMemo(
+    () => getWorkspaceChangelog(ticker).length,
+    [ticker, workbookReloadKey]
+  );
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
     name: string;
@@ -925,8 +936,11 @@ function CompanyWorkspace({
                 }`}
               >
                 {tab.label}
-                {tab.id === "changelog" && ticker === "INFY" && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                {tab.id === "changelog" && changelogCount > 0 && (
+                  <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.25 text-[9px] font-bold text-amber-800 border border-amber-200/80">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    {changelogCount}
+                  </span>
                 )}
               </button>
             ))}
@@ -1068,7 +1082,22 @@ function CompanyWorkspace({
               }}
             />
           )}
-          {activeSubTab === "changelog" && <ChangeLogTab ticker={ticker} />}
+          {activeSubTab === "changelog" && (
+            <ChangeLogTab
+              ticker={ticker}
+              onJumpToCell={(sheet, coord) => {
+                setSelectedCellTarget({ cellRef: coord, sheet });
+                setActiveSubTab("workbook");
+                setTimeout(() => {
+                  window.dispatchEvent(
+                    new CustomEvent("equigen:focus-workspace-cell", {
+                      detail: { ticker, sheet, coord },
+                    })
+                  );
+                }, 60);
+              }}
+            />
+          )}
           {activeSubTab === "notes" && (
             <NotesTab ticker={ticker} availableQuickTags={workspaceConfig.researchTags} />
           )}

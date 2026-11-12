@@ -774,6 +774,7 @@ model CompanyWorkspace {
 
   versions        ModelVersion[]
   proposals       WorkspaceProposal[]
+  changeEvents    WorkspaceChangeEvent[]
 
   @@unique([orgId, ticker])
   @@index([orgId])
@@ -831,5 +832,42 @@ model WorkspaceProposal {
 
   @@index([workspaceId])
   @@index([workspaceId, status])
+}
+
+/**
+ * Append-only, cryptographically SHA-256 chained audit event for every model revision,
+ * AI Copilot diff apply/undo, manual cell edit, What-If recalibration, SEBI sign-off,
+ * and point-in-time rollback inside a company's Model Workspace.
+ */
+model WorkspaceChangeEvent {
+  id                   String           @id @default(uuid())
+  workspaceId          String
+  workspace            CompanyWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  orgId                String
+  ticker               String
+  sequenceNumber       Int              @default(1)
+  eventType            String           @default("version_commit") // "version_commit" | "copilot_patch" | "copilot_undo" | "manual_edit" | "what_if_approval" | "version_accept" | "version_reject" | "rollback" | "signoff"
+  versionTag           String           // e.g. "v1.0", "v2.0", "v2.1"
+  title                String
+  triggerType          String           @default("manual") // "filing" | "ai_copilot" | "manual" | "what_if" | "consensus" | "governance"
+  triggerSource        String
+  filingRef            String?
+  exchange             String?
+  actorId              String?
+  actorName            String           @default("Research Analyst")
+  actorRole            String           @default("Lead Equity Research Analyst")
+  actorSebiRegNo       String?
+  changesJson          Json             // ModelChangeDetail[]
+  valuationImpactJson  Json?            // { priorTP, newTP, deltaPct, priorWacc?, newWacc? }
+  workbookSnapshotJson Json?            // Pre/post cell state or compact delta snapshot for rollback/diff
+  notesJson            Json?            // Supervisory / compliance annotations
+  evidencePackMarkdown String?
+  recordHash           String
+  previousHash         String
+  hashAlgorithm        String           @default("SHA-256")
+  createdAt            DateTime         @default(now())
+
+  @@index([workspaceId, sequenceNumber])
+  @@index([orgId, ticker, createdAt])
 }
 

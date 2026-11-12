@@ -13,6 +13,24 @@ import {
   normalizeWorkbookVersionKey,
   ExcelWorkbookModel,
 } from "../../components/dashboard/workspace/financialModelData";
+import {
+  GENESIS_CHAIN_HASH,
+  sha256HexSync,
+  computeChangelogRecordHash,
+  ChangelogEventType,
+  ChangelogTriggerType,
+  ChangelogNote,
+  ChangelogCellDiff,
+  ChangelogChainItem,
+} from "./changelogChain";
+
+export type {
+  ChangelogEventType,
+  ChangelogTriggerType,
+  ChangelogNote,
+  ChangelogCellDiff,
+  ChangelogChainItem,
+};
 
 export interface VersionComparisonRow {
   rowNum: number;
@@ -29,12 +47,14 @@ export interface VersionComparisonRow {
   changeDetail?: ModelChangeDetail;
 }
 
-export interface ModelChangeDetail {
+export interface ModelChangeDetail extends ChangelogCellDiff {
   cellId: string;
   metric: string;
   sheet: string;
   oldValue: string;
   newValue: string;
+  oldFormula?: string;
+  newFormula?: string;
   delta: string;
   isNegative?: boolean;
   reason: string;
@@ -59,13 +79,16 @@ export interface WorkspaceVersion {
   previousHash?: string;
 }
 
-export interface ChangeEventItem {
+export interface ChangeEventItem extends ChangelogChainItem {
   id: string;
+  sequenceNumber?: number;
+  eventType?: ChangelogEventType;
   versionTag: string;
   date: string;
+  isoTimestamp?: string;
   title: string;
   trigger: {
-    type: "filing" | "manual" | "consensus";
+    type: ChangelogTriggerType;
     source: string;
     filingRef?: string;
     exchange?: string;
@@ -78,12 +101,16 @@ export interface ChangeEventItem {
   recordHash: string;
   previousHash: string;
   isVerifiedChain: boolean;
+  hashVersion?: number;
   changes: ModelChangeDetail[];
   valuationImpact?: {
     priorTP: string;
     newTP: string;
     deltaPct: string;
+    priorWacc?: string;
+    newWacc?: string;
   };
+  notes?: ChangelogNote[];
   evidencePackMarkdown?: string;
 }
 
@@ -304,13 +331,7 @@ const SEED_CHANGELOGS: Record<string, ChangeEventItem[]> = {
 };
 
 function generatePseudoHash(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash << 5) - hash + seed.charCodeAt(i);
-    hash |= 0;
-  }
-  const hex = Math.abs(hash).toString(16).padStart(8, "0");
-  return `${hex}${Array.from({ length: 56 }, (_, idx) => ((idx * 7 + 13) % 16).toString(16)).join("")}`;
+  return sha256HexSync(seed);
 }
 
 // ─── Version Retrieval & Creation ─────────────────────────────────────────────
@@ -560,15 +581,35 @@ export function createWorkspaceVersion(
     year: "numeric",
   }) + ` · ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} IST`;
 
-  // Cryptographic hash chaining
+  // Cryptographic SHA-256 hash chaining
+  const isoTimestamp = now.toISOString();
   const currentEvents = getWorkspaceChangelog(cleanTicker);
-  const parentHash = currentEvents[0]?.recordHash || generatePseudoHash(`parent_${cleanTicker}_${nextNum}`);
-  const recordHash = generatePseudoHash(`${cleanTicker}_${versionTag}_${now.toISOString()}_${params.targetPrice || 0}`);
+  const parentHash = currentEvents[0]?.recordHash || GENESIS_CHAIN_HASH;
 
   const priorTP = params.priorTargetPrice || (cleanTicker === "RELIANCE" ? 1140 : 1680);
   const newTP = params.targetPrice || (cleanTicker === "RELIANCE" ? 1243 : 1850);
   const deltaPct = parseFloat((((newTP - priorTP) / priorTP) * 100).toFixed(2));
   const deltaSign = deltaPct >= 0 ? "+" : "";
+  const valuationImpact = {
+    priorTP: `₹${priorTP.toLocaleString("en-IN")}`,
+    newTP: `₹${newTP.toLocaleString("en-IN")}`,
+    deltaPct: `${deltaSign}${deltaPct}%`,
+  };
+  const triggerSource = params.triggerSource || `Corporate Action & IPO SOTP Recalibration`;
+  const actorName = params.author || "EquiGen AI Agent & Vikram Malhotra";
+
+  const recordHash = computeChangelogRecordHash({
+    previousHash: parentHash,
+    ticker: cleanTicker,
+    versionTag: `${versionTag}.0`,
+    eventType: "version_commit",
+    title: params.title,
+    actorName,
+    triggerSource,
+    isoTimestamp,
+    changes: params.changes,
+    valuationImpact,
+  });
 
   // 1. New Workspace Version Object
   const newVersion: WorkspaceVersion = {
@@ -593,30 +634,30 @@ export function createWorkspaceVersion(
 
   // 2. New ChangeLog Timeline Audit Item
   const newEvent: ChangeEventItem = {
-    id: `cl-${cleanTicker.toLowerCase()}-${versionTag.toLowerCase()}`,
+    id: `cl-${cleanTicker.toLowerCase()}-${versionTag.toLowerCase()}-${now.getTime()}`,
+    sequenceNumber: (currentEvents[0]?.sequenceNumber || currentEvents.length) + 1,
+    eventType: "version_commit",
     versionTag: `${versionTag}.0`,
     date: formattedDate,
+    isoTimestamp,
     title: params.title,
     trigger: {
       type: "filing",
-      source: params.triggerSource || `Corporate Action & IPO SOTP Recalibration`,
+      source: triggerSource,
       filingRef: params.filingRef || `BSE-CORP-${cleanTicker}-${now.getFullYear()}`,
       exchange: "BSE/NSE",
     },
     actor: {
-      name: params.author || "EquiGen AI Agent & Vikram Malhotra",
+      name: actorName,
       role: "Lead Equity Research Analyst",
       sebiRegNo: "INH000084321",
     },
     recordHash,
     previousHash: parentHash,
     isVerifiedChain: true,
+    hashVersion: 2,
     changes: params.changes,
-    valuationImpact: {
-      priorTP: `₹${priorTP.toLocaleString("en-IN")}`,
-      newTP: `₹${newTP.toLocaleString("en-IN")}`,
-      deltaPct: `${deltaSign}${deltaPct}%`,
-    },
+    valuationImpact,
     evidencePackMarkdown:
       params.evidenceMarkdown ||
       `# INSTITUTIONAL EVIDENCE PACK: ${cleanTicker} (${versionTag.toUpperCase()} MODEL)
@@ -696,9 +737,13 @@ ${params.changes.map((c) => `- **${c.metric}** (${c.sheet}): ${c.oldValue} → $
           summary: params.summary,
           changes: params.changes,
         }),
-      }).catch(() => {
-        // Graceful offline fallback
-      });
+      }).catch(() => {});
+
+      fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}/changelog`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "record", event: newEvent }),
+      }).catch(() => {});
     }
   } catch (e) {
     console.warn("[WorkspaceManager] Failed to persist new model version:", e);
@@ -735,6 +780,299 @@ export function getWorkspaceChangelog(ticker: string): ChangeEventItem[] {
   return defaultList;
 }
 
+export interface AppendChangelogEventParams {
+  eventType: ChangelogEventType;
+  versionTag?: string;
+  title: string;
+  triggerType: ChangelogTriggerType;
+  triggerSource: string;
+  filingRef?: string;
+  exchange?: string;
+  actorName?: string;
+  actorRole?: string;
+  actorSebiRegNo?: string;
+  changes: ModelChangeDetail[];
+  valuationImpact?: ChangeEventItem["valuationImpact"];
+  evidencePackMarkdown?: string;
+  syncToServer?: boolean;
+}
+
+function formatChangelogDisplayDate(now: Date): string {
+  return (
+    now.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }) + ` · ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} IST`
+  );
+}
+
+function persistChangelogEvents(
+  cleanTicker: string,
+  updatedEvents: ChangeEventItem[],
+  dispatchedEvent?: ChangeEventItem
+) {
+  if (typeof window === "undefined") {
+    memoryChangelogStore[cleanTicker] = updatedEvents;
+    return;
+  }
+  try {
+    localStorage.setItem(`equigen_changelog_${cleanTicker}`, JSON.stringify(updatedEvents));
+    window.dispatchEvent(
+      new CustomEvent("equigen:workspace-updated", {
+        detail: { ticker: cleanTicker, changelog: dispatchedEvent },
+      })
+    );
+    window.dispatchEvent(new Event("storage"));
+  } catch (e) {
+    console.warn("[WorkspaceManager] Failed to persist changelog events:", e);
+  }
+}
+
+/**
+ * Appends an immutable, SHA-256 hash-chained audit event (Copilot Apply, Undo, Manual Edit,
+ * What-If Calibration, Rollback, or Supervisory Sign-off) to the company's Change Log ledger.
+ */
+export function appendWorkspaceChangelogEvent(
+  ticker: string,
+  params: AppendChangelogEventParams
+): ChangeEventItem {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const currentEvents = getWorkspaceChangelog(cleanTicker);
+  const now = new Date();
+  const isoTimestamp = now.toISOString();
+  const parentHash = currentEvents[0]?.recordHash || GENESIS_CHAIN_HASH;
+  const nextSeq = (currentEvents[0]?.sequenceNumber || currentEvents.length) + 1;
+  const versionTag =
+    params.versionTag ||
+    `${currentEvents[0]?.versionTag?.replace(/\.\d+$/, "") || "v2"}.${nextSeq}`;
+  const actorName = params.actorName || "Research Analyst";
+
+  const recordHash = computeChangelogRecordHash({
+    previousHash: parentHash,
+    ticker: cleanTicker,
+    versionTag,
+    eventType: params.eventType,
+    title: params.title,
+    actorName,
+    triggerSource: params.triggerSource,
+    isoTimestamp,
+    changes: params.changes,
+    valuationImpact: params.valuationImpact,
+  });
+
+  const newEvent: ChangeEventItem = {
+    id: `cl-${cleanTicker.toLowerCase()}-${params.eventType}-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+    sequenceNumber: nextSeq,
+    eventType: params.eventType,
+    versionTag,
+    date: formatChangelogDisplayDate(now),
+    isoTimestamp,
+    title: params.title,
+    trigger: {
+      type: params.triggerType,
+      source: params.triggerSource,
+      filingRef: params.filingRef,
+      exchange: params.exchange || (params.triggerType === "ai_copilot" ? "Workspace Copilot" : "Analyst Desk"),
+    },
+    actor: {
+      name: actorName,
+      role: params.actorRole || (params.triggerType === "ai_copilot" ? "AI Copilot + Analyst Review" : "Equity Research Analyst"),
+      sebiRegNo: params.actorSebiRegNo,
+    },
+    recordHash,
+    previousHash: parentHash,
+    isVerifiedChain: true,
+    hashVersion: 2,
+    changes: params.changes,
+    valuationImpact: params.valuationImpact,
+    evidencePackMarkdown: params.evidencePackMarkdown,
+  };
+
+  const updatedEvents = [newEvent, ...currentEvents].slice(0, 250);
+  persistChangelogEvents(cleanTicker, updatedEvents, newEvent);
+
+  if (params.syncToServer !== false && typeof window !== "undefined" && typeof fetch === "function") {
+    fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}/changelog`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "record", event: newEvent }),
+    }).catch(() => {});
+  }
+
+  return newEvent;
+}
+
+/**
+ * Attaches an immutable supervisory or compliance annotation to a specific changelog entry.
+ */
+export function annotateWorkspaceChangelogEvent(
+  ticker: string,
+  eventId: string,
+  noteInput: { note: string; author?: string; role?: string; sebiRegNo?: string }
+): ChangelogNote | null {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const trimmed = noteInput.note.trim();
+  if (!trimmed) return null;
+
+  const currentEvents = getWorkspaceChangelog(cleanTicker);
+  const idx = currentEvents.findIndex((e) => e.id === eventId);
+  if (idx === -1) return null;
+
+  const newNote: ChangelogNote = {
+    id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    author: noteInput.author || "Supervisory Analyst",
+    role: noteInput.role || "Research Reviewer",
+    sebiRegNo: noteInput.sebiRegNo,
+    note: trimmed,
+    createdAt: new Date().toISOString(),
+  };
+
+  const updatedTarget: ChangeEventItem = {
+    ...currentEvents[idx],
+    notes: [...(currentEvents[idx].notes || []), newNote],
+  };
+  const updatedEvents = currentEvents.map((e, i) => (i === idx ? updatedTarget : e));
+  persistChangelogEvents(cleanTicker, updatedEvents, updatedTarget);
+
+  if (typeof window !== "undefined" && typeof fetch === "function") {
+    fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}/changelog`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "annotate", eventId, note: newNote }),
+    }).catch(() => {});
+  }
+
+  return newNote;
+}
+
+/**
+ * Performs an audit-safe forward rollback: restores pre-change cell values/formulas
+ * in the active Excel workbook and appends a new SHA-256 `rollback` revision event.
+ */
+export function rollbackWorkspaceToEvent(
+  ticker: string,
+  eventId: string,
+  actor?: { name?: string; role?: string; sebiRegNo?: string }
+): ChangeEventItem | null {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const currentEvents = getWorkspaceChangelog(cleanTicker);
+  const targetEvent = currentEvents.find((e) => e.id === eventId);
+  if (!targetEvent || !targetEvent.changes || targetEvent.changes.length === 0) {
+    return null;
+  }
+
+  const wb = getWorkspaceWorkbook(cleanTicker);
+  const revertedChanges: ModelChangeDetail[] = [];
+
+  for (const ch of targetEvent.changes) {
+    const bangIdx = ch.cellId.indexOf("!");
+    const sheetName = bangIdx > 0 ? ch.cellId.slice(0, bangIdx) : ch.sheet || "Assumptions";
+    const coord = (bangIdx > 0 ? ch.cellId.slice(bangIdx + 1) : ch.cellId).trim().toUpperCase();
+    const sheet = wb[sheetName];
+    if (sheet && sheet.data && /^[A-Z]+\d+$/.test(coord)) {
+      const existing = sheet.data[coord] || { value: "" };
+      const numericParse = Number(String(ch.oldValue).replace(/[₹$€£,\s]/g, ""));
+      const restoredVal =
+        !ch.oldFormula && ch.oldValue !== "" && !isNaN(numericParse) && /^[-+]?[\d,.₹$€£\s]+$/.test(ch.oldValue)
+          ? numericParse
+          : ch.oldValue;
+      sheet.data[coord] = {
+        ...existing,
+        value: restoredVal,
+        formula: ch.oldFormula,
+        isAiModified: false,
+        aiDelta: undefined,
+      };
+      revertedChanges.push({
+        cellId: `${sheetName}!${coord}`,
+        metric: ch.metric,
+        sheet: sheetName,
+        oldValue: existing.value != null ? String(existing.value) : ch.newValue,
+        newValue: ch.oldValue,
+        oldFormula: existing.formula,
+        newFormula: ch.oldFormula,
+        delta: "Rolled Back",
+        isNegative: false,
+        reason: `Rolled back change from ${targetEvent.versionTag} (${targetEvent.title})`,
+        citation: `Audit Rollback · Ref ${targetEvent.recordHash.slice(0, 12)}`,
+      });
+    }
+  }
+
+  if (revertedChanges.length === 0) return null;
+
+  memoryWorkbookStore[cleanTicker] = wb;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(wb));
+      localStorage.setItem(getWorkbookStorageKey(cleanTicker, "v2"), JSON.stringify(wb));
+    } catch {}
+  }
+
+  return appendWorkspaceChangelogEvent(cleanTicker, {
+    eventType: "rollback",
+    title: `Audit Rollback of ${targetEvent.versionTag}: ${targetEvent.title}`,
+    triggerType: "governance",
+    triggerSource: `Point-in-Time Rollback of SHA-256 Event ${targetEvent.recordHash.slice(0, 12)}…`,
+    filingRef: `ROLLBACK-${targetEvent.versionTag.toUpperCase()}`,
+    exchange: "Audit Ledger",
+    actorName: actor?.name || "Lead Analyst (Rollback)",
+    actorRole: actor?.role || "Supervisory Analyst",
+    actorSebiRegNo: actor?.sebiRegNo,
+    changes: revertedChanges,
+  });
+}
+
+/**
+ * Fetches server-persisted changelog events and merges cleanly with local events.
+ */
+export async function syncWorkspaceChangelogFromServer(
+  ticker: string
+): Promise<ChangeEventItem[]> {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const localEvents = getWorkspaceChangelog(cleanTicker);
+  if (typeof window === "undefined" || typeof fetch !== "function") {
+    return localEvents;
+  }
+
+  try {
+    const res = await fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}/changelog`);
+    if (!res.ok) return localEvents;
+    const data = (await res.json()) as { events?: ChangeEventItem[] };
+    if (!Array.isArray(data.events) || data.events.length === 0) {
+      return localEvents;
+    }
+
+    const byKey = new Map<string, ChangeEventItem>();
+    for (const ev of data.events) {
+      byKey.set(ev.recordHash || ev.id, ev);
+    }
+    for (const ev of localEvents) {
+      const k = ev.recordHash || ev.id;
+      if (!byKey.has(k)) {
+        byKey.set(k, ev);
+      } else if (ev.notes && ev.notes.length > (byKey.get(k)?.notes?.length || 0)) {
+        byKey.set(k, { ...byKey.get(k)!, notes: ev.notes });
+      }
+    }
+
+    const merged = Array.from(byKey.values()).sort((a, b) => {
+      const ta = a.isoTimestamp ? Date.parse(a.isoTimestamp) : 0;
+      const tb = b.isoTimestamp ? Date.parse(b.isoTimestamp) : 0;
+      if (ta && tb && ta !== tb) return tb - ta;
+      return (b.sequenceNumber || 0) - (a.sequenceNumber || 0);
+    });
+
+    try {
+      localStorage.setItem(`equigen_changelog_${cleanTicker}`, JSON.stringify(merged));
+    } catch {}
+    return merged;
+  } catch {
+    return localEvents;
+  }
+}
+
 /**
  * Formally accepts and adopts a model version (e.g. v3) as the canonical active baseline.
  * Writes a cryptographically signed SEBI RA audit log entry.
@@ -765,36 +1103,27 @@ export function acceptWorkspaceVersion(
   });
 
   const now = new Date();
-  const formattedDate =
-    now.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }) + ` · ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} IST`;
+  if (typeof window === "undefined") {
+    memoryVersionStore[cleanTicker] = updatedVersions;
+  } else {
+    try {
+      localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(updatedVersions));
+    } catch (e) {
+      console.warn("[WorkspaceManager] Failed to persist accepted version:", e);
+    }
+  }
 
-  const currentEvents = getWorkspaceChangelog(cleanTicker);
-  const parentHash = currentEvents[0]?.recordHash || generatePseudoHash(`parent_${cleanTicker}_accept`);
-  const recordHash = generatePseudoHash(`${cleanTicker}_accept_${versionTag}_${now.toISOString()}`);
-
-  const acceptEvent: ChangeEventItem = {
-    id: `cl-${cleanTicker.toLowerCase()}-accept-${targetTag}`,
+  const acceptEvent = appendWorkspaceChangelogEvent(cleanTicker, {
+    eventType: "version_accept",
     versionTag: `${versionTag}.0`,
-    date: formattedDate,
     title: `SEBI RA Sign-off: Model ${versionTag.toUpperCase()} Formally Accepted & Adopted`,
-    trigger: {
-      type: "manual",
-      source: "Supervisory Analyst / Research Director Model Acceptance Sign-off",
-      filingRef: `SEBI-RA-VER-${versionTag.toUpperCase()}-${now.getFullYear()}`,
-      exchange: "SEBI Compliance Ledger",
-    },
-    actor: {
-      name: author || "Vikram Malhotra (SEBI RA)",
-      role: "Lead Equity Research Analyst",
-      sebiRegNo: "INH000084321",
-    },
-    recordHash,
-    previousHash: parentHash,
-    isVerifiedChain: true,
+    triggerType: "governance",
+    triggerSource: "Supervisory Analyst / Research Director Model Acceptance Sign-off",
+    filingRef: `SEBI-RA-VER-${versionTag.toUpperCase()}-${now.getFullYear()}`,
+    exchange: "SEBI Compliance Ledger",
+    actorName: author || "Vikram Malhotra (SEBI RA)",
+    actorRole: "Lead Equity Research Analyst",
+    actorSebiRegNo: "INH000084321",
     changes: acceptedVer.changes || [],
     valuationImpact:
       acceptedVer.targetPrice && acceptedVer.priorTargetPrice
@@ -804,28 +1133,7 @@ export function acceptWorkspaceVersion(
             deltaPct: `${acceptedVer.targetPrice >= acceptedVer.priorTargetPrice ? "+" : ""}${(((acceptedVer.targetPrice - acceptedVer.priorTargetPrice) / acceptedVer.priorTargetPrice) * 100).toFixed(2)}%`,
           }
         : undefined,
-  };
-
-  const updatedEvents = [acceptEvent, ...currentEvents];
-
-  if (typeof window === "undefined") {
-    memoryVersionStore[cleanTicker] = updatedVersions;
-    memoryChangelogStore[cleanTicker] = updatedEvents;
-    return { version: acceptedVer, changelogEvent: acceptEvent };
-  }
-
-  try {
-    localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(updatedVersions));
-    localStorage.setItem(`equigen_changelog_${cleanTicker}`, JSON.stringify(updatedEvents));
-    window.dispatchEvent(
-      new CustomEvent("equigen:workspace-updated", {
-        detail: { ticker: cleanTicker, version: acceptedVer, changelog: acceptEvent },
-      })
-    );
-    window.dispatchEvent(new Event("storage"));
-  } catch (e) {
-    console.warn("[WorkspaceManager] Failed to persist accepted version:", e);
-  }
+  });
 
   return { version: acceptedVer, changelogEvent: acceptEvent };
 }
@@ -869,53 +1177,8 @@ export function rejectWorkspaceVersion(
   });
 
   const now = new Date();
-  const formattedDate =
-    now.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }) + ` · ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} IST`;
 
-  const currentEvents = getWorkspaceChangelog(cleanTicker);
-  const parentHash = currentEvents[0]?.recordHash || generatePseudoHash(`parent_${cleanTicker}_reject`);
-  const recordHash = generatePseudoHash(`${cleanTicker}_reject_${versionTag}_${now.toISOString()}`);
-
-  const rejectEvent: ChangeEventItem = {
-    id: `cl-${cleanTicker.toLowerCase()}-reject-${targetTag}`,
-    versionTag: `${versionTag}.0`,
-    date: formattedDate,
-    title: `Model ${versionTag.toUpperCase()} Rejected — Reverted to ${revertedToVersion.versionTag.toUpperCase()}`,
-    trigger: {
-      type: "manual",
-      source: reason || "Reviewer Discretion: Model Recalibration Assumptions Declined",
-      filingRef: `REJECTION-AUDIT-${versionTag.toUpperCase()}-${now.getFullYear()}`,
-      exchange: "SEBI Compliance Ledger",
-    },
-    actor: {
-      name: author || "Vikram Malhotra (SEBI RA)",
-      role: "Lead Equity Research Analyst",
-      sebiRegNo: "INH000084321",
-    },
-    recordHash,
-    previousHash: parentHash,
-    isVerifiedChain: true,
-    changes: (rejectedVer.changes || []).map((c) => ({
-      ...c,
-      delta: "Reverted",
-      reason: `Reverted to ${revertedToVersion.versionTag.toUpperCase()} baseline: ${c.oldValue}`,
-    })),
-    valuationImpact: revertedToVersion.targetPrice
-      ? {
-          priorTP: rejectedVer.targetPrice ? `₹${rejectedVer.targetPrice.toLocaleString("en-IN")}` : "N/A",
-          newTP: `₹${revertedToVersion.targetPrice.toLocaleString("en-IN")}`,
-          deltaPct: "Reverted",
-        }
-      : undefined,
-  };
-
-  const updatedEvents = [rejectEvent, ...currentEvents];
-
-  // Restore cell values in workbook
+  // Restore cell values in workbook before appending rollback event
   const wb = getWorkspaceWorkbook(cleanTicker);
   if (rejectedVer.changes) {
     if (revertedToVersion.targetPrice && wb["DCF Valuation"]?.data?.["B16"]) {
@@ -938,24 +1201,39 @@ export function rejectWorkspaceVersion(
 
   if (typeof window === "undefined") {
     memoryVersionStore[cleanTicker] = updatedVersions;
-    memoryChangelogStore[cleanTicker] = updatedEvents;
-    return { revertedToVersion, changelogEvent: rejectEvent };
+  } else {
+    try {
+      localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(updatedVersions));
+      localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(wb));
+    } catch (e) {
+      console.warn("[WorkspaceManager] Failed to persist rejected version:", e);
+    }
   }
 
-  try {
-    localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(updatedVersions));
-    localStorage.setItem(`equigen_changelog_${cleanTicker}`, JSON.stringify(updatedEvents));
-    localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(wb));
-
-    window.dispatchEvent(
-      new CustomEvent("equigen:workspace-updated", {
-        detail: { ticker: cleanTicker, version: revertedToVersion, changelog: rejectEvent },
-      })
-    );
-    window.dispatchEvent(new Event("storage"));
-  } catch (e) {
-    console.warn("[WorkspaceManager] Failed to persist rejected version:", e);
-  }
+  const rejectEvent = appendWorkspaceChangelogEvent(cleanTicker, {
+    eventType: "version_reject",
+    versionTag: `${versionTag}.0`,
+    title: `Model ${versionTag.toUpperCase()} Rejected — Reverted to ${revertedToVersion.versionTag.toUpperCase()}`,
+    triggerType: "governance",
+    triggerSource: reason || "Reviewer Discretion: Model Recalibration Assumptions Declined",
+    filingRef: `REJECTION-AUDIT-${versionTag.toUpperCase()}-${now.getFullYear()}`,
+    exchange: "SEBI Compliance Ledger",
+    actorName: author || "Vikram Malhotra (SEBI RA)",
+    actorRole: "Lead Equity Research Analyst",
+    actorSebiRegNo: "INH000084321",
+    changes: (rejectedVer.changes || []).map((c) => ({
+      ...c,
+      delta: "Reverted",
+      reason: `Reverted to ${revertedToVersion.versionTag.toUpperCase()} baseline: ${c.oldValue}`,
+    })),
+    valuationImpact: revertedToVersion.targetPrice
+      ? {
+          priorTP: rejectedVer.targetPrice ? `₹${rejectedVer.targetPrice.toLocaleString("en-IN")}` : "N/A",
+          newTP: `₹${revertedToVersion.targetPrice.toLocaleString("en-IN")}`,
+          deltaPct: "Reverted",
+        }
+      : undefined,
+  });
 
   return { revertedToVersion, changelogEvent: rejectEvent };
 }

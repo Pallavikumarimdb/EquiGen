@@ -16,6 +16,7 @@ import {
   normalizeWorkbookModel,
 } from "@/components/dashboard/workspace/financialModelData";
 import {
+  appendWorkspaceChangelogEvent,
   createWorkspaceNote,
   createWorkspaceVersion,
   getWorkspaceChangelog,
@@ -24,6 +25,7 @@ import {
   getWorkspaceWorkbook,
   ModelChangeDetail,
 } from "@/lib/workspace/workspaceManager";
+import { calculateChangeDelta } from "@/lib/workspace/changelogChain";
 
 export interface TelemetryCellPreview {
   coord: string;
@@ -394,11 +396,13 @@ export function applyWorkspacePatchClient(
 
     const undoCells: Record<string, ExcelCellData | undefined> = {};
     const nextData = { ...sheet.data };
+    const auditChanges: ModelChangeDetail[] = [];
 
     for (const edit of patch.payload.edits) {
       const coord = edit.coord.trim().toUpperCase();
       undoCells[coord] = nextData[coord] ? { ...nextData[coord] } : undefined;
-      const oldVal = nextData[coord]?.value;
+      const oldCell = nextData[coord];
+      const oldVal = oldCell?.value;
       const rawFormula =
         edit.formula ||
         (typeof edit.newValue === "string" && edit.newValue.startsWith("=") ? edit.newValue : undefined);
@@ -420,6 +424,29 @@ export function applyWorkspacePatchClient(
             }
           : nextData[coord]?.aiCitation,
       };
+
+      const rowMatch = coord.match(/\d+/);
+      const rowLabel = rowMatch ? nextData[`A${rowMatch[0]}`]?.value : undefined;
+      const matchingDiff = patch.diffs?.find((d) => d.target.toUpperCase().endsWith(coord));
+      const metricName =
+        matchingDiff?.label || (rowLabel != null && String(rowLabel).trim() ? String(rowLabel).trim() : `${sheetName}!${coord}`);
+      const oldStr = oldVal !== undefined ? String(oldVal) : "";
+      const newStr = String(edit.newValue);
+      const { delta, isNegative } = calculateChangeDelta(oldStr, newStr);
+
+      auditChanges.push({
+        cellId: `${sheetName}!${coord}`,
+        metric: metricName,
+        sheet: sheetName,
+        oldValue: oldStr || "—",
+        newValue: newStr,
+        oldFormula: oldCell?.formula,
+        newFormula: rawFormula,
+        delta,
+        isNegative,
+        reason: patch.reason || patch.title,
+        citation: patch.citation || "AI Workspace Copilot",
+      });
 
       recordTelemetryCellEdit(
         cleanTicker,
@@ -444,6 +471,20 @@ export function applyWorkspacePatchClient(
         localStorage.setItem(storageKey, JSON.stringify(updatedWb));
         localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(updatedWb));
       } catch {}
+    }
+
+    if (auditChanges.length > 0) {
+      appendWorkspaceChangelogEvent(cleanTicker, {
+        eventType: "copilot_patch",
+        title: patch.title || `AI Copilot Patch (${sheetName})`,
+        triggerType: "ai_copilot",
+        triggerSource: patch.reason || "Workspace Copilot Diff-Card Applied",
+        filingRef: patch.citation,
+        exchange: "Workspace Copilot",
+        actorName: "EquiGen Copilot (Analyst Confirmed)",
+        actorRole: "AI Financial Copilot",
+        changes: auditChanges,
+      });
     }
 
     if (typeof window !== "undefined") {
@@ -591,6 +632,87 @@ export function applyWorkspacePatchClient(
     }
 
     callbacks.onUpdateReportData(nextReport);
+
+    const reportAuditChanges: ModelChangeDetail[] = [];
+    if (typeof u.targetPrice === "number") {
+      reportAuditChanges.push({
+        cellId: "Summary!TargetPrice",
+        metric: "12M Target Price",
+        sheet: "Valuation Summary",
+        oldValue:
+          previousReport.recommendation?.targetPrice != null
+            ? String(previousReport.recommendation.targetPrice)
+            : "—",
+        newValue: String(u.targetPrice),
+        delta: patch.reason || "Target Price Recalibrated",
+        isNegative: false,
+        reason: patch.reason || "Copilot Thesis Recalibration",
+        citation: patch.citation || "AI Copilot Diff-Card",
+      });
+    }
+    if (u.rating) {
+      reportAuditChanges.push({
+        cellId: "Summary!Rating",
+        metric: "Analyst Rating",
+        sheet: "Valuation Summary",
+        oldValue: previousReport.recommendation?.rating || "—",
+        newValue: u.rating,
+        delta: u.rating,
+        isNegative: u.rating === "SELL",
+        reason: patch.reason || "Copilot Rating Update",
+        citation: patch.citation || "AI Copilot Diff-Card",
+      });
+    }
+    const prevAssumptions =
+      (previousReport as EquityResearchData & { modelingData?: { assumptions?: Record<string, number> } })
+        .modelingData?.assumptions || {};
+    const assumptionFields: Array<{ key: "wacc" | "terminalGrowth" | "ebitdaMargin" | "revenueGrowthRate"; label: string }> = [
+      { key: "wacc", label: "WACC (%)" },
+      { key: "terminalGrowth", label: "Terminal Growth Rate (%)" },
+      { key: "ebitdaMargin", label: "EBITDA Margin (%)" },
+      { key: "revenueGrowthRate", label: "Revenue Growth Rate (%)" },
+    ];
+    for (const f of assumptionFields) {
+      const nextVal = u[f.key];
+      if (typeof nextVal === "number") {
+        reportAuditChanges.push({
+          cellId: `DCF!${f.key}`,
+          metric: f.label,
+          sheet: "Valuation Summary",
+          oldValue: prevAssumptions[f.key] != null ? String(prevAssumptions[f.key]) : "—",
+          newValue: String(nextVal),
+          delta: "Updated",
+          isNegative: false,
+          reason: patch.reason || "Copilot DCF Assumption Update",
+          citation: patch.citation || "AI Copilot Diff-Card",
+        });
+      }
+    }
+    if (reportAuditChanges.length > 0) {
+      const priorTPVal = previousReport.recommendation?.targetPrice;
+      const nextTPVal = nextReport.recommendation?.targetPrice;
+      const valuationImpact =
+        typeof priorTPVal === "number" && typeof nextTPVal === "number" && priorTPVal > 0
+          ? {
+              priorTP: `₹${priorTPVal.toLocaleString("en-IN")}`,
+              newTP: `₹${nextTPVal.toLocaleString("en-IN")}`,
+              deltaPct: `${nextTPVal >= priorTPVal ? "+" : ""}${(((nextTPVal - priorTPVal) / priorTPVal) * 100).toFixed(1)}%`,
+            }
+          : undefined;
+      appendWorkspaceChangelogEvent(cleanTicker, {
+        eventType: "copilot_patch",
+        title: `Copilot Thesis Update: ${patch.title}`,
+        triggerType: "ai_copilot",
+        triggerSource: `AI Copilot Diff-Card (${patch.title})`,
+        filingRef: patch.citation,
+        exchange: "Thesis & Valuation",
+        actorName: "Analyst + EquiGen Copilot",
+        actorRole: "Equity Research Analyst",
+        valuationImpact,
+        changes: reportAuditChanges,
+      });
+    }
+
     return {
       ...patch,
       status: "applied",
@@ -622,12 +744,29 @@ export function undoWorkspacePatchClient(
     const sheet = currentWb[snap.sheetName];
     if (sheet) {
       const nextData = { ...sheet.data };
+      const undoAuditChanges: ModelChangeDetail[] = [];
       for (const [coord, prevCell] of Object.entries(snap.cells)) {
+        const appliedCell = nextData[coord];
         if (prevCell === undefined) {
           delete nextData[coord];
         } else {
           nextData[coord] = { ...prevCell };
         }
+        const rowMatch = coord.match(/\d+/);
+        const rowLabel = rowMatch ? nextData[`A${rowMatch[0]}`]?.value : undefined;
+        undoAuditChanges.push({
+          cellId: `${snap.sheetName}!${coord}`,
+          metric: rowLabel != null && String(rowLabel).trim() ? String(rowLabel).trim() : `${snap.sheetName}!${coord}`,
+          sheet: snap.sheetName,
+          oldValue: appliedCell?.value != null ? String(appliedCell.value) : "—",
+          newValue: prevCell?.value != null ? String(prevCell.value) : "—",
+          oldFormula: appliedCell?.formula,
+          newFormula: prevCell?.formula,
+          delta: "Undone",
+          isNegative: false,
+          reason: `One-click Undo of Copilot patch "${patch.title}"`,
+          citation: patch.citation || "Analyst Undo",
+        });
       }
       const updatedWb: ExcelWorkbookModel = {
         ...currentWb,
@@ -642,6 +781,19 @@ export function undoWorkspacePatchClient(
           localStorage.setItem(storageKey, JSON.stringify(updatedWb));
           localStorage.setItem(`equigen_excel_grid_${cleanTicker}`, JSON.stringify(updatedWb));
         } catch {}
+      }
+      if (undoAuditChanges.length > 0) {
+        appendWorkspaceChangelogEvent(cleanTicker, {
+          eventType: "copilot_undo",
+          title: `Undid Copilot Patch: ${patch.title}`,
+          triggerType: "ai_copilot",
+          triggerSource: "One-Click Diff-Card Undo by Analyst",
+          filingRef: patch.citation,
+          exchange: "Workspace Copilot",
+          actorName: "Analyst (One-Click Undo)",
+          actorRole: "Equity Research Analyst",
+          changes: undoAuditChanges,
+        });
       }
       if (typeof window !== "undefined") {
         window.dispatchEvent(
@@ -682,6 +834,32 @@ export function undoWorkspacePatchClient(
 
   if (patch.kind === "report_fields" && snap.previousReport && callbacks?.onUpdateReportData) {
     callbacks.onUpdateReportData(snap.previousReport);
+    appendWorkspaceChangelogEvent(cleanTicker, {
+      eventType: "copilot_undo",
+      title: `Undid Copilot Thesis Update: ${patch.title}`,
+      triggerType: "ai_copilot",
+      triggerSource: "One-Click Diff-Card Undo by Analyst",
+      filingRef: patch.citation,
+      exchange: "Thesis & Valuation",
+      actorName: "Analyst (One-Click Undo)",
+      actorRole: "Equity Research Analyst",
+      changes: [
+        {
+          cellId: "Summary!TargetPrice",
+          metric: "Report Valuation & Thesis Fields",
+          sheet: "Valuation Summary",
+          oldValue: "Copilot Proposal",
+          newValue:
+            snap.previousReport.recommendation?.targetPrice != null
+              ? `TP ${snap.previousReport.recommendation.targetPrice} (${snap.previousReport.recommendation.rating})`
+              : "Restored Prior Thesis",
+          delta: "Undone",
+          isNegative: false,
+          reason: `One-click Undo of "${patch.title}"`,
+          citation: patch.citation || "Analyst Undo",
+        },
+      ],
+    });
     return { ...patch, status: "undone" };
   }
 
