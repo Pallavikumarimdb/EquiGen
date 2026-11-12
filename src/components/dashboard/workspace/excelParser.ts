@@ -130,14 +130,24 @@ export async function parseExcelFileToSheets(
   return parsedSheets;
 }
 
-function colIdxToLetter(idx: number): string {
-  let temp = idx;
-  let letter = "";
-  while (temp >= 0) {
-    letter = String.fromCharCode((temp % 26) + 65) + letter;
-    temp = Math.floor(temp / 26) - 1;
+import {
+  indexToExcelCol,
+  excelColToIndex,
+  parseExcelCoord,
+  recalculateWorkbookFormulas,
+} from "./financialModelData";
+
+function parseArgbColor(argb?: string): string | undefined {
+  if (!argb || typeof argb !== "string") return undefined;
+  const clean = argb.trim().replace(/^#/, "");
+  if (clean.length === 8) {
+    const hex = `#${clean.slice(2).toUpperCase()}`;
+    return hex === "#000000" ? undefined : hex;
   }
-  return letter;
+  if (clean.length === 6) {
+    return `#${clean.toUpperCase()}`;
+  }
+  return undefined;
 }
 
 /**
@@ -156,18 +166,73 @@ export async function parseExcelFileToWorkbookModel(
 
   wb.eachSheet((worksheet) => {
     const sheetData: Record<string, import("./financialModelData").ExcelCellData> = {};
+    const rowHeights: Record<number, number> = {};
+    const colMaxTextLen: Record<string, number> = {};
     let maxCol = 5;
     let maxRow = 1;
+
+    // 1. Pre-index merged ranges so slave cells never duplicate master text
+    const mergedMasters = new Map<string, { colSpan: number; rowSpan: number }>();
+    const mergedSlaves = new Map<string, string>();
+    const rawMerges = (worksheet.model as { merges?: unknown } | undefined)?.merges;
+    if (Array.isArray(rawMerges)) {
+      for (const rangeStr of rawMerges) {
+        if (typeof rangeStr !== "string") continue;
+        const parts = rangeStr.split(":");
+        if (parts.length !== 2) continue;
+        const start = parseExcelCoord(parts[0]);
+        const end = parseExcelCoord(parts[1]);
+        if (!start || !end) continue;
+
+        const c1 = Math.min(excelColToIndex(start.col), excelColToIndex(end.col));
+        const c2 = Math.max(excelColToIndex(start.col), excelColToIndex(end.col));
+        const r1 = Math.min(start.row, end.row);
+        const r2 = Math.max(start.row, end.row);
+        if (c2 >= 26 || r2 > 500) continue;
+
+        if (c2 + 1 > maxCol) maxCol = c2 + 1;
+        if (r2 > maxRow) maxRow = r2;
+
+        const masterCoord = `${indexToExcelCol(c1)}${r1}`;
+        mergedMasters.set(masterCoord, {
+          colSpan: c2 - c1 + 1,
+          rowSpan: r2 - r1 + 1,
+        });
+
+        for (let r = r1; r <= r2; r++) {
+          for (let c = c1; c <= c2; c++) {
+            const coord = `${indexToExcelCol(c)}${r}`;
+            if (coord !== masterCoord) {
+              mergedSlaves.set(coord, masterCoord);
+            }
+          }
+        }
+      }
+    }
 
     worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       if (rowNumber > 500) return;
       if (rowNumber > maxRow) maxRow = rowNumber;
+      if (typeof row.height === "number" && row.height > 0) {
+        rowHeights[rowNumber] = Math.min(180, Math.max(24, Math.round(row.height * 1.33)));
+      }
 
       row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
         if (colNumber > 26) return;
         if (colNumber > maxCol) maxCol = colNumber;
-        const colLetter = colIdxToLetter(colNumber - 1);
+        const colLetter = indexToExcelCol(colNumber - 1);
         const coord = `${colLetter}${rowNumber}`;
+
+        // Detect ExcelJS master/slave merge even if worksheet.model.merges didn't list it
+        const masterAddress = cell.isMerged && cell.master ? cell.master.address : undefined;
+        const slaveOf = mergedSlaves.get(coord) || (masterAddress && masterAddress !== cell.address ? masterAddress : undefined);
+        if (slaveOf) {
+          sheetData[coord] = {
+            value: "",
+            mergedInto: slaveOf,
+          };
+          return;
+        }
 
         let val: string | number = "";
         let form: string | undefined = undefined;
@@ -190,18 +255,74 @@ export async function parseExcelFileToWorkbookModel(
           }
         }
 
+        // Fill & font metadata (e.g. yellow assumption inputs)
+        const fill = cell.fill as { type?: string; pattern?: string; fgColor?: { argb?: string } } | undefined;
+        const bgColor =
+          fill?.type === "pattern" && fill.pattern === "solid"
+            ? parseArgbColor(fill.fgColor?.argb)
+            : undefined;
+        const textColor = parseArgbColor(
+          (cell.font?.color as { argb?: string } | undefined)?.argb
+        );
+        const rawAlign = cell.alignment?.horizontal;
+        const align: "left" | "center" | "right" =
+          rawAlign === "right" || rawAlign === "center" || rawAlign === "left"
+            ? rawAlign
+            : typeof val === "number"
+            ? "right"
+            : "left";
+
+        const mergeMeta = mergedMasters.get(coord);
+        if (!mergeMeta && val !== "") {
+          const textLen = String(val).length;
+          colMaxTextLen[colLetter] = Math.max(colMaxTextLen[colLetter] || 0, Math.min(textLen, 42));
+        }
+
+        const numFmt = typeof cell.numFmt === "string" && cell.numFmt !== "General" ? cell.numFmt : undefined;
+        const format =
+          numFmt?.includes("%")
+            ? "percent"
+            : numFmt?.includes("₹") || numFmt?.includes("$")
+            ? "currency"
+            : typeof val === "number"
+            ? "number"
+            : undefined;
+
         sheetData[coord] = {
           value: val,
           formula: form,
           isBold: rowNumber === 1 || Boolean(cell.font?.bold),
-          align: typeof val === "number" ? "right" : "left",
+          isItalic: Boolean(cell.font?.italic),
+          align,
+          format,
+          numFmt,
+          bgColor,
+          textColor,
+          ...(mergeMeta && mergeMeta.colSpan > 1 ? { colSpan: mergeMeta.colSpan } : {}),
+          ...(mergeMeta && mergeMeta.rowSpan > 1 ? { rowSpan: mergeMeta.rowSpan } : {}),
         };
       });
     });
 
+    // Ensure every slave cell in worksheet.model.merges exists even if empty
+    for (const [slaveCoord, masterCoord] of mergedSlaves.entries()) {
+      if (!sheetData[slaveCoord]) {
+        sheetData[slaveCoord] = { value: "", mergedInto: masterCoord };
+      }
+    }
+
     const columns: string[] = [];
+    const colWidths: Record<string, number> = {};
     for (let c = 0; c < maxCol; c++) {
-      columns.push(colIdxToLetter(c));
+      const colLetter = indexToExcelCol(c);
+      columns.push(colLetter);
+      const wsColWidth = worksheet.getColumn(c + 1).width;
+      if (typeof wsColWidth === "number" && wsColWidth > 0) {
+        colWidths[colLetter] = Math.min(460, Math.max(84, Math.round(wsColWidth * 7.5 + 16)));
+      } else {
+        const approxChars = colMaxTextLen[colLetter] || (c === 0 ? 28 : 12);
+        colWidths[colLetter] = Math.min(380, Math.max(105, Math.round(approxChars * 7.2 + 24)));
+      }
     }
 
     parsedWb[worksheet.name] = {
@@ -212,10 +333,12 @@ export async function parseExcelFileToWorkbookModel(
       rowCount: Math.max(maxRow + 5, 25),
       colCount: columns.length,
       modifiedCount: 0,
+      colWidths,
+      ...(Object.keys(rowHeights).length > 0 ? { rowHeights } : {}),
     };
   });
 
-  return parsedWb;
+  return recalculateWorkbookFormulas(parsedWb);
 }
 
 /**

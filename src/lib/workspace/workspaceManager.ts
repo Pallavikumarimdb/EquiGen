@@ -1988,15 +1988,51 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
       }
     });
   };
+  // Attach parsed sheet children for custom uploaded Excel workbooks when available
+  let uploadedSheetNames: string[] = [];
+  if (typeof window !== "undefined") {
+    try {
+      const metaRaw = localStorage.getItem(`equigen_uploaded_excel_meta_${cleanTicker}`);
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw) as { sheetNames?: unknown };
+        if (Array.isArray(meta.sheetNames)) {
+          uploadedSheetNames = meta.sheetNames.filter((s): s is string => typeof s === "string");
+        }
+      }
+    } catch (_e) {}
+  }
+
+  const withCustomWorkbookChildren = (file: WorkspaceFileNode): WorkspaceFileNode => {
+    const resolvedName = custom.renamedNodes[file.id] || file.name;
+    const isExcelFile =
+      file.kind === "workbook" || /\.(xlsx|xls)$/i.test(resolvedName);
+    if (
+      isExcelFile &&
+      (!file.children || file.children.length === 0) &&
+      uploadedSheetNames.length > 0
+    ) {
+      return {
+        ...file,
+        name: resolvedName,
+        children: uploadedSheetNames.map((sName) => ({
+          id: `${file.id}-sheet-${sName}`,
+          name: sName,
+          kind: "sheet" as const,
+        })),
+      };
+    }
+    return {
+      ...file,
+      name: resolvedName,
+    };
+  };
+
+  const mappedCustomFiles = custom.customFiles
+    .filter((f) => !deletedSet.has(f.id))
+    .map(withCustomWorkbookChildren);
+
   collectFiles(mappedBase);
-  collectFiles(
-    custom.customFiles
-      .filter((f) => !deletedSet.has(f.id))
-      .map((f) => ({
-        ...f,
-        name: custom.renamedNodes[f.id] || f.name,
-      }))
-  );
+  collectFiles(mappedCustomFiles);
 
   const folderList: WorkspaceFileNode[] = mappedBase.map((f) => ({
     ...f,
@@ -2013,13 +2049,9 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
 
   const allFolders = [...folderList, ...visibleCustomFolders];
 
-  custom.customFiles
-    .filter((f) => !deletedSet.has(f.id) && !custom.movedNodeMap[f.id])
-    .forEach((rawFile) => {
-      const cf = {
-        ...rawFile,
-        name: custom.renamedNodes[rawFile.id] || rawFile.name,
-      };
+  mappedCustomFiles
+    .filter((f) => !custom.movedNodeMap[f.id])
+    .forEach((cf) => {
       let dest = allFolders.find((folder) => {
         if (folder.id.endsWith("-filings") && cf.kind === "filing") return true;
         if (folder.id.endsWith("-docs") && cf.kind === "doc") return true;

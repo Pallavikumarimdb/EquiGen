@@ -1,23 +1,21 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
   FileText,
+  FilePlus2,
   Folder,
   FolderOpen,
   FolderPlus,
   FileCheck,
   StickyNote,
   Edit3,
-  Pencil,
   Plus,
   GitCompare,
   Hash,
-  RefreshCw,
-  Trash2,
   Check,
   X,
 } from "lucide-react";
@@ -57,10 +55,12 @@ export interface WorkspaceSidebarProps {
   companyName: string;
   tree: FileTreeNode[];
   activeNodeId: string | null;
+  widthPx?: number;
   onSelectNode: (node: FileTreeNode) => void;
   onCompareVersions?: () => void;
   onAddNote?: () => void;
   onUploadFile?: () => void;
+  onCreateDoc?: (docName: string) => void;
   onCreateFolder?: (folderName: string) => void;
   onReplaceFile?: (nodeId: string, file: File) => void;
   onRenameNode?: (nodeId: string, newName: string) => void;
@@ -164,6 +164,14 @@ function TreeRow({
   const [isDragOver, setIsDragOver] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(node.name);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const dismiss = () => setContextMenu(null);
+    window.addEventListener("click", dismiss);
+    return () => window.removeEventListener("click", dismiss);
+  }, [contextMenu]);
 
   const isActive = activeNodeId === node.id;
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -187,7 +195,7 @@ function TreeRow({
       ? ".xlsx,.xls"
       : node.kind === "filing"
       ? ".pdf"
-      : ".docx,.doc";
+      : ".docx,.doc,.md,.txt,.csv";
 
   const handleClick = () => {
     if (hasChildren) setExpanded((e) => !e);
@@ -218,6 +226,11 @@ function TreeRow({
       <div
         id={`sidebar-node-${node.id}`}
         onClick={handleClick}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setContextMenu({ x: e.clientX, y: e.clientY });
+        }}
         draggable={isDraggable}
         onDragStart={(e) => {
           if (isDraggable) {
@@ -255,15 +268,15 @@ function TreeRow({
             }
           }
         }}
-        className={`group w-full flex items-center gap-1.5 py-[5px] pr-2 rounded-lg text-left transition-all duration-100 cursor-pointer select-none ${
+        className={`group w-full h-7 flex items-center gap-1.5 pr-2 rounded-lg text-left transition-colors duration-100 cursor-pointer select-none ${
           isDragOver
             ? "bg-amber-500/20 ring-1 ring-amber-400 text-white"
             : isActive
             ? "bg-white/10 text-white"
-            : "text-[#A09890] hover:text-white hover:bg-white/5"
+            : "text-[#A09890] hover:text-white hover:bg-white/[0.06]"
         } ${isDraggable ? "cursor-grab active:cursor-grabbing" : ""}`}
         style={{ paddingLeft: `${10 + depth * 14}px` }}
-        title={isDraggable ? `${node.name} (Drag to move between folders)` : node.name}
+        title={isDraggable ? `${node.name} · Right-click for options · Drag to move` : `${node.name} · Right-click for options`}
       >
         {/* Expand chevron or spacer */}
         {hasChildren ? (
@@ -336,57 +349,6 @@ function TreeRow({
             {node.versionStatus === "accepted" ? " ✓" : node.versionStatus === "rejected" ? " ✗" : ""}
           </span>
         )}
-
-        {/* Hover action buttons: Rename, Replace with My File & Delete */}
-        {!isRenaming && (
-          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0 ml-1">
-            {onRenameNode && !isSheet && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRenameDraft(node.name);
-                  setIsRenaming(true);
-                  setTimeout(() => renameInputRef.current?.select(), 20);
-                }}
-                className="p-1 rounded text-[#8C877D] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                title={`Rename ${node.name}`}
-              >
-                <Pencil className="w-2.5 h-2.5" />
-              </button>
-            )}
-
-            {canReplace && onReplaceFile && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  replaceInputRef.current?.click();
-                }}
-                className="p-1 rounded text-[#8C877D] hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer"
-                title={`Replace ${node.name} with file from your computer`}
-              >
-                <RefreshCw className="w-3 h-3" />
-              </button>
-            )}
-
-            {onDeleteNode && !isSheet && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (confirm(`Delete "${node.name}" from workspace?`)) {
-                    onDeleteNode(node.id);
-                  }
-                }}
-                className="p-1 rounded text-[#8C877D] hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
-                title={`Delete ${node.name}`}
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Children */}
@@ -408,6 +370,69 @@ function TreeRow({
           ))}
         </div>
       )}
+
+      {/* Desktop Right-Click Context Menu */}
+      {contextMenu && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{ position: "fixed", left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="z-50 w-44 bg-[#25221E] border border-[#3A3532] rounded-xl shadow-2xl py-1 text-xs text-[#E5DFD7] select-none"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenu(null);
+              handleClick();
+            }}
+            className="w-full px-3 py-1.5 text-left hover:bg-white/10 cursor-pointer"
+          >
+            Open {isFolder ? (expanded ? "(Collapse)" : "(Expand)") : ""}
+          </button>
+          {onRenameNode && !isSheet && (
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenu(null);
+                setRenameDraft(node.name);
+                setIsRenaming(true);
+                setTimeout(() => renameInputRef.current?.select(), 20);
+              }}
+              className="w-full px-3 py-1.5 text-left hover:bg-white/10 cursor-pointer"
+            >
+              Rename
+            </button>
+          )}
+          {canReplace && onReplaceFile && (
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenu(null);
+                replaceInputRef.current?.click();
+              }}
+              className="w-full px-3 py-1.5 text-left hover:bg-white/10 text-amber-300 cursor-pointer"
+            >
+              Replace with File...
+            </button>
+          )}
+          {onDeleteNode && !isSheet && (
+            <>
+              <div className="my-1 border-t border-[#3A3532]" />
+              <button
+                type="button"
+                onClick={() => {
+                  setContextMenu(null);
+                  if (confirm(`Delete "${node.name}" from workspace?`)) {
+                    onDeleteNode(node.id);
+                  }
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-rose-950/60 text-rose-400 cursor-pointer"
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -419,10 +444,12 @@ export function WorkspaceFileSidebar({
   companyName,
   tree,
   activeNodeId,
+  widthPx = 260,
   onSelectNode,
   onCompareVersions,
   onAddNote: _onAddNote,
   onUploadFile,
+  onCreateDoc,
   onCreateFolder,
   onReplaceFile,
   onRenameNode,
@@ -434,7 +461,12 @@ export function WorkspaceFileSidebar({
   const [folderName, setFolderName] = useState("");
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [isCreatingDoc, setIsCreatingDoc] = useState(false);
+  const [docNameDraft, setDocNameDraft] = useState("");
+  const docInputRef = useRef<HTMLInputElement | null>(null);
+
   const handleStartCreateFolder = () => {
+    setIsCreatingDoc(false);
     setIsCreatingFolder(true);
     setTimeout(() => folderInputRef.current?.focus(), 50);
   };
@@ -442,8 +474,8 @@ export function WorkspaceFileSidebar({
   const handleConfirmCreateFolder = () => {
     const cleanName = folderName
       .trim()
-      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "") // Sanitize dangerous file system & XSS characters
-      .slice(0, 50); // Bound length
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+      .slice(0, 50);
 
     if (cleanName && onCreateFolder) {
       onCreateFolder(cleanName);
@@ -457,9 +489,35 @@ export function WorkspaceFileSidebar({
     setIsCreatingFolder(false);
   };
 
+  const handleStartCreateDoc = () => {
+    setIsCreatingFolder(false);
+    setIsCreatingDoc(true);
+    setTimeout(() => docInputRef.current?.focus(), 50);
+  };
+
+  const handleConfirmCreateDoc = () => {
+    const cleanName = docNameDraft
+      .trim()
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+      .slice(0, 64);
+
+    if (cleanName && onCreateDoc) {
+      const normalized = /\.(docx|md|txt)$/i.test(cleanName) ? cleanName : `${cleanName}.docx`;
+      onCreateDoc(normalized);
+    }
+    setDocNameDraft("");
+    setIsCreatingDoc(false);
+  };
+
+  const handleCancelCreateDoc = () => {
+    setDocNameDraft("");
+    setIsCreatingDoc(false);
+  };
+
   return (
     <aside
-      className="w-[260px] shrink-0 flex flex-col h-full bg-[#1C1A18] border-r border-[#2E2B27] overflow-hidden"
+      style={{ width: `${widthPx}px` }}
+      className="shrink-0 flex flex-col h-full bg-[#1C1A18] border-r border-[#2E2B27] overflow-hidden"
       aria-label="File explorer"
     >
       {/* ── Company Header ───────────────────────────────────────────────── */}
@@ -527,6 +585,39 @@ export function WorkspaceFileSidebar({
           </div>
         )}
 
+        {/* Inline New Word/Doc Creation Prompt */}
+        {isCreatingDoc && (
+          <div className="mb-2 p-2 bg-[#25221E] border border-[#3A3532] rounded-lg flex items-center gap-1.5 animate-fadeIn">
+            <FilePlus2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <input
+              ref={docInputRef}
+              type="text"
+              value={docNameDraft}
+              onChange={(e) => setDocNameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleConfirmCreateDoc();
+                if (e.key === "Escape") handleCancelCreateDoc();
+              }}
+              placeholder="Memo name (.docx/.md)..."
+              className="flex-1 bg-transparent text-xs text-white placeholder-[#7A7569] focus:outline-none min-w-0"
+            />
+            <button
+              onClick={handleConfirmCreateDoc}
+              className="p-1 rounded text-emerald-400 hover:text-emerald-300 hover:bg-white/10 cursor-pointer"
+              title="Create document"
+            >
+              <Check className="w-3 h-3" />
+            </button>
+            <button
+              onClick={handleCancelCreateDoc}
+              className="p-1 rounded text-[#7A7569] hover:text-white hover:bg-white/10 cursor-pointer"
+              title="Cancel"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         {tree.map((node) => (
           <TreeRow
             key={node.id}
@@ -545,27 +636,38 @@ export function WorkspaceFileSidebar({
 
       {/* Hint */}
       <div className="px-2 py-1 text-[9px] text-[#6B6560] text-center font-sans border-t border-[#25221E]">
-        Drag files into any folder to move
+        Right-click for options · Drag files to move
       </div>
 
-      {/* ── Footer Actions (+ Upload, + Folder) ────────────────────── */}
+      {/* ── Footer Actions (+ Upload, + Doc, + Folder) ────────────── */}
       <div className="shrink-0 p-2 border-t border-[#2E2B27] flex gap-1.5">
         <button
           id={`sidebar-upload-${ticker.toLowerCase()}`}
           onClick={onUploadFile}
-          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer whitespace-nowrap"
           title="Upload Excel, PDF, or Word file"
         >
-          <Plus className="w-3 h-3" />
+          <Plus className="w-3 h-3 shrink-0" />
           Upload
         </button>
+        {onCreateDoc && (
+          <button
+            id={`sidebar-newdoc-${ticker.toLowerCase()}`}
+            onClick={handleStartCreateDoc}
+            className="flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer whitespace-nowrap"
+            title="Create New Editable Word / Markdown Document"
+          >
+            <FilePlus2 className="w-3 h-3 text-blue-400 shrink-0" />
+            Doc
+          </button>
+        )}
         <button
           id={`sidebar-folder-${ticker.toLowerCase()}`}
           onClick={handleStartCreateFolder}
-          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 text-[10px] font-semibold text-[#8C877D] hover:text-white bg-[#24211E] hover:bg-[#2E2B27] border border-[#3A3532] rounded-lg transition-all cursor-pointer whitespace-nowrap"
           title="Create New Folder"
         >
-          <FolderPlus className="w-3 h-3 text-amber-400" />
+          <FolderPlus className="w-3 h-3 text-amber-400 shrink-0" />
           Folder
         </button>
       </div>

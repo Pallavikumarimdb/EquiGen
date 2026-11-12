@@ -7,8 +7,15 @@ export interface ExcelCellData {
   isSection?: boolean;
   isTotal?: boolean;
   isBold?: boolean;
+  isItalic?: boolean;
   align?: "left" | "center" | "right";
   format?: "text" | "currency" | "percent" | "number";
+  numFmt?: string;
+  bgColor?: string;
+  textColor?: string;
+  colSpan?: number;
+  rowSpan?: number;
+  mergedInto?: string;
   isAiModified?: boolean;
   aiDelta?: string;
   aiCitation?: {
@@ -27,66 +34,772 @@ export interface ExcelGridSheet {
   rowCount: number;
   colCount: number;
   modifiedCount: number;
+  colWidths?: Record<string, number>;
+  rowHeights?: Record<number, number>;
+  frozenRows?: number;
+  frozenCols?: number;
 }
 
 export type ExcelWorkbookModel = Record<string, ExcelGridSheet>;
 
 /**
- * Evaluates a simple Excel formula string like:
- *   "=B5+B6", "=B10-B11", "=B12*1.15", "=SUM(B5:B9)"
+ * Converts a zero-based column index to an Excel column letter (0 -> "A", 26 -> "AA").
  */
-export function evaluateExcelFormula(
-  formula: string,
-  sheetData: Record<string, ExcelCellData>
-): number | string {
-  if (!formula.startsWith("=")) return formula;
-  const expr = formula.slice(1).trim().toUpperCase();
+export function indexToExcelCol(idx: number): string {
+  let letter = "";
+  let n = idx;
+  while (n >= 0) {
+    letter = String.fromCharCode((n % 26) + 65) + letter;
+    n = Math.floor(n / 26) - 1;
+  }
+  return letter;
+}
 
-  // SUM(Start:End)
-  const sumMatch = expr.match(/^SUM\(([A-Z]+)(\d+):([A-Z]+)(\d+)\)$/);
-  if (sumMatch) {
-    const col1 = sumMatch[1];
-    const row1 = parseInt(sumMatch[2], 10);
-    const col2 = sumMatch[3];
-    const row2 = parseInt(sumMatch[4], 10);
-    if (col1 === col2) {
-      let sum = 0;
-      for (let r = Math.min(row1, row2); r <= Math.max(row1, row2); r++) {
-        const val = sheetData[`${col1}${r}`]?.value;
-        const num = typeof val === "number" ? val : parseFloat(String(val).replace(/[^0-9.-]+/g, ""));
-        if (!isNaN(num)) sum += num;
+/**
+ * Converts an Excel column letter to a zero-based index ("A" -> 0, "AA" -> 26).
+ */
+export function excelColToIndex(letter: string): number {
+  let col = 0;
+  const upper = letter.toUpperCase();
+  for (let i = 0; i < upper.length; i++) {
+    col = col * 26 + (upper.charCodeAt(i) - 64);
+  }
+  return col - 1;
+}
+
+/**
+ * Splits a coordinate string like "AB12" into { col: "AB", row: 12 }.
+ */
+export function parseExcelCoord(coord: string): { col: string; row: number } | null {
+  const m = coord.trim().toUpperCase().match(/^([A-Z]+)(\d+)$/);
+  if (!m) return null;
+  return { col: m[1], row: parseInt(m[2], 10) };
+}
+
+/**
+ * Computes numeric summary statistics (Count, Numeric Count, Sum, Average, Min, Max)
+ * for any rectangular selection between startCoord and endCoord.
+ */
+export interface RangeSelectionStats {
+  cellCount: number;
+  numericCount: number;
+  sum: number;
+  avg: number;
+  min: number;
+  max: number;
+}
+
+export function computeRangeStats(
+  sheet: ExcelGridSheet,
+  startCoord: string,
+  endCoord: string
+): RangeSelectionStats {
+  const a = parseExcelCoord(startCoord);
+  const b = parseExcelCoord(endCoord);
+  if (!a || !b) {
+    return { cellCount: 0, numericCount: 0, sum: 0, avg: 0, min: 0, max: 0 };
+  }
+  const c1 = Math.min(excelColToIndex(a.col), excelColToIndex(b.col));
+  const c2 = Math.max(excelColToIndex(a.col), excelColToIndex(b.col));
+  const r1 = Math.min(a.row, b.row);
+  const r2 = Math.max(a.row, b.row);
+
+  let cellCount = 0;
+  let numericCount = 0;
+  let sum = 0;
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (let r = r1; r <= r2; r++) {
+    for (let c = c1; c <= c2; c++) {
+      const coord = `${indexToExcelCol(c)}${r}`;
+      const cell = sheet.data?.[coord];
+      if (!cell || cell.mergedInto) continue;
+      if (cell.value !== "" && cell.value != null) {
+        cellCount += 1;
       }
-      return Math.round(sum * 100) / 100;
+      const raw = cell.value;
+      const num =
+        typeof raw === "number"
+          ? raw
+          : typeof raw === "string" && /^[-₹$,.\d\s%]+$/.test(raw.trim())
+          ? parseFloat(raw.replace(/[^0-9.-]+/g, ""))
+          : NaN;
+      if (!isNaN(num) && isFinite(num)) {
+        numericCount += 1;
+        sum += num;
+        if (num < min) min = num;
+        if (num > max) max = num;
+      }
     }
   }
 
-  // Basic arithmetic: Cell +/-/* Cell or Cell * scalar
-  const binaryMatch = expr.match(/^([A-Z]+\d+)\s*([+\-*/])\s*([A-Z]+\d+|\d+(\.\d+)?)$/);
-  if (binaryMatch) {
-    const c1Ref = binaryMatch[1];
-    const op = binaryMatch[2];
-    const c2Ref = binaryMatch[3];
+  return {
+    cellCount,
+    numericCount,
+    sum: Math.round(sum * 100) / 100,
+    avg: numericCount > 0 ? Math.round((sum / numericCount) * 100) / 100 : 0,
+    min: numericCount > 0 ? Math.round(min * 100) / 100 : 0,
+    max: numericCount > 0 ? Math.round(max * 100) / 100 : 0,
+  };
+}
 
-    const v1Raw = sheetData[c1Ref]?.value;
-    const v1 = typeof v1Raw === "number" ? v1Raw : parseFloat(String(v1Raw).replace(/[^0-9.-]+/g, ""));
+function extractNumericValue(cell: ExcelCellData | undefined): number {
+  if (!cell) return NaN;
+  const val = cell.value;
+  if (typeof val === "number") return val;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    const isPercent = trimmed.endsWith("%");
+    const cleaned = trimmed.replace(/[₹$,%\s,]/g, "");
+    if (!cleaned || isNaN(Number(cleaned))) return NaN;
+    const num = Number(cleaned);
+    return isPercent ? num / 100 : num;
+  }
+  return NaN;
+}
 
-    let v2: number;
-    if (sheetData[c2Ref]) {
-      const v2Raw = sheetData[c2Ref]?.value;
-      v2 = typeof v2Raw === "number" ? v2Raw : parseFloat(String(v2Raw).replace(/[^0-9.-]+/g, ""));
+/**
+ * Normalizes a workspace version or custom file selector into a canonical storage key tag.
+ */
+export function normalizeWorkbookVersionKey(versionTag?: string): string {
+  if (!versionTag) return "v2";
+  const lower = versionTag.trim().toLowerCase();
+  if (lower === "custom" || lower.startsWith("custom:")) return "custom";
+  if (/^v\d+$/.test(lower)) return lower;
+  return "v2";
+}
+
+/**
+ * Returns the isolated localStorage key for either a custom uploaded workbook ("custom")
+ * or a repository model version ("v1", "v2", "v3"). Keeps uploaded custom Excel files from
+ * overwriting versioned equity models.
+ */
+export function getWorkbookStorageKey(ticker: string, versionKey?: string): string {
+  const norm = normalizeWorkbookVersionKey(versionKey);
+  if (norm === "custom") {
+    return `equigen_excel_grid_${ticker}`;
+  }
+  return `equigen_excel_grid_${ticker}_ver_${norm}`;
+}
+
+function findWorkbookSheetKey(workbook: ExcelWorkbookModel | undefined, rawName: string): string {
+  if (!workbook) return "";
+  const clean = rawName.trim().replace(/^'|'$/g, "");
+  return (
+    Object.keys(workbook).find((k) => k.toLowerCase() === clean.toLowerCase()) || ""
+  );
+}
+
+function resolveCellScalarValue(
+  sheetData: Record<string, ExcelCellData>,
+  coord: string,
+  workbook?: ExcelWorkbookModel,
+  sheetKey = "__active__",
+  visited: Set<string> = new Set(),
+  memo?: Map<string, number | string>
+): number | string | undefined {
+  const cleanCoord = coord.replace(/\$/g, "").toUpperCase();
+  const cacheKey = `${sheetKey}!${cleanCoord}`;
+  if (memo && memo.has(cacheKey)) return memo.get(cacheKey);
+
+  const cell = sheetData[cleanCoord];
+  if (!cell) return undefined;
+
+  if (cell.formula && cell.formula.trim().startsWith("=")) {
+    const needsEval =
+      cell.value === "" ||
+      cell.value == null ||
+      cell.value === "—" ||
+      (typeof cell.value === "string" && cell.value.trim().startsWith("="));
+    if (needsEval || memo) {
+      if (visited.has(cacheKey)) {
+        return typeof cell.value === "number" ? cell.value : 0;
+      }
+      visited.add(cacheKey);
+      const evaluated = evaluateExcelFormulaInternal(
+        cell.formula,
+        sheetData,
+        workbook,
+        sheetKey,
+        visited,
+        memo
+      );
+      visited.delete(cacheKey);
+      if (memo && evaluated !== cell.formula) {
+        memo.set(cacheKey, evaluated);
+      }
+      return evaluated;
+    }
+  }
+
+  return cell.value;
+}
+
+function resolveCellNumericValue(
+  sheetData: Record<string, ExcelCellData>,
+  coord: string,
+  workbook?: ExcelWorkbookModel,
+  sheetKey = "__active__",
+  visited: Set<string> = new Set(),
+  memo?: Map<string, number | string>
+): number {
+  const scalar = resolveCellScalarValue(sheetData, coord, workbook, sheetKey, visited, memo);
+  if (typeof scalar === "number") return scalar;
+  if (typeof scalar === "string") {
+    const trimmed = scalar.trim();
+    if (!trimmed) return 0;
+    const isPercent = trimmed.endsWith("%");
+    const cleaned = trimmed.replace(/[₹$,%\s,]/g, "");
+    if (cleaned && !isNaN(Number(cleaned))) {
+      const n = Number(cleaned);
+      return isPercent ? n / 100 : n;
+    }
+    return NaN;
+  }
+  return extractNumericValue(sheetData[coord.replace(/\$/g, "").toUpperCase()]);
+}
+
+function collectRangeNumbers(
+  rangeExpr: string,
+  defaultSheetData: Record<string, ExcelCellData>,
+  workbook: ExcelWorkbookModel | undefined,
+  defaultSheetKey: string,
+  visited: Set<string>,
+  memo?: Map<string, number | string>
+): number[] {
+  let targetData = defaultSheetData;
+  let targetKey = defaultSheetKey;
+  let rangePart = rangeExpr.trim();
+
+  const bangIdx = rangePart.lastIndexOf("!");
+  if (bangIdx !== -1 && workbook) {
+    const sheetPart = rangePart.slice(0, bangIdx).trim();
+    rangePart = rangePart.slice(bangIdx + 1).trim();
+    const matched = findWorkbookSheetKey(workbook, sheetPart);
+    if (!matched || !workbook[matched]) return [];
+    targetKey = matched;
+    targetData = workbook[matched].data;
+  }
+
+  const colonParts = rangePart.split(":");
+  if (colonParts.length !== 2) return [];
+  const start = parseExcelCoord(colonParts[0].replace(/\$/g, ""));
+  const end = parseExcelCoord(colonParts[1].replace(/\$/g, ""));
+  if (!start || !end) return [];
+
+  const c1 = Math.min(excelColToIndex(start.col), excelColToIndex(end.col));
+  const c2 = Math.max(excelColToIndex(start.col), excelColToIndex(end.col));
+  const r1 = Math.min(start.row, end.row);
+  const r2 = Math.max(start.row, end.row);
+
+  const nums: number[] = [];
+  for (let r = r1; r <= r2; r++) {
+    for (let c = c1; c <= c2; c++) {
+      const coord = `${indexToExcelCol(c)}${r}`;
+      const cell = targetData[coord];
+      if (!cell || cell.mergedInto) continue;
+      if (cell.value === "" && !cell.formula) continue;
+      const num = resolveCellNumericValue(targetData, coord, workbook, targetKey, visited, memo);
+      if (!isNaN(num) && isFinite(num)) nums.push(num);
+    }
+  }
+  return nums;
+}
+
+function splitTopLevelArgs(argStr: string): string[] {
+  const args: string[] = [];
+  let depth = 0;
+  let inQuotes = false;
+  let current = "";
+  for (let i = 0; i < argStr.length; i++) {
+    const ch = argStr[i];
+    if (ch === "'" || ch === '"') {
+      inQuotes = !inQuotes;
+      current += ch;
+    } else if (!inQuotes && ch === "(") {
+      depth++;
+      current += ch;
+    } else if (!inQuotes && ch === ")") {
+      depth = Math.max(0, depth - 1);
+      current += ch;
+    } else if (!inQuotes && depth === 0 && ch === ",") {
+      args.push(current.trim());
+      current = "";
     } else {
-      v2 = parseFloat(c2Ref);
+      current += ch;
+    }
+  }
+  if (current.trim().length > 0) args.push(current.trim());
+  return args;
+}
+
+function evaluateArithmeticExpression(
+  expr: string,
+  sheetData: Record<string, ExcelCellData>,
+  workbook: ExcelWorkbookModel | undefined,
+  sheetKey: string,
+  visited: Set<string>,
+  memo?: Map<string, number | string>
+): number {
+  let pos = 0;
+  const len = expr.length;
+
+  const skipWs = () => {
+    while (pos < len && /\s/.test(expr[pos])) pos++;
+  };
+
+  const parseComparisonOrExpr = (): number => parseAddSub();
+
+  const parseAddSub = (): number => {
+    let left = parseMulDiv();
+    skipWs();
+    while (pos < len && (expr[pos] === "+" || expr[pos] === "-")) {
+      const op = expr[pos++];
+      const right = parseMulDiv();
+      left = op === "+" ? left + right : left - right;
+      skipWs();
+    }
+    return left;
+  };
+
+  const parseMulDiv = (): number => {
+    let left = parsePower();
+    skipWs();
+    while (pos < len && (expr[pos] === "*" || expr[pos] === "/")) {
+      const op = expr[pos++];
+      const right = parsePower();
+      if (op === "*") left = left * right;
+      else left = right === 0 ? NaN : left / right;
+      skipWs();
+    }
+    return left;
+  };
+
+  const parsePower = (): number => {
+    const base = parseUnary();
+    skipWs();
+    if (pos < len && expr[pos] === "^") {
+      pos++;
+      const exp = parsePower();
+      return Math.pow(base, exp);
+    }
+    return base;
+  };
+
+  const parseUnary = (): number => {
+    skipWs();
+    if (pos < len && expr[pos] === "+") {
+      pos++;
+      return parseUnary();
+    }
+    if (pos < len && expr[pos] === "-") {
+      pos++;
+      return -parseUnary();
+    }
+    return parsePrimary();
+  };
+
+  const readBalancedParens = (): string => {
+    pos++; // skip '('
+    let depth = 1;
+    let inSingleQuote = false;
+    const start = pos;
+    while (pos < len && depth > 0) {
+      const ch = expr[pos];
+      if (ch === "'") inSingleQuote = !inSingleQuote;
+      else if (!inSingleQuote && ch === "(") depth++;
+      else if (!inSingleQuote && ch === ")") depth--;
+      pos++;
+    }
+    return expr.slice(start, Math.max(start, pos - 1));
+  };
+
+  const parsePrimary = (): number => {
+    skipWs();
+    if (pos >= len) return NaN;
+
+    // Parenthesized sub-expression
+    if (expr[pos] === "(") {
+      const inner = readBalancedParens();
+      return evaluateArithmeticExpression(inner, sheetData, workbook, sheetKey, visited, memo);
     }
 
-    if (!isNaN(v1) && !isNaN(v2)) {
-      if (op === "+") return Math.round((v1 + v2) * 100) / 100;
-      if (op === "-") return Math.round((v1 - v2) * 100) / 100;
-      if (op === "*") return Math.round((v1 * v2) * 100) / 100;
-      if (op === "/" && v2 !== 0) return Math.round((v1 / v2) * 100) / 100;
+    // Number literal (with optional %)
+    if (/[\d.]/.test(expr[pos])) {
+      const start = pos;
+      while (pos < len && /[\d.]/.test(expr[pos])) pos++;
+      let val = parseFloat(expr.slice(start, pos));
+      if (pos < len && expr[pos] === "%") {
+        pos++;
+        val = val / 100;
+      }
+      return val;
     }
+
+    // Quoted sheet reference: 'Sheet Name'!$B$5
+    if (expr[pos] === "'") {
+      const closeQuote = expr.indexOf("'", pos + 1);
+      if (closeQuote !== -1 && expr[closeQuote + 1] === "!") {
+        const refSheet = expr.slice(pos + 1, closeQuote);
+        pos = closeQuote + 2;
+        const coordMatch = expr.slice(pos).match(/^\$?[A-Za-z]{1,3}\$?\d+/);
+        if (coordMatch) {
+          pos += coordMatch[0].length;
+          const matchedKey = findWorkbookSheetKey(workbook, refSheet);
+          if (!matchedKey || !workbook?.[matchedKey]) return NaN;
+          return resolveCellNumericValue(
+            workbook[matchedKey].data,
+            coordMatch[0],
+            workbook,
+            matchedKey,
+            visited,
+            memo
+          );
+        }
+      }
+      return NaN;
+    }
+
+    // Identifier: function call FN(...) OR SheetName!B5 OR cell ref B5
+    const identMatch = expr.slice(pos).match(/^[A-Za-z_][A-Za-z0-9_.$]*(?:\$?\d+)?/);
+    if (!identMatch) return NaN;
+    const token = identMatch[0];
+    pos += token.length;
+    skipWs();
+
+    // Unquoted Sheet!Coord reference
+    if (pos < len && expr[pos] === "!") {
+      pos++;
+      const coordMatch = expr.slice(pos).match(/^\$?[A-Za-z]{1,3}\$?\d+/);
+      if (!coordMatch) return NaN;
+      pos += coordMatch[0].length;
+      const matchedKey = findWorkbookSheetKey(workbook, token);
+      if (!matchedKey || !workbook?.[matchedKey]) return NaN;
+      return resolveCellNumericValue(
+        workbook[matchedKey].data,
+        coordMatch[0],
+        workbook,
+        matchedKey,
+        visited,
+        memo
+      );
+    }
+
+    // Function call
+    if (pos < len && expr[pos] === "(") {
+      const fnName = token.toUpperCase();
+      const rawArgs = readBalancedParens();
+      const args = splitTopLevelArgs(rawArgs);
+
+      if (fnName === "SUM" || fnName === "AVERAGE" || fnName === "AVG" || fnName === "MIN" || fnName === "MAX" || fnName === "COUNT") {
+        const values: number[] = [];
+        for (const arg of args) {
+          if (arg.includes(":")) {
+            values.push(...collectRangeNumbers(arg, sheetData, workbook, sheetKey, visited, memo));
+          } else {
+            const v = evaluateArithmeticExpression(arg, sheetData, workbook, sheetKey, visited, memo);
+            if (!isNaN(v) && isFinite(v)) values.push(v);
+          }
+        }
+        if (fnName === "COUNT") return values.length;
+        if (values.length === 0) return 0;
+        if (fnName === "SUM") return values.reduce((a, b) => a + b, 0);
+        if (fnName === "AVERAGE" || fnName === "AVG") {
+          return values.reduce((a, b) => a + b, 0) / values.length;
+        }
+        if (fnName === "MIN") return Math.min(...values);
+        if (fnName === "MAX") return Math.max(...values);
+      }
+
+      if (fnName === "ABS" && args.length >= 1) {
+        return Math.abs(
+          evaluateArithmeticExpression(args[0], sheetData, workbook, sheetKey, visited, memo)
+        );
+      }
+
+      if (fnName === "ROUND" && args.length >= 1) {
+        const val = evaluateArithmeticExpression(args[0], sheetData, workbook, sheetKey, visited, memo);
+        const digits =
+          args.length >= 2
+            ? Math.round(
+                evaluateArithmeticExpression(args[1], sheetData, workbook, sheetKey, visited, memo)
+              )
+            : 0;
+        const factor = Math.pow(10, isNaN(digits) ? 0 : digits);
+        return Math.round(val * factor) / factor;
+      }
+
+      if (fnName === "IFERROR" && args.length >= 2) {
+        const primary = evaluateArithmeticExpression(args[0], sheetData, workbook, sheetKey, visited, memo);
+        if (!isNaN(primary) && isFinite(primary)) return primary;
+        return evaluateArithmeticExpression(args[1], sheetData, workbook, sheetKey, visited, memo);
+      }
+
+      if (fnName === "IF" && args.length >= 3) {
+        const condExpr = args[0];
+        const compMatch = condExpr.match(/^(.+?)(>=|<=|<>|!=|=|>|<)(.+)$/);
+        let condResult = false;
+        if (compMatch) {
+          const lhs = evaluateArithmeticExpression(compMatch[1], sheetData, workbook, sheetKey, visited, memo);
+          const rhs = evaluateArithmeticExpression(compMatch[3], sheetData, workbook, sheetKey, visited, memo);
+          const op = compMatch[2];
+          if (op === ">=") condResult = lhs >= rhs;
+          else if (op === "<=") condResult = lhs <= rhs;
+          else if (op === "<>" || op === "!=") condResult = lhs !== rhs;
+          else if (op === "=") condResult = lhs === rhs;
+          else if (op === ">") condResult = lhs > rhs;
+          else if (op === "<") condResult = lhs < rhs;
+        } else {
+          const v = evaluateArithmeticExpression(condExpr, sheetData, workbook, sheetKey, visited, memo);
+          condResult = Boolean(v) && !isNaN(v);
+        }
+        return evaluateArithmeticExpression(
+          condResult ? args[1] : args[2],
+          sheetData,
+          workbook,
+          sheetKey,
+          visited,
+          memo
+        );
+      }
+
+      return NaN;
+    }
+
+    // Same-sheet coordinate reference ($B$5 or B5)
+    const cleanToken = token.replace(/\$/g, "");
+    if (/^[A-Za-z]{1,3}\d+$/.test(cleanToken)) {
+      return resolveCellNumericValue(sheetData, cleanToken, workbook, sheetKey, visited, memo);
+    }
+
+    return NaN;
+  };
+
+  const result = parseComparisonOrExpr();
+  skipWs();
+  if (pos < len) return NaN;
+  return result;
+}
+
+function evaluateExcelFormulaInternal(
+  formula: string,
+  sheetData: Record<string, ExcelCellData>,
+  workbook?: ExcelWorkbookModel,
+  sheetKey = "__active__",
+  visited: Set<string> = new Set(),
+  memo?: Map<string, number | string>
+): number | string {
+  if (!formula.startsWith("=")) return formula;
+  const expr = formula.slice(1).trim();
+  if (!expr) return "";
+
+  // Direct cross-sheet reference: ='Sheet Name'!$B$5 or =SheetName!$B$5
+  const crossRefMatch = expr.match(/^'?([^'!]+)'?!\$?([A-Za-z]{1,3})\$?(\d+)$/);
+  if (crossRefMatch && workbook) {
+    const matchedKey = findWorkbookSheetKey(workbook, crossRefMatch[1]);
+    const targetCoord = `${crossRefMatch[2].toUpperCase()}${crossRefMatch[3]}`;
+    if (matchedKey && workbook[matchedKey]) {
+      const scalar = resolveCellScalarValue(
+        workbook[matchedKey].data,
+        targetCoord,
+        workbook,
+        matchedKey,
+        visited,
+        memo
+      );
+      if (scalar !== undefined) return scalar;
+    }
+  }
+
+  // Direct same-sheet reference: =$B$5 or =B5
+  const directRefMatch = expr.match(/^\$?([A-Za-z]{1,3})\$?(\d+)$/);
+  if (directRefMatch) {
+    const targetCoord = `${directRefMatch[1].toUpperCase()}${directRefMatch[2]}`;
+    const scalar = resolveCellScalarValue(sheetData, targetCoord, workbook, sheetKey, visited, memo);
+    if (scalar !== undefined) return scalar;
+  }
+
+  const numResult = evaluateArithmeticExpression(expr, sheetData, workbook, sheetKey, visited, memo);
+  if (!isNaN(numResult) && isFinite(numResult)) {
+    return Math.round(numResult * 1e6) / 1e6;
   }
 
   return formula;
+}
+
+/**
+ * Evaluates a spreadsheet formula string including:
+ *   "=SUM(B5:B9)", "=AVERAGE(B5:B9)", "=MIN(B5:B9)", "=MAX(B5:B9)", "=COUNT(B5:B9)",
+ *   cross-sheet refs ("=Assumptions!B5", "='Revenue Build'!C8"), ROUND/ABS/IF/IFERROR,
+ *   and nested multi-term arithmetic expressions across worksheets.
+ */
+export function evaluateExcelFormula(
+  formula: string,
+  sheetData: Record<string, ExcelCellData>,
+  workbook?: ExcelWorkbookModel
+): number | string {
+  return evaluateExcelFormulaInternal(formula, sheetData, workbook);
+}
+
+/**
+ * Recalculates every formula cell across all sheets in dependency-safe order
+ * using memoization + cycle protection so workbooks lacking cached formula results
+ * populate completely on upload or cell edit.
+ */
+export function recalculateWorkbookFormulas(workbook: ExcelWorkbookModel): ExcelWorkbookModel {
+  const memo = new Map<string, number | string>();
+  const visited = new Set<string>();
+  const nextWb: ExcelWorkbookModel = {};
+
+  for (const [sheetKey, sheet] of Object.entries(workbook)) {
+    const nextData: Record<string, ExcelCellData> = { ...sheet.data };
+    for (const [coord, cell] of Object.entries(sheet.data)) {
+      if (!cell || cell.mergedInto) continue;
+      if (cell.formula && cell.formula.trim().startsWith("=")) {
+        const computed = resolveCellScalarValue(
+          sheet.data,
+          coord,
+          workbook,
+          sheetKey,
+          visited,
+          memo
+        );
+        if (computed !== undefined && computed !== cell.formula) {
+          nextData[coord] = {
+            ...cell,
+            value: computed,
+          };
+        }
+      }
+    }
+    nextWb[sheetKey] = {
+      ...sheet,
+      data: nextData,
+    };
+  }
+
+  return nextWb;
+}
+
+/**
+ * Repairs legacy pre-merge cached uploaded workbooks (collapsing identical horizontal banner
+ * text into a single colSpan cell) and evaluates any uncached formula cells.
+ */
+export function normalizeWorkbookModel(workbook: ExcelWorkbookModel): ExcelWorkbookModel {
+  let repaired = false;
+  const cleanedWb: ExcelWorkbookModel = {};
+
+  for (const [sheetKey, sheet] of Object.entries(workbook)) {
+    const cols = Array.isArray(sheet.columns) && sheet.columns.length > 0 ? sheet.columns : [];
+    const nextData: Record<string, ExcelCellData> = { ...sheet.data };
+
+    if (cols.length >= 4) {
+      for (let r = 1; r <= Math.min(sheet.rowCount || 30, 12); r++) {
+        const firstCoord = `${cols[0]}${r}`;
+        const firstCell = nextData[firstCoord];
+        if (!firstCell || firstCell.colSpan || firstCell.mergedInto) continue;
+        const text = typeof firstCell.value === "string" ? firstCell.value.trim() : "";
+        if (!text || text.length < 4) continue;
+
+        let matchCount = 1;
+        for (let c = 1; c < cols.length; c++) {
+          const sibling = nextData[`${cols[c]}${r}`];
+          if (
+            sibling &&
+            !sibling.mergedInto &&
+            !sibling.formula &&
+            typeof sibling.value === "string" &&
+            sibling.value.trim() === text
+          ) {
+            matchCount++;
+          } else {
+            break;
+          }
+        }
+
+        if (matchCount >= 4) {
+          repaired = true;
+          nextData[firstCoord] = { ...firstCell, colSpan: matchCount };
+          for (let c = 1; c < matchCount; c++) {
+            nextData[`${cols[c]}${r}`] = { value: "", mergedInto: firstCoord };
+          }
+        }
+      }
+    }
+
+    cleanedWb[sheetKey] = {
+      ...sheet,
+      data: nextData,
+    };
+  }
+
+  const hasUncachedFormula = Object.values(cleanedWb).some((sheet) =>
+    Object.values(sheet.data).some(
+      (cell) =>
+        cell?.formula &&
+        cell.formula.trim().startsWith("=") &&
+        (cell.value === "" || cell.value == null || cell.value === "—")
+    )
+  );
+
+  if (hasUncachedFormula || repaired) {
+    return recalculateWorkbookFormulas(cleanedWb);
+  }
+  return cleanedWb;
+}
+
+/**
+ * Builds a version-scoped workbook ("v1", "v2", "v3") so switching between model versions
+ * renders distinct repository models isolated from separately uploaded custom Excel files.
+ */
+export function generateVersionedExcelWorkbook(
+  tickerInput: string,
+  versionTag?: string
+): ExcelWorkbookModel {
+  const norm = normalizeWorkbookVersionKey(versionTag);
+  const wb = generateCompanyExcelWorkbook(tickerInput);
+  if (norm !== "v1" && norm !== "v3") return wb;
+
+  const cloned: ExcelWorkbookModel = {};
+  for (const [k, s] of Object.entries(wb)) {
+    cloned[k] = {
+      ...s,
+      columnHeaders: { ...s.columnHeaders },
+      data: Object.fromEntries(
+        Object.entries(s.data).map(([coord, cell]) => [coord, { ...cell }])
+      ),
+    };
+  }
+
+  const pnl = cloned["P&L"];
+  const assumptions = cloned["Assumptions"];
+
+  if (norm === "v1") {
+    if (pnl?.data?.A1 && typeof pnl.data.A1.value === "string") {
+      pnl.data.A1.value = `${pnl.data.A1.value} [V1 BASELINE]`;
+    }
+    if (assumptions) {
+      assumptions.columnHeaders = {
+        ...assumptions.columnHeaders,
+        B: "v1 Baseline",
+        C: "v1 Conservative",
+      };
+    }
+  } else if (norm === "v3") {
+    if (pnl?.data?.A1 && typeof pnl.data.A1.value === "string") {
+      pnl.data.A1.value = `${pnl.data.A1.value} [V3 CALIBRATED]`;
+    }
+    if (assumptions) {
+      assumptions.columnHeaders = {
+        ...assumptions.columnHeaders,
+        B: "v2 Prior",
+        C: "v3 Calibrated",
+      };
+    }
+  }
+
+  return cloned;
 }
 
 /**

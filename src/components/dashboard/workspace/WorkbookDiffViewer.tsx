@@ -1833,7 +1833,12 @@ export function WorkbookDiffViewer({
 
   // Selected target version (e.g. "v3", "v2", "v1")
   const defaultTarget = useMemo(() => {
-    if (selectedVersion && selectedVersion !== "diff") {
+    if (
+      selectedVersion &&
+      selectedVersion !== "diff" &&
+      selectedVersion !== "compare" &&
+      selectedVersion !== "custom"
+    ) {
       const clean = selectedVersion.toLowerCase();
       if (workspaceVersions.some((v) => v.versionTag.toLowerCase() === clean)) {
         return clean;
@@ -1917,18 +1922,30 @@ export function WorkbookDiffViewer({
 
   // Primary Workspace View: "excel_grid" (real multi-column modeling) vs "diff_review" (side-by-side reconciliation PR review)
   const [workbookMode, setWorkbookMode] = useState<"excel_grid" | "diff_review">(
-    (selectedVersion && selectedVersion !== "diff") || defaultWorkbookMode === "diff"
+    selectedVersion === "compare" || ((!selectedVersion || selectedVersion === "diff") && defaultWorkbookMode === "diff")
       ? "diff_review"
       : "excel_grid"
   );
+  const [gridVersion, setGridVersion] = useState<string>(
+    selectedVersion === "custom" ? "custom" : defaultTarget
+  );
 
   useEffect(() => {
-    if (selectedVersion && selectedVersion !== "diff") {
+    if (selectedVersion === "compare") {
       setWorkbookMode("diff_review");
+    } else if (selectedVersion && selectedVersion !== "diff") {
+      setWorkbookMode("excel_grid");
+      setGridVersion(selectedVersion.toLowerCase());
     } else if (defaultWorkbookMode) {
       setWorkbookMode(defaultWorkbookMode === "diff" ? "diff_review" : "excel_grid");
     }
   }, [defaultWorkbookMode, selectedVersion]);
+
+  useEffect(() => {
+    if (selectedVersion !== "custom") {
+      setGridVersion(targetVersion);
+    }
+  }, [targetVersion, selectedVersion]);
 
   const [diffMode, setDiffMode] = useState<string>("diff");
 
@@ -2804,11 +2821,15 @@ export function WorkbookDiffViewer({
           ticker={ticker}
           companyName={companyName}
           selectedSheet={activeSheet}
-          selectedVersion={targetVersion}
-          activeVersion={targetVersion}
+          selectedVersion={gridVersion}
+          activeVersion={gridVersion}
           onSelectVersion={(v) => {
-            setTargetVersion(v);
-            setDiffMode(v);
+            const norm = v.toLowerCase();
+            setGridVersion(norm);
+            if (norm !== "custom") {
+              setTargetVersion(norm);
+              setDiffMode(norm);
+            }
           }}
           onSelectSheet={(s) => {
             const mapped = s === "Income Statement" ? "P&L" : s;

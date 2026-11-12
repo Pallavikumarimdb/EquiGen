@@ -47,7 +47,7 @@ describe("Excel Upload Parser & Grid Validation", () => {
       formula: "=B2*1.05",
     });
     expect(gridModel["Assumptions"].data["D2"]).toMatchObject({
-      value: "",
+      value: 0.014,
       formula: "=C2-B2",
     });
 

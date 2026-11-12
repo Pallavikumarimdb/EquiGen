@@ -86,11 +86,16 @@ function parseVersionFromNodeId(nodeId: string | null): string {
   if (!nodeId) return "diff";
   const match = nodeId.match(/-v(\d+)/i);
   if (match) return `v${match[1]}`;
+  if (nodeId.includes("-sheet-") || nodeId.includes("-upload-") || nodeId.includes("-drop-")) {
+    return "custom";
+  }
   return "diff";
 }
 
 function parseSheetFromNodeId(nodeId: string | null): string | undefined {
   if (!nodeId) return undefined;
+  const customSheetMatch = nodeId.match(/-sheet-(.+)$/);
+  if (customSheetMatch) return customSheetMatch[1];
   if (nodeId.endsWith("-pl")) return "P&L";
   if (nodeId.endsWith("-bs")) return "Balance Sheet";
   if (nodeId.endsWith("-cf")) return "Cash Flow";
@@ -383,15 +388,36 @@ function CompanyWorkspace({
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(
     () => getWorkspaceConfig(ticker).defaultSidebarOpen
   );
+  const [sidebarWidth, setSidebarWidth] = useState<number>(260);
+  const resizingSidebarRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [workbookReloadKey, setWorkbookReloadKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
     name: string;
     kind: "filing" | "doc";
+    initialEditMode?: boolean;
   } | null>(null);
   const [selectedCellTarget, setSelectedCellTarget] = useState<{ cellRef: string; sheet?: string } | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!resizingSidebarRef.current) return;
+      const { startX, startWidth } = resizingSidebarRef.current;
+      const next = Math.max(210, Math.min(440, Math.round(startWidth + (e.clientX - startX))));
+      setSidebarWidth(next);
+    };
+    const onUp = () => {
+      resizingSidebarRef.current = null;
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, []);
 
   // Embedded Copilot Drawer state
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
@@ -488,7 +514,7 @@ function CompanyWorkspace({
         setSelectedVersion(node.version);
       } else {
         const vMatch = node.id.match(/-v(\d+)/i);
-        setSelectedVersion(vMatch ? `v${vMatch[1]}` : "diff");
+        setSelectedVersion(vMatch ? `v${vMatch[1]}` : "custom");
       }
     } else if (node.kind === "filing" || node.kind === "doc") {
       setActiveDocument({ id: node.id, name: node.name, kind: node.kind });
@@ -579,7 +605,59 @@ function CompanyWorkspace({
         });
         setTreeCustomization(next);
       } catch (_e) {}
+    } else if (ext === "docx") {
+      try {
+        const { extractTextFromDocxArrayBuffer } = await import("../workspace/docxHelpers");
+        const extracted = await extractTextFromDocxArrayBuffer(await file.arrayBuffer());
+        if (extracted.trim()) {
+          const current = getWorkspaceTreeCustomization(ticker);
+          const next = saveWorkspaceTreeCustomization(ticker, {
+            customDocContents: {
+              ...current.customDocContents,
+              [nodeId]: extracted.slice(0, 50000),
+            },
+          });
+          setTreeCustomization(next);
+        }
+      } catch (_e) {}
     }
+  };
+
+  const handleSaveDocumentContent = (documentId: string, updatedContent: string) => {
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      customDocContents: {
+        ...current.customDocContents,
+        [documentId]: updatedContent.slice(0, 50000),
+      },
+    });
+    setTreeCustomization(next);
+  };
+
+  const handleCreateDoc = async (docName: string) => {
+    const newId = `${ticker}-doc-${Date.now()}`;
+    const { getDefaultDocumentMarkdown } = await import("../workspace/docxHelpers");
+    const starterMarkdown = getDefaultDocumentMarkdown(ticker, docName);
+    const newDocNode: FileTreeNode = {
+      id: newId,
+      name: docName,
+      kind: "doc",
+      isCustom: true,
+      added: true,
+    };
+
+    const current = getWorkspaceTreeCustomization(ticker);
+    const next = saveWorkspaceTreeCustomization(ticker, {
+      customFiles: [...current.customFiles, newDocNode],
+      customDocContents: {
+        ...current.customDocContents,
+        [newId]: starterMarkdown,
+      },
+    });
+    setTreeCustomization(next);
+    setActiveNodeId(newId);
+    setActiveDocument({ id: newId, name: docName, kind: "doc", initialEditMode: true });
+    setActiveSubTab("viewer");
   };
 
   const handleDropExternalFiles = async (targetFolderId: string, files: FileList | File[]) => {
@@ -617,6 +695,7 @@ function CompanyWorkspace({
           await persistUploadedExcelToWorkspace(ticker, file);
           setWorkbookReloadKey((k) => k + 1);
           setActiveNodeId(newId);
+          setSelectedVersion("custom");
           setActiveSubTab("workbook");
         } catch (err) {
           console.error("Failed to parse dropped excel:", err);
@@ -687,6 +766,7 @@ function CompanyWorkspace({
         await persistUploadedExcelToWorkspace(ticker, file);
         setWorkbookReloadKey((k) => k + 1);
         setActiveNodeId(newId);
+        setSelectedVersion("custom");
         setActiveSubTab("workbook");
       } catch (err) {
         console.error("Failed to parse uploaded excel:", err);
@@ -750,28 +830,41 @@ function CompanyWorkspace({
         className="hidden"
       />
 
-      {/* Left: file explorer (Collapsible) */}
+      {/* Left: file explorer (Collapsible + Resizable) */}
       {isSidebarOpen && (
-        <WorkspaceFileSidebar
-          ticker={ticker}
-          companyName={name}
-          tree={tree}
-          activeNodeId={activeNodeId}
-          onSelectNode={handleSelectNode}
-          onCompareVersions={() => {
-            setActiveNodeId(null);
-            setSelectedVersion("diff");
-            setActiveSubTab("workbook");
-          }}
-          onAddNote={() => setActiveSubTab("notes")}
-          onUploadFile={() => uploadInputRef.current?.click()}
-          onCreateFolder={handleCreateFolder}
-          onReplaceFile={handleReplaceFile}
-          onRenameNode={handleRenameNode}
-          onDeleteNode={handleDeleteNode}
-          onMoveNode={handleMoveNode}
-          onDropExternalFiles={handleDropExternalFiles}
-        />
+        <>
+          <WorkspaceFileSidebar
+            ticker={ticker}
+            companyName={name}
+            tree={tree}
+            activeNodeId={activeNodeId}
+            widthPx={sidebarWidth}
+            onSelectNode={handleSelectNode}
+            onCompareVersions={() => {
+              setActiveNodeId(null);
+              setSelectedVersion("compare");
+              setActiveSubTab("workbook");
+            }}
+            onAddNote={() => setActiveSubTab("notes")}
+            onUploadFile={() => uploadInputRef.current?.click()}
+            onCreateDoc={handleCreateDoc}
+            onCreateFolder={handleCreateFolder}
+            onReplaceFile={handleReplaceFile}
+            onRenameNode={handleRenameNode}
+            onDeleteNode={handleDeleteNode}
+            onMoveNode={handleMoveNode}
+            onDropExternalFiles={handleDropExternalFiles}
+          />
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              resizingSidebarRef.current = { startX: e.clientX, startWidth: sidebarWidth };
+            }}
+            onDoubleClick={() => setSidebarWidth(260)}
+            title="Drag to resize Explorer sidebar · Double-click to reset width"
+            className="w-1 shrink-0 cursor-col-resize bg-[#2E2B27] hover:bg-indigo-500 transition-colors"
+          />
+        </>
       )}
 
       {/* Right: sub-tab content */}
@@ -929,6 +1022,8 @@ function CompanyWorkspace({
               documentId={activeDocument.id}
               documentName={activeDocument.name}
               customContent={treeCustomization.customDocContents[activeDocument.id]}
+              initialEditMode={activeDocument.initialEditMode}
+              onSaveContent={handleSaveDocumentContent}
               onClose={() => {
                 setActiveDocument(null);
                 setActiveSubTab("workbook");
