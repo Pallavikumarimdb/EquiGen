@@ -30,6 +30,7 @@ import { ChangeLogTimeline } from "../workspace/ChangeLogTimeline";
 import { WorkspaceDocumentViewer } from "../workspace/WorkspaceDocumentViewer";
 import { WorkspaceCopilotDrawer } from "../workspace/WorkspaceCopilotDrawer";
 import { WorkspaceCustomizeModal } from "../workspace/WorkspaceCustomizeModal";
+import { ModelWorkspaceView } from "../models/ModelWorkspaceView";
 import {
   getWorkspaceFileTree,
   getWorkspaceConfig,
@@ -44,6 +45,8 @@ import {
   updateWorkspaceNote,
   deleteWorkspaceNote,
   getWorkspaceChangelog,
+  syncWorkspaceVersionsFromServer,
+  syncWorkspaceChangelogFromServer,
   SECTOR_TEMPLATE_DEFINITIONS,
   type WorkspaceConfig,
   type WorkspaceNote,
@@ -78,10 +81,11 @@ function getTickerColor(ticker: string): string {
 
 // ─── Sub-tab types ────────────────────────────────────────────────────────────
 
-type SubTab = "workbook" | "changelog" | "notes" | "viewer";
+type SubTab = "workbook" | "proposals" | "changelog" | "notes" | "viewer";
 
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: "workbook", label: "Workbook" },
+  { id: "proposals", label: "Model Changes (V3)" },
   { id: "changelog", label: "Change Log" },
   { id: "notes", label: "Notes" },
 ];
@@ -457,7 +461,12 @@ function CompanyWorkspace({
 
   // Keep live workspace telemetry synced with sub-tab changes (workbook / document / changelog / notes)
   useEffect(() => {
-    const telemetryTab = activeSubTab === "viewer" ? "document" : activeSubTab;
+    const telemetryTab =
+      activeSubTab === "viewer"
+        ? "document"
+        : activeSubTab === "proposals"
+          ? "workbook"
+          : activeSubTab;
     updateLiveWorkspaceTelemetry(ticker, {
       activeSubTab: telemetryTab,
     });
@@ -499,6 +508,13 @@ function CompanyWorkspace({
       setTreeCustomization(getWorkspaceTreeCustomization(ticker));
       setWorkbookReloadKey((k) => k + 1);
     };
+
+    // Reconcile model versions and changelogs from persistent server
+    syncWorkspaceVersionsFromServer(ticker).then(() => {
+      syncAll();
+    }).catch(() => {});
+    syncWorkspaceChangelogFromServer(ticker).catch(() => {});
+
     const handleWorkspaceUpdate = (e: Event) => {
       const custom = e as CustomEvent<{ ticker?: string }>;
       if (!custom.detail?.ticker || custom.detail.ticker.toUpperCase() === ticker.toUpperCase()) {
@@ -1058,6 +1074,15 @@ function CompanyWorkspace({
                 </div>
               </div>
             )
+          )}
+          {activeSubTab === "proposals" && (
+            <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden">
+              <ModelWorkspaceView
+                initialTicker={ticker}
+                initialCompanyName={name}
+                embedded={true}
+              />
+            </div>
           )}
           {activeSubTab === "viewer" && activeDocument && (
             <WorkspaceDocumentViewer

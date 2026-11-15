@@ -145,3 +145,54 @@ export function gateValuationForEntity(
     allowsWorkingCapitalCycle: c.classification === "non_financial_operating" || c.classification === "conglomerate",
   };
 }
+
+export interface ValuationSanityCheckResult {
+  isSanityTriggered: boolean;
+  divergencePct: number | null;
+  ratingAllowed: boolean;
+  modelImpliedLabel: string;
+  sanityWarning?: string;
+}
+
+/**
+ * Institutional Valuation Sanity Gate (planv2.md V2-V3)
+ *
+ * If the model-implied target price diverges from current market price by more than 50%,
+ * an automated buy/sell rating is prohibited. The output is labeled strictly as
+ * 'model-implied value', and a prominent sanity warning is surfaced until confirmed by an analyst.
+ */
+export function evaluateValuationSanity(
+  currentPrice: number | null | undefined,
+  targetPrice: number | null | undefined,
+  thresholdPct = 50
+): ValuationSanityCheckResult {
+  if (currentPrice == null || targetPrice == null || currentPrice <= 0 || targetPrice <= 0) {
+    return {
+      isSanityTriggered: false,
+      divergencePct: null,
+      ratingAllowed: false,
+      modelImpliedLabel: "Valuation Not Available",
+      sanityWarning: "Target price or current market price is unavailable.",
+    };
+  }
+
+  const divergencePct = Number((((targetPrice - currentPrice) / currentPrice) * 100).toFixed(2));
+  const absDivergence = Math.abs(divergencePct);
+
+  if (absDivergence > thresholdPct) {
+    return {
+      isSanityTriggered: true,
+      divergencePct,
+      ratingAllowed: false,
+      modelImpliedLabel: `Model-Implied Target (₹${targetPrice})`,
+      sanityWarning: `Model sanity warning: Implied target price (₹${targetPrice}) diverges by ${absDivergence.toFixed(1)}% from current market price (₹${currentPrice}). Automated rating suspended pending analyst manual assumption review.`,
+    };
+  }
+
+  return {
+    isSanityTriggered: false,
+    divergencePct,
+    ratingAllowed: true,
+    modelImpliedLabel: `Target Price: ₹${targetPrice}`,
+  };
+}

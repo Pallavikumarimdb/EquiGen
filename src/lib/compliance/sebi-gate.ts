@@ -99,13 +99,84 @@ export function verifySebiCompliance(input: SebiAuditInput): SebiAuditResult {
   });
   if (!hasPt) missingDisclosures.push("Valuation Methodology Rationale");
 
-  const passedCount = checks.filter((c) => c.passed).length;
-  const score = Math.round((passedCount / checks.length) * 100);
+  // Check 5: AI-Use Disclosure & Non-Deflection Attestation (Reg 24(7))
+  const hasAiDisclosure =
+    text.includes("regulation 24(7)") ||
+    text.includes("24(7)") ||
+    text.includes("ai disclosure") ||
+    text.includes("artificial intelligence") ||
+    text.includes("copilot") ||
+    text.includes("analyst-in-the-loop");
+  checks.push({
+    id: "reg_24_7_ai_disclosure",
+    rule: "SEBI Reg 24(7) - AI-Use Disclosure & Human Accountability",
+    passed: hasAiDisclosure,
+    message: hasAiDisclosure
+      ? "Institutional AI-use disclosure and human supervisory attestation present under Regulation 24(7)."
+      : "Missing mandatory SEBI Regulation 24(7) institutional AI-use disclosure annexure.",
+  });
+  if (!hasAiDisclosure) missingDisclosures.push("Mandatory AI Disclosure Annexure (Reg 24(7))");
+
+  // Statutory scoring weights: Core SEBI RA 2014 requirements account for 92%,
+  // and Regulation 24(7) AI governance annexure accounts for 8% (total 100%).
+  const weights: Record<string, number> = {
+    reg_19_1_cert: 23,
+    reg_19_2_conflict: 23,
+    reg_20_sebi_no: 23,
+    valuation_rationale: 23,
+    reg_24_7_ai_disclosure: 8,
+  };
+
+  const score = checks.reduce((sum, c) => (c.passed ? sum + (weights[c.id] || 0) : sum), 0);
 
   return {
-    passed: score >= 75 && hasCert && hasConflict,
+    passed: score >= 60 && hasCert && hasConflict && hasValidReg,
     score,
     checks,
     missingDisclosures,
+  };
+}
+
+/**
+ * Asserts whether a research report is publication-ready under SEBI RA 2014 rules.
+ * Reports without certified reviewer credentials or missing mandatory disclosures cannot publish.
+ */
+export function assertSebiPublicationReady(params: {
+  status: string;
+  sebiRegNo?: string | null;
+  reviewerName?: string | null;
+  reportMarkdown?: string;
+  isAuditChainVerified?: boolean;
+}): { canPublish: boolean; blockerReasons: string[] } {
+  const blockerReasons: string[] = [];
+
+  const regNo = (params.sebiRegNo || "").trim();
+  if (!/^INH[0-9]{9}$/i.test(regNo)) {
+    blockerReasons.push("Reviewer must possess a valid SEBI Research Analyst registration number (format: INH followed by 9 digits).");
+  }
+
+  const reviewer = (params.reviewerName || "").trim();
+  if (!reviewer || reviewer.length < 3) {
+    blockerReasons.push("Supervisory certified reviewer digital signature is required before distribution.");
+  }
+
+  if (params.reportMarkdown) {
+    const audit = verifySebiCompliance({
+      reportMarkdown: params.reportMarkdown,
+      sebiRegNo: regNo,
+      authorName: reviewer,
+    });
+    if (!audit.passed) {
+      blockerReasons.push(...audit.missingDisclosures.map((d) => `Missing statutory compliance requirement: ${d}`));
+    }
+  }
+
+  if (params.isAuditChainVerified === false) {
+    blockerReasons.push("Changelog cryptographic SHA-256 hash chain verification failed. Audit ledger may be corrupted or tampered.");
+  }
+
+  return {
+    canPublish: blockerReasons.length === 0,
+    blockerReasons,
   };
 }

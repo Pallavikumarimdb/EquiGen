@@ -701,6 +701,26 @@ ${params.changes.map((c) => `- **${c.metric}** (${c.sheet}): ${c.oldValue} → $
   if (typeof window === "undefined") {
     memoryVersionStore[cleanTicker] = updatedVersions;
     memoryChangelogStore[cleanTicker] = updatedEvents;
+    if (typeof fetch === "function") {
+      fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          versionTag,
+          title: params.title,
+          targetPrice: newTP,
+          priorTargetPrice: priorTP,
+          wacc: params.wacc,
+          summary: params.summary,
+          changes: params.changes,
+        }),
+      }).catch(() => {});
+      fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}/changelog`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "record", event: newEvent }),
+      }).catch(() => {});
+    }
     return { version: newVersion, changelogEvent: newEvent };
   }
 
@@ -1027,7 +1047,7 @@ export async function syncWorkspaceChangelogFromServer(
 ): Promise<ChangeEventItem[]> {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
   const localEvents = getWorkspaceChangelog(cleanTicker);
-  if (typeof window === "undefined" || typeof fetch !== "function") {
+  if (typeof fetch !== "function") {
     return localEvents;
   }
 
@@ -1065,6 +1085,96 @@ export async function syncWorkspaceChangelogFromServer(
     return merged;
   } catch {
     return localEvents;
+  }
+}
+
+/**
+ * Fetches server-persisted model versions from PostgreSQL Prisma and merges cleanly with local cache.
+ */
+export async function syncWorkspaceVersionsFromServer(
+  ticker: string
+): Promise<WorkspaceVersion[]> {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const localVersions = getWorkspaceVersions(cleanTicker);
+  if (typeof fetch !== "function") {
+    return localVersions;
+  }
+
+  try {
+    const res = await fetch(`/api/workspace/${encodeURIComponent(cleanTicker)}`);
+    if (!res.ok) return localVersions;
+    const data = (await res.json()) as {
+      versions?: Array<{
+        id: string;
+        versionTag: string;
+        versionNumber: number;
+        title: string;
+        author: string;
+        status: string;
+        targetPrice?: number | null;
+        wacc?: number | null;
+        recordHash?: string | null;
+        previousHash?: string | null;
+        createdAt: string;
+      }>;
+    };
+
+    if (!Array.isArray(data.versions) || data.versions.length === 0) {
+      return localVersions;
+    }
+
+    const byTag = new Map<string, WorkspaceVersion>();
+    for (const v of localVersions) {
+      byTag.set(v.versionTag.toLowerCase(), v);
+    }
+
+    for (const sv of data.versions) {
+      const tagKey = sv.versionTag.toLowerCase();
+      const mapped: WorkspaceVersion = {
+        id: sv.id,
+        versionTag: sv.versionTag,
+        versionNumber: sv.versionNumber,
+        fileName: `${cleanTicker}_Model_${sv.versionTag}.xlsx`,
+        title: sv.title,
+        author: sv.author,
+        status: (sv.status as WorkspaceVersion["status"]) || "committed",
+        targetPrice: sv.targetPrice != null ? sv.targetPrice : undefined,
+        wacc: sv.wacc != null ? sv.wacc : undefined,
+        createdAt: sv.createdAt,
+        recordHash: sv.recordHash || undefined,
+        previousHash: sv.previousHash || undefined,
+      };
+
+      if (!byTag.has(tagKey)) {
+        byTag.set(tagKey, mapped);
+      } else {
+        const existing = byTag.get(tagKey)!;
+        byTag.set(tagKey, {
+          ...mapped,
+          changes: existing.changes || mapped.changes,
+          summary: existing.summary || mapped.summary,
+        });
+      }
+    }
+
+    const merged = Array.from(byTag.values()).sort((a, b) => a.versionNumber - b.versionNumber);
+
+    memoryVersionStore[cleanTicker] = merged;
+    try {
+      localStorage.setItem(`equigen_model_versions_${cleanTicker}`, JSON.stringify(merged));
+    } catch {}
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("equigen:model-versions-updated", {
+          detail: { ticker: cleanTicker, versions: merged },
+        })
+      );
+    }
+
+    return merged;
+  } catch {
+    return localVersions;
   }
 }
 

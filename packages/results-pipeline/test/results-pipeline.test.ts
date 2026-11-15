@@ -179,4 +179,22 @@ describe("EquiGen V3: @equigen/results-pipeline Core Test Suite", () => {
     expect(UnitNormalizer.toCrores(50000, "Thousand")).toBe(5); // 50,000 Thousand = 5 Crore
     expect(UnitNormalizer.toCrores(254623, "Crore")).toBe(254623);
   });
+
+  it("Unit Normalizer: Detects Lakhs vs Crores magnitude mismatches against baseline", () => {
+    // Case 1: Extracted figure is 5,000,000 when baseline is 50,000 (100x mismatch)
+    const mismatch1 = UnitNormalizer.detectUnitMagnitudeMismatch(5000000, 50000);
+    expect(mismatch1.hasMismatch).toBe(true);
+    expect(mismatch1.suggestedCorrection).toBe("Lakh");
+    expect(mismatch1.reason).toContain("table likely reported in ₹ Lakhs");
+
+    // Case 2: Extracted figure is 500 when baseline is 50,000 (0.01x mismatch)
+    const mismatch2 = UnitNormalizer.detectUnitMagnitudeMismatch(500, 50000);
+    expect(mismatch2.hasMismatch).toBe(true);
+    expect(mismatch2.suggestedCorrection).toBe("Crore");
+    expect(mismatch2.reason).toContain("table likely reported in ₹ Crores");
+
+    // Case 3: Legitimate quarterly variation (e.g. 54,000 vs 50,000)
+    const normal = UnitNormalizer.detectUnitMagnitudeMismatch(54000, 50000);
+    expect(normal.hasMismatch).toBe(false);
+  });
 });

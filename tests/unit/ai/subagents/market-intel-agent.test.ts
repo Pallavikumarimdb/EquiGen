@@ -24,6 +24,10 @@ vi.mock("@/lib/ai/tools/bse-financial-data-tool", () => ({
   })),
 }));
 
+vi.mock("@/lib/ai/tools/screener-scrape-tool", () => ({
+  fetchScreenerProfile: vi.fn().mockRejectedValue(new Error("Network disabled in unit test")),
+}));
+
 vi.mock("@/lib/ai/tools/yahoo-financials-tool", () => ({
   fetchYahooFinancials: vi.fn(),
 }));

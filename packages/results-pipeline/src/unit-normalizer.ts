@@ -59,4 +59,39 @@ export class UnitNormalizer {
       errors,
     };
   }
+
+  /**
+   * Detects probable Lakhs vs. Crores unit mismatches when compared against
+   * a known baseline or prior quarter reference figure.
+   */
+  public static detectUnitMagnitudeMismatch(
+    extractedValue: number,
+    baselineValue: number
+  ): { hasMismatch: boolean; suggestedCorrection?: FinancialUnit; reason?: string } {
+    if (baselineValue <= 0 || extractedValue <= 0) {
+      return { hasMismatch: false };
+    }
+
+    const ratio = extractedValue / baselineValue;
+
+    // Extracted is ~100x baseline (e.g. 5,000,000 Lakhs read as Crores)
+    if (ratio >= 70 && ratio <= 130) {
+      return {
+        hasMismatch: true,
+        suggestedCorrection: "Lakh",
+        reason: `Extracted figure (${extractedValue}) is ~${Math.round(ratio)}x baseline (${baselineValue}). Filing table likely reported in ₹ Lakhs, not ₹ Crores.`,
+      };
+    }
+
+    // Extracted is ~0.01x baseline
+    if (ratio >= 0.007 && ratio <= 0.014) {
+      return {
+        hasMismatch: true,
+        suggestedCorrection: "Crore",
+        reason: `Extracted figure (${extractedValue}) is ~${ratio.toFixed(4)}x baseline (${baselineValue}). Filing table likely reported in ₹ Crores, not ₹ Lakhs.`,
+      };
+    }
+
+    return { hasMismatch: false };
+  }
 }
