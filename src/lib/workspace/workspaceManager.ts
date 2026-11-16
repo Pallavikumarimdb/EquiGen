@@ -327,6 +327,68 @@ const SEED_CHANGELOGS: Record<string, ChangeEventItem[]> = {
       },
     },
   ],
+  NESTLEIND: [
+    {
+      id: "cl-nestleind-v2",
+      versionTag: "v2.0",
+      date: "Oct 25, 2025 · 16:42 IST",
+      title: "Q2FY26 Financial Results Model Recalibration",
+      trigger: {
+        type: "filing",
+        source: "BSE Filing: Q2FY26 Financial Results & Management Commentary",
+        filingRef: "BSE-500790-Q2FY26-A",
+        exchange: "BSE/NSE",
+      },
+      actor: {
+        name: "Vikram Malhotra",
+        role: "Lead Equity Research Analyst",
+        sebiRegNo: "INH000084321",
+      },
+      recordHash: "c4f8092be543918a2094cbe8719265438be29d10842bfd210543e8a71926c4f7",
+      previousHash: "8f4810061e5bb8be53556488d927d3b5b5c904fa4b0cb901618f3a38cb5d6e32",
+      isVerifiedChain: true,
+      changes: [
+        {
+          cellId: "Assumptions!B2",
+          metric: "Domestic Sales Growth (YoY)",
+          sheet: "Assumptions",
+          oldValue: "3.2%",
+          newValue: "4.5%",
+          delta: "+130 bps",
+          isNegative: false,
+          reason: "Volume recovery in prepared dishes and sustained outperformance of out-of-home beverage vending solutions.",
+          citation: "NESTLEIND_Q2FY26_Results.pdf, Page 3",
+        },
+        {
+          cellId: "Assumptions!B3",
+          metric: "Cocoa & Coffee Input Cost Pressure (% Margin Impact)",
+          sheet: "Assumptions",
+          oldValue: "-180 bps",
+          newValue: "-130 bps",
+          delta: "+50 bps",
+          isNegative: false,
+          reason: "Forward hedging contracts and packaging material deflation offset elevated global commodity prices.",
+          citation: "NESTLEIND_Q2FY26_Results.pdf, Page 4",
+        },
+        {
+          cellId: "Assumptions!B4",
+          metric: "RURBAN Village Direct Coverage",
+          sheet: "Assumptions",
+          oldValue: "190,000",
+          newValue: "205,000",
+          delta: "+15,000 villages",
+          isNegative: false,
+          reason: "Aggressive rural distribution expansion unlocking incremental market penetration for core packs.",
+          citation: "NESTLEIND_Q2FY26_Results.pdf, Page 6",
+        },
+      ],
+      valuationImpact: {
+        priorTP: "₹2,240",
+        newTP: "₹2,580",
+        deltaPct: "+15.18%",
+      },
+    },
+  ],
 };
 
 // ─── Version Retrieval & Creation ─────────────────────────────────────────────

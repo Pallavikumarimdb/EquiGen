@@ -38,6 +38,8 @@ const COMMON_EQUITY_MAP: Record<string, { ticker: string; bseCode?: string; name
   SUZLON: { ticker: "SUZLON", bseCode: "532667", name: "Suzlon Energy Limited", isDualListed: true },
   ZOMATO: { ticker: "ZOMATO", bseCode: "543320", name: "Zomato Limited", isDualListed: true },
   PAYTM: { ticker: "PAYTM", bseCode: "543396", name: "One97 Communications Limited", isDualListed: true },
+  NESTLEIND: { ticker: "NESTLEIND", bseCode: "500790", name: "Nestle India Limited", isDualListed: true },
+  NESTLE: { ticker: "NESTLEIND", bseCode: "500790", name: "Nestle India Limited", isDualListed: true },
 };
 
 // Known BSE-only scrip prefixes/patterns or symbols

@@ -1210,8 +1210,27 @@ export function WorkspaceView({
     const list: CompanyTabDef[] = [];
 
     coverageHistory.forEach((item) => {
-      const rawTicker = (item.reportData?.company?.ticker || item.companyName || "").trim().toUpperCase();
-      const ticker = rawTicker.replace(/[^a-zA-Z0-9]/g, "").slice(0, 10) || "TICKER";
+      let ticker = (item.reportData?.company?.ticker || "").trim().toUpperCase();
+      if (!ticker || ticker === "TICKER") {
+        const raw = (item.companyName || "").trim();
+        const lower = raw.toLowerCase();
+        if (lower.includes("nestle")) ticker = "NESTLEIND";
+        else if (lower.includes("reliance")) ticker = "RELIANCE";
+        else if (lower.includes("tata consultancy") || /\btcs\b/i.test(lower)) ticker = "TCS";
+        else if (lower.includes("infosys") || /\binfy\b/i.test(lower)) ticker = "INFY";
+        else if (lower.includes("bharti") || lower.includes("airtel")) ticker = "BHARTIARTL";
+        else if (lower.includes("hdfc")) ticker = "HDFCBANK";
+        else if (lower.includes("icici")) ticker = "ICICIBANK";
+        else if (lower.includes("state bank") || /\bsbi\b/i.test(lower)) ticker = "SBIN";
+        else if (lower.includes("larsen") || lower.includes("toubro")) ticker = "LT";
+        else {
+          ticker = raw
+            .replace(/\b(limited|ltd|pvt|private|corporation|inc|corp|india)\b/gi, "")
+            .replace(/[^a-zA-Z0-9]/g, "")
+            .toUpperCase()
+            .slice(0, 10) || "TICKER";
+        }
+      }
       if (!seen.has(ticker)) {
         seen.add(ticker);
         list.push({
@@ -1249,11 +1268,20 @@ export function WorkspaceView({
       if (!ticker) return;
       closedTickersRef.current.delete(ticker);
       setOpenTabs((prev) => {
-        const existing = prev.find((t) => t.ticker === ticker);
-        if (existing) return prev;
+        // Clean out any stale tab that had this same company name under a wrong/mismatched ticker (e.g. LT for Nestle)
+        const cleaned = name
+          ? prev.filter((t) => t.ticker === ticker || (t.name && t.name.toLowerCase() !== name.toLowerCase()))
+          : prev;
+        const existing = cleaned.find((t) => t.ticker === ticker);
+        if (existing) {
+          if (name && existing.name !== name) {
+            return cleaned.map((t) => (t.ticker === ticker ? { ...t, name } : t));
+          }
+          return cleaned;
+        }
         const matchingCoverage = coverageTabs.find((t) => t.ticker === ticker);
         return [
-          ...prev,
+          ...cleaned,
           matchingCoverage || {
             ticker,
             name: name || `${ticker} Ltd.`,
@@ -1279,8 +1307,17 @@ export function WorkspaceView({
       closedTickersRef.current.delete(initialTicker);
 
       setOpenTabs((prev) => {
-        const existing = prev.find((t) => t.ticker === initialTicker);
-        if (existing) return prev;
+        // Clean out any stale tab that had this same company name under a wrong/mismatched ticker
+        const cleaned = initialCompanyName
+          ? prev.filter((t) => t.ticker === initialTicker || (t.name && t.name.toLowerCase() !== initialCompanyName.toLowerCase()))
+          : prev;
+        const existing = cleaned.find((t) => t.ticker === initialTicker);
+        if (existing) {
+          if (initialCompanyName && existing.name !== initialCompanyName) {
+            return cleaned.map((t) => (t.ticker === initialTicker ? { ...t, name: initialCompanyName } : t));
+          }
+          return cleaned;
+        }
         const matchingCoverage = coverageTabs.find((t) => t.ticker === initialTicker);
         const newTab: CompanyTabDef = matchingCoverage || {
           ticker: initialTicker,
@@ -1288,7 +1325,7 @@ export function WorkspaceView({
           badge: "Active",
           colorClass: getTickerColor(initialTicker),
         };
-        return [newTab, ...prev];
+        return [newTab, ...cleaned];
       });
       setActiveTabTicker(initialTicker);
     }

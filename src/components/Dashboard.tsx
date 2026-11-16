@@ -1169,54 +1169,128 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       ZOMATO: { ticker: "ZOMATO", name: "Zomato Limited" },
       TATAPOWER: { ticker: "TATAPOWER", name: "Tata Power Company Limited" },
       DMART: { ticker: "DMART", name: "Avenue Supermarts Limited (DMart)" },
+      NESTLEIND: { ticker: "NESTLEIND", name: "Nestle India Limited" },
+      TATAMOTORS: { ticker: "TATAMOTORS", name: "Tata Motors Limited" },
+      TATASTEEL: { ticker: "TATASTEEL", name: "Tata Steel Limited" },
+      KOTAKBANK: { ticker: "KOTAKBANK", name: "Kotak Mahindra Bank Limited" },
+      BAJFINANCE: { ticker: "BAJFINANCE", name: "Bajaj Finance Limited" },
+      HINDUNILVR: { ticker: "HINDUNILVR", name: "Hindustan Unilever Limited" },
+      SUNPHARMA: { ticker: "SUNPHARMA", name: "Sun Pharmaceutical Industries Limited" },
+      TITAN: { ticker: "TITAN", name: "Titan Company Limited" },
+      ASIANPAINT: { ticker: "ASIANPAINT", name: "Asian Paints Limited" },
+      WIPRO: { ticker: "WIPRO", name: "Wipro Limited" },
+      ULTRACEMCO: { ticker: "ULTRACEMCO", name: "UltraTech Cement Limited" },
     };
 
-    if (cleanTicker && TICKER_MAP[cleanTicker]) {
+    // 1. If cleanTicker is provided and valid, always honor it directly!
+    // Never let fuzzy company-name searches overwrite an explicitly provided ticker.
+    if (cleanTicker && cleanTicker !== "TICKER" && cleanTicker !== "UNDEFINED") {
+      const mapped = TICKER_MAP[cleanTicker];
       return {
-        ticker: TICKER_MAP[cleanTicker].ticker,
-        companyName: cleanCompany || TICKER_MAP[cleanTicker].name,
+        ticker: mapped ? mapped.ticker : cleanTicker,
+        companyName: cleanCompany || (mapped ? mapped.name : `${cleanTicker} Ltd.`),
       };
     }
 
+    // 2. Only if cleanTicker was missing or generic, resolve from company name
     if (cleanCompany) {
       const lower = cleanCompany.toLowerCase();
+
+      // Check full company names
       for (const entry of Object.values(TICKER_MAP)) {
-        if (
-          lower.includes(entry.name.toLowerCase()) ||
-          lower.includes(entry.ticker.toLowerCase()) ||
-          (entry.ticker === "BHARTIARTL" && lower.includes("airtel")) ||
-          (entry.ticker === "RELIANCE" && lower.includes("reliance")) ||
-          (entry.ticker === "TCS" && lower.includes("tata consultancy")) ||
-          (entry.ticker === "INFY" && lower.includes("infosys")) ||
-          (entry.ticker === "HDFCBANK" && lower.includes("hdfc"))
-        ) {
+        if (lower.includes(entry.name.toLowerCase())) {
           return {
             ticker: entry.ticker,
             companyName: cleanCompany.length > 3 ? cleanCompany : entry.name,
           };
         }
       }
-    }
 
-    if (cleanTicker && cleanTicker !== "TICKER") {
+      // Specific unambiguous company aliases (never do broad substring matching like lower.includes("lt"))
+      if (lower.includes("nestle")) {
+        return { ticker: "NESTLEIND", companyName: cleanCompany || "Nestle India Limited" };
+      }
+      if (lower.includes("reliance") || lower.includes("jio")) {
+        return { ticker: "RELIANCE", companyName: cleanCompany || "Reliance Industries Limited" };
+      }
+      if (lower.includes("tata consultancy") || /\btcs\b/i.test(lower)) {
+        return { ticker: "TCS", companyName: cleanCompany || "Tata Consultancy Services Limited" };
+      }
+      if (lower.includes("infosys") || /\binfy\b/i.test(lower)) {
+        return { ticker: "INFY", companyName: cleanCompany || "Infosys Limited" };
+      }
+      if (lower.includes("bharti") || lower.includes("airtel")) {
+        return { ticker: "BHARTIARTL", companyName: cleanCompany || "Bharti Airtel Limited" };
+      }
+      if (lower.includes("hdfc")) {
+        return { ticker: "HDFCBANK", companyName: cleanCompany || "HDFC Bank Limited" };
+      }
+      if (lower.includes("icici")) {
+        return { ticker: "ICICIBANK", companyName: cleanCompany || "ICICI Bank Limited" };
+      }
+      if (lower.includes("state bank") || /\bsbi\b/i.test(lower)) {
+        return { ticker: "SBIN", companyName: cleanCompany || "State Bank of India" };
+      }
+      if (lower.includes("larsen") || lower.includes("toubro") || /\bl&t\b/i.test(lower)) {
+        return { ticker: "LT", companyName: cleanCompany || "Larsen & Toubro Limited" };
+      }
+      if (lower.includes("pondy oxide") || /\bpocl\b/i.test(lower)) {
+        return { ticker: "POCL", companyName: cleanCompany || "Pondy Oxides And Chemicals Limited" };
+      }
+      if (lower.includes("zomato")) {
+        return { ticker: "ZOMATO", companyName: cleanCompany || "Zomato Limited" };
+      }
+      if (lower.includes("tata power")) {
+        return { ticker: "TATAPOWER", companyName: cleanCompany || "Tata Power Company Limited" };
+      }
+      if (lower.includes("tata motors")) {
+        return { ticker: "TATAMOTORS", companyName: cleanCompany || "Tata Motors Limited" };
+      }
+      if (lower.includes("tata steel")) {
+        return { ticker: "TATASTEEL", companyName: cleanCompany || "Tata Steel Limited" };
+      }
+      if (lower.includes("dmart") || lower.includes("avenue supermarts")) {
+        return { ticker: "DMART", companyName: cleanCompany || "Avenue Supermarts Limited (DMart)" };
+      }
+      if (lower.includes("itc limited") || /\bitc\b/i.test(lower)) {
+        return { ticker: "ITC", companyName: cleanCompany || "ITC Limited" };
+      }
+      if (lower.includes("kotak")) {
+        return { ticker: "KOTAKBANK", companyName: cleanCompany || "Kotak Mahindra Bank Limited" };
+      }
+      if (lower.includes("hindustan unilever") || /\bhul\b/i.test(lower)) {
+        return { ticker: "HINDUNILVR", companyName: cleanCompany || "Hindustan Unilever Limited" };
+      }
+      if (lower.includes("sun pharma")) {
+        return { ticker: "SUNPHARMA", companyName: cleanCompany || "Sun Pharmaceutical Industries Limited" };
+      }
+      if (lower.includes("ultratech")) {
+        return { ticker: "ULTRACEMCO", companyName: cleanCompany || "UltraTech Cement Limited" };
+      }
+
+      // Fallback: extract clean acronym from cleanCompany without generic corporate suffixes
+      const derived = cleanCompany
+        .replace(/\b(limited|ltd|pvt|private|corporation|inc|corp|india)\b/gi, "")
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toUpperCase()
+        .slice(0, 10);
       return {
-        ticker: cleanTicker,
-        companyName: cleanCompany || `${cleanTicker} Ltd.`,
+        ticker: derived || "TICKER",
+        companyName: cleanCompany,
       };
     }
 
+    // 3. Fallback to active history
     if (history.length > 0 && history[0].companyName) {
       const first = history[0];
-      const hTicker = (first.reportData?.company?.ticker || first.companyName).trim().toUpperCase();
-      for (const entry of Object.values(TICKER_MAP)) {
-        if (hTicker === entry.ticker || first.companyName.toLowerCase().includes(entry.name.toLowerCase())) {
-          return { ticker: entry.ticker, companyName: first.companyName || entry.name };
-        }
+      const hTicker = (first.reportData?.company?.ticker || "").trim().toUpperCase();
+      if (hTicker && hTicker !== "TICKER") {
+        return {
+          ticker: hTicker,
+          companyName: first.companyName || `${hTicker} Ltd.`,
+        };
       }
-      return {
-        ticker: (first.reportData?.company?.ticker || first.companyName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10)) || "TICKER",
-        companyName: first.companyName,
-      };
+      return resolveConsistentTickerAndCompany(first.reportData?.company?.ticker, first.companyName);
     }
 
     return {
