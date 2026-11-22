@@ -1,56 +1,39 @@
-# ⚡ EquiGen — Analyst-in-the-Loop Institutional Research Copilot
+# ⚡ EquiGen — AI Research Drafting Tool for Equity Analysts
 
 [![Next.js](https://img.shields.io/badge/Next.js-15.5.28-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![Regulatory Standard](https://img.shields.io/badge/SEBI%20RA%202014-Reg%2019%20%7C%2020%20%7C%2024(7)-emerald?style=flat-square)](./docs/SECURITY_AND_COMPLIANCE.md)
-[![Audit Provenance](https://img.shields.io/badge/Audit%20Trail-SHA--256%20Hash--Chained-blue?style=flat-square)](./docs/SECURITY_AND_COMPLIANCE.md#5-cryptographic-provenance--the-5w-change-log)
-[![Mathematical Integrity](https://img.shields.io/badge/Financial%20Model-Δ%20%3D%20₹0.00%20Deterministic-orange?style=flat-square)](./Architecture.md)
+[![Status](https://img.shields.io/badge/Status-Early%20MVP-orange?style=flat-square)](./docs/SECURITY_AND_COMPLIANCE.md)
 [![PostgreSQL](https://img.shields.io/badge/DB-PostgreSQL%2016%20Prisma-336791?style=flat-square&logo=postgresql)](https://www.postgresql.org/)
 
-> **The Single Enterprise Wedge:**  
-> **A publication-ready first-draft initiation note with a dynamically tied-out 3-statement model and SEBI compliance check in hours instead of days.**  
-> *Engineered specifically for Institutional Equity Research Desks, Mid-Market Brokerages, and SEBI-Registered Research Analyst (RA) Firms.*
+> **Early-stage MVP. One-person team.**  
+> EquiGen helps equity analysts draft research notes faster by ingesting public BSE/NSE filings and running deterministic financial models. All outputs are **drafts** — analysts are responsible for reviewing, verifying, and complying with their own firm's requirements before any use or distribution.
+
+> ⚠️ **We are not SEBI-registered. We cannot guarantee data integrity, uptime, or regulatory compliance at this stage. Do not use this for actual statutory publications without independent verification.**
 
 ---
 
-## 🎯 The Single Painful Problem & Our Wedge
+## 🎯 What It Does
 
-| Traditional Initiation Workflow | With EquiGen Institutional Copilot |
+| Traditional Workflow | With EquiGen |
 | :--- | :--- |
-| **72+ Hours (3 to 5 Full Analyst Days)** spent manually digging through 100+ page annual reports and concall transcripts. | **Under 2 Hours** to parse statutory filings, synthesize qualitative thesis blocks, and structure initial coverage. |
-| **Fragile, Error-Prone Excel Grids**: Junior analysts spend days hunting for broken `#REF!`, circularity crashes, and balance sheet mismatches. | **Guaranteed $\Delta = \text{₹0.00}$ Tie-Out**: Purely deterministic 3-statement engine generating 160+ live Excel formulas with zero arithmetic drift. |
-| **Compliance Liability Nightmare**: Compliance officers struggle to verify disclosures, AI tool usage, and provenance across offline drafts. | **Built-in SEBI Governance**: Mandatory Regulation 19/20 conflict checks, Regulation 24(7) AI disclosures, and SHA-256 hash-chained audit trails. |
-| **Autonomous Black-Box Risk**: Compliance teams reject automated AI because liability cannot be deflected to external software. | **Strict Analyst-in-the-Loop Architecture**: The licensed analyst steers, validates, and digitally signs off. Full human supervisory control. |
+| Hours spent manually reading 100+ page annual reports | Automated filing ingestion with AI-assisted extraction (requires analyst verification) |
+| Error-prone manual Excel models | Deterministic 3-statement engine — arithmetic by code, not LLM |
+| Manual draft writing | AI-generated draft note for analyst editing |
+| No change history | Local best-effort change log with SHA-256 hashing |
 
 ---
 
-## ⚖️ Why Compliance Officers Choose EquiGen
+## ⚠️ What We Are Not (Yet)
 
-### Answering the Gatekeeper's Question: *"Who Is Liable If The Output Is Wrong?"*
+- Not SEBI-registered or certified
+- Not SOC2/ISO27001 audited
+- Cannot guarantee data integrity or extraction accuracy
+- SEBI RA registration numbers entered are stored for display only — not verified with SEBI
+- Audit trail is best-effort application-level logging, not a court-admissible compliance record
+- No formal legal review of regulatory compliance claims
+- One-person team — expect rough edges
 
-Under **SEBI (Research Analysts) Regulations, 2014 (Regulation 24(7))** and updated SEBI Master Circulars, a registered Research Analyst or Research Entity utilizing AI tools remains **strictly and solely responsible** for the integrity, confidentiality, and accuracy of research services. **Deflecting blame to third-party AI software or LLMs is legally prohibited.**
-
-EquiGen was engineered from day one to turn compliance from a deal-blocker into your primary sales advantage:
-
-```
-┌────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                EQUIGEN COMPLIANCE & GOVERNANCE PILLARS                                 │
-├──────────────────────────┬──────────────────────────┬──────────────────────────┬───────────────────────┤
-│ 1. Zero Hallucinated Math│ 2. Human Sign-Off Gating │ 3. Immutable Provenance  │ 4. Emergency Kill     │
-│ Deterministic TypeScript │ Reports cannot publish   │ Every edit is recorded in│ Instant stop controls │
-│ & Python valuation logic.│ without certified SEBI   │ a SHA-256 hash-chained   │ (/api/agent/cancel)   │
-│ Balance sheets balance to│ registration credentials │ 5W audit ledger (Who,    │ immediately abort     │
-│ exactly Δ = ₹0.00. No    │ & supervisory analyst    │ What, Why, When, Where)  │ errant runs without   │
-│ LLM financial arithmetic.│ digital signature.       │ with zero data tampering.│ state corruption.     │
-└──────────────────────────┴──────────────────────────┴──────────────────────────┴───────────────────────┘
-```
-
-1. **Deterministic Financial Math Guarantee**: Financial modeling (3-statement circularity, working capital schedules, DCF, WACC, sensitivity grids) uses pure mathematical engines—never generative LLM guesses. If an input is invalid, the engine fails closed with an explicit error rather than inventing a number.
-2. **Mandatory Analyst Sign-Off Gating**: The system physically refuses to publish or export an unverified report as final. Every note requires certified reviewer authentication, SEBI registration number stamping, and attestation under Regulation 19/20.
-3. **Automated SEBI Regulation 24(7) AI-Use Disclosure**: Every generated report automatically generates an institutional disclosure annexure detailing the exact scope of AI assistance, non-LLM model status, and the human analyst's validation credentials.
-4. **Emergency Risk Kill Switch**: In compliance with SEBI AI/ML operational risk mandates, designated personnel can halt execution at any time via instant cancel endpoints (`/api/agent/cancel`).
-
-👉 **Read our 2-Page Institutional Diligence Pack:** **[docs/SECURITY_AND_COMPLIANCE.md](./docs/SECURITY_AND_COMPLIANCE.md)**
+**All research outputs are drafts. The analyst is responsible for review, verification, and compliance.**
 
 ---
 
@@ -207,20 +190,23 @@ npm install -g pnpm
 | **Agent Execution** | `/api/agent/plan`, `/api/agent/execute`, `/api/agent/cancel`, `/api/agent/steer`, `/api/agent/stream` | Full-lifecycle DAG execution, cancel-safe kill switch, and analyst steering. |
 | **Subagent Workers** | `/api/agent/run-document`, `/api/agent/run-modeling`, `/api/agent/run-market-intel`, `/api/agent/run-synthesis`, `/api/agent/run-compliance` | Milestone-specific subagent worker endpoints. |
 | **Workspace & Models**| `/api/workspace/[ticker]`, `/api/workspace/[ticker]/proposal`, `/api/excel/export`, `/api/excel/import` | Multi-version workspace, cell proposals, and live-formula Excel generation. |
-| **SEBI Sign-Off** | `/api/approve`, `/api/proposals`, `/api/audit`, `/api/report` | Mandatory SEBI RA credential verification and immutable audit trail retrieval. |
+| **Analyst Sign-Off** | `/api/approve`, `/api/proposals`, `/api/audit`, `/api/report` | Analyst registration number field, audit trail retrieval. RA number is stored for display — not verified with SEBI. |
 | **MCP Server** | `/api/mcp` | 17-tool Model Context Protocol server for external AI copilots. |
 | **Events & Alerts** | `/api/events/stream`, `/api/variance-forecast`, `/api/what-if` | Real-time exchange announcements and automated quarterly variance tracking. |
 
 ---
 
-## ⚖️ Public Demos, Legal Entity & Statutory Disclaimers
+## ⚖️ Disclaimers
 
-### 1. Illustrative Demonstration & Non-Advisory Notice
-**EquiGen is an institutional software workflow automation platform, not a registered Investment Adviser (IA) or portfolio management service.**  
-All publicly accessible demonstrations, interactive sandboxes, sample reports, and target prices are provided **strictly for illustrative, educational, and workflow evaluation purposes**. Nothing within public demos constitutes investment advice, financial promotion, or a solicitation to buy or sell securities under SEBI regulations. Formal research outputs require deployment within a licensed brokerage tenant and certified supervisory sign-off by a registered Research Analyst.
+### Research Tool — Not Investment Advice
+**EquiGen is an early-stage research drafting tool, not a registered Investment Adviser (IA) or portfolio management service.**  
+All outputs (demos, sandboxes, sample reports, target prices) are provided **strictly for illustrative and workflow evaluation purposes**. Nothing constitutes investment advice, financial promotion, or a solicitation to buy or sell securities. All outputs require analyst review before any use or distribution.
 
-### 2. Corporate Entity & Clean Intellectual Property (IP)
-All software architectures, deterministic financial modeling engines, user interface components, and proprietary algorithms are 100% owned by the operating corporate entity. All founders, employees, and contributors have executed binding Proprietary Information and Inventions Agreements (PIIA) assigning all worldwide intellectual property rights to the company with clean title and zero third-party claims.
+### MVP Limitations
+This is an early MVP operated by a one-person team. We cannot guarantee data integrity, extraction accuracy, uptime, or regulatory compliance. Do not rely on this for statutory publications or formal compliance processes without independent verification.
+
+### Intellectual Property
+All software is 100% owned by the operating entity. All contributors have executed PIIAs.
 
 ---
 

@@ -70,7 +70,7 @@ export function PilotMetricsView() {
               {data.metricName}
             </h2>
             <p className="text-sm text-slate-400 mt-1">
-              End-to-end turnaround: from live BSE/NSE exchange release to analyst-approved, SEBI-compliant update note.
+              End-to-end turnaround: from live BSE/NSE exchange release to analyst-reviewed update draft.
             </p>
           </div>
 
@@ -157,11 +157,11 @@ export function PilotMetricsView() {
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div className="text-[11px] font-semibold text-slate-500">5. SEBI Gate & PDF</div>
+            <div className="text-[11px] font-semibold text-slate-500">5. Disclosure Draft & PDF</div>
             <div className="font-mono text-base font-bold text-slate-900 mt-1">
               {data.stageLatencyBreakdownSeconds.resultsNoteDraftingAndSebiGate}s
             </div>
-            <div className="text-[10px] text-slate-400">Reg 19/20 compliance draft</div>
+            <div className="text-[10px] text-slate-400">Template disclosure draft</div>
           </div>
 
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">

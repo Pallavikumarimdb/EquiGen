@@ -210,7 +210,7 @@ export function EstimateChangeAuditView({ ticker, refreshKey }: EstimateChangeAu
       <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
         <span className="flex items-center gap-1 text-emerald-700">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-          SEBI Research Analyst Regulations 2014 Section 19 Compliance Ledger
+          Model Revision & Supervisory Audit Log
         </span>
         <span>Deterministic Valuation Audit</span>
       </div>

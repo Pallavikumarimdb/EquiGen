@@ -27,15 +27,15 @@ const CAPABILITIES = [
   },
   {
     icon: FileCheck2,
-    title: "SEBI Compliance & Audit Seal",
-    body: "Enforces SEBI RA Regulation 19/20 conflict checks, Regulation 24(7) AI disclosures, and immutable SHA-256 hash-chained provenance.",
+    title: "Audit Trail & Disclosure Check",
+    body: "Pre-fills standard disclosure templates, tracks model revisions, and maintains a local SHA-256 change log for analyst review.",
   },
 ];
 
 const TRUST_POINTS = [
-  { icon: FileCheck2, label: "SEBI RA (2014) Reg 19/20 & 24(7) sign-off" },
-  { icon: Sparkles, label: "Deterministic Δ = ₹0.00 3-statement models" },
-  { icon: ShieldCheck, label: "Cryptographic SHA-256 audit ledger" },
+  { icon: FileCheck2, label: "Analyst sign-off required before use" },
+  { icon: Sparkles, label: "Deterministic 3-statement financial models" },
+  { icon: ShieldCheck, label: "Local SHA-256 audit trail" },
 ];
 
 export default function Landing() {
@@ -65,7 +65,7 @@ export default function Landing() {
         <div className="flex items-center gap-2">
           <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-[#F4F1EA] border border-[#E2DFD6] rounded-xl text-[10px] font-bold uppercase tracking-wider text-[#6E695E]">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Institutional Research Terminal</span>
+            <span>Equity Research Copilot (MVP)</span>
           </div>
           <Link
             href="/signin"
@@ -97,7 +97,7 @@ export default function Landing() {
               First-draft initiation notes & tied-out models <span className="text-amber-600">in hours, not days</span>
             </h1>
             <p className="text-xs md:text-sm text-[#7A7569] mt-3 font-medium max-w-xl mx-auto leading-relaxed">
-              EquiGen pairs senior research analysts with deterministic financial modeling engines and statutory SEBI compliance checks — keeping the licensed analyst firmly in supervisory control.
+              EquiGen pairs equity analysts with deterministic financial modeling engines and structured research drafting — keeping the analyst firmly in supervisory control.
             </p>
 
             {/* CTAs */}
@@ -152,9 +152,9 @@ export default function Landing() {
 
             <div className="grid sm:grid-cols-3 gap-4">
               {[
-                { step: "01", title: "Register your firm", body: "Create your org workspace and claim the admin seat." },
-                { step: "02", title: "Pick your desk role", body: "Analyst, SEBI reviewer, or org administrator." },
-                { step: "03", title: "Launch research", body: "Launch coverage, steer models, and publish with certified SEBI sign-off." },
+                { step: "01", title: "Set up workspace", body: "Create your workspace and configure your coverage universe." },
+                { step: "02", title: "Pick your desk role", body: "Research analyst, reviewer, or administrator." },
+                { step: "03", title: "Draft & model", body: "Ingest filings, calibrate models, and draft notes with analyst review." },
               ].map((item) => (
                 <div key={item.step} className="flex items-start gap-3">
                   <div className="w-7 h-7 rounded-lg bg-[#F1EFEA] border border-[#E3DFD5] text-[#6E695E] flex items-center justify-center shrink-0">
@@ -209,16 +209,15 @@ export default function Landing() {
             ))}
           </div>
 
-          {/* ── Statutory Regulatory & Demo Sandbox Notice ──────────────── */}
-          <div className="mt-6 p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-2xl text-center space-y-1">
+          {/* ── Early MVP & Non-Advisory Notice ──────────────── */}
+          <div className="mt-6 p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-2xl text-center space-y-1.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#1A1917]">
-              ⚖️ Statutory Notice & Public Sandbox Disclaimer
+              ⚠️ Early MVP Notice &amp; Research Disclaimer
             </div>
             <p className="text-[10px] text-[#7A7569] leading-relaxed max-w-4xl mx-auto">
-              EquiGen is an institutional workflow automation platform for SEBI-registered Research Analysts (RAs) and brokerages. 
-              Public guest demos, sample stock tickers, and synthetic target prices are provided <strong>strictly for illustrative software demonstration and evaluation purposes</strong>. 
-              Nothing on this platform constitutes investment advice, research recommendation, or public solicitation under SEBI (Investment Advisers) or SEBI (Research Analysts) Regulations. 
-              Formal research dissemination requires a licensed institutional tenant and supervisory sign-off by a registered analyst.
+              EquiGen is an early-stage AI research drafting tool built by a one-person team. We are <strong>not</strong> SEBI-registered, and do not provide investment advice, trading recommendations, or statutory compliance guarantees. 
+              Public demos, sample reports, and valuation outputs are provided <strong>strictly for software demonstration and workflow evaluation</strong>. 
+              All data and outputs are drafts and require independent verification by a human analyst before any reliance or distribution.
             </p>
           </div>
         </div>

@@ -742,8 +742,8 @@ export class DocxGenerationService {
     const sebiDisclosures = [
       "1. Research Analyst Certification: The Research Analyst(s) involved in the preparation of this report certify that the views expressed accurately reflect their personal views about the subject company.",
       "2. Conflict of Interest Declaration: Neither the Research Analyst nor associates hold financial interests exceeding 1% in the subject company, nor serve as officer, director, or employee.",
-      "3. Provenance & Data Integrity: All projection drivers, historical data, and valuation parameters are strictly derived from primary regulatory company filings (BSE/NSE 10-K/Annual Reports) and verifiable macro sources.",
-      `4. Regulatory Jurisdiction: This report is published under SEBI (Research Analysts) Regulations, 2014. Firm: ${firm.orgName || BRAND.productName}.`,
+      "3. Provenance & Data Tracking: Projection drivers, historical data, and valuation parameters are derived from primary regulatory company filings (BSE/NSE Annual Reports) and reference macro sources.",
+      `4. Regulatory Notice: This document template incorporates disclosure structures under SEBI (Research Analysts) Regulations, 2014. Firm: ${firm.orgName || BRAND.productName}. Analyst review required prior to external distribution.`,
     ];
 
     for (const d of sebiDisclosures) {

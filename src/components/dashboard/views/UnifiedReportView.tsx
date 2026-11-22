@@ -264,7 +264,7 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-black uppercase tracking-wider">
-                {isApproved ? "Certified Institutional Research Note" : "Pending Compliance Sign-Off"}
+                {isApproved ? "Analyst-Approved Research Draft" : "Draft — Pending Analyst Review"}
               </span>
               <span
                 className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
@@ -1020,8 +1020,7 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
           <div className="mt-4 p-4 bg-slate-900 text-slate-200 rounded-xl font-mono text-[10px] space-y-1">
             <div className="text-amber-400 font-bold">DIGITAL AUDIT STAMP:</div>
             <div>Report ID: {reportData?.company?.ticker || "EQUIGEN-REPORT-001"}</div>
-            <div>Regulation Code: SEBI(RA)REG2014-SYS-VERIFIED</div>
-            <div>Audit Status: PASSED ALL CHECKS</div>
+            <div>Audit Status: BEST-EFFORT — Not externally verified</div>
           </div>
 
           {/* Real-time Exchange Disclosures & Corporate Filings Timeline */}
@@ -1034,16 +1033,15 @@ ${forensic ? `• Quality Score: ${forensic.overallHealthScore}/100 (${forensic.
         </div>
       )}
 
-      {/* Statutory Regulatory Disclaimer Section (SEBI / FINRA / SEC Compliance) */}
+      {/* Research Disclaimer Section */}
       <div className="mt-6 p-4 bg-[#FAF8F5] border border-[#E3DFD5] rounded-xl text-[11px] text-[#7A7569] leading-relaxed space-y-1.5 shadow-2xs">
         <div className="flex items-center gap-2 font-bold text-[#1A1917] text-xs">
           <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
-          <span>STATUTORY REGULATORY DISCLAIMER &amp; COMPLIANCE DISCLOSURE</span>
+          <span>RESEARCH DISCLAIMER</span>
         </div>
         <p>{STATUTORY_DISCLAIMER_TEXT}</p>
         <p className="text-[10px] text-[#8C877D]">
-          SEBI (Research Analysts) Regulations, 2014 • FINRA Rule 2241 • SEC Rule 204A • Standard Market Warning:
-          Investments in securities market are subject to market risks. Read all related documents carefully before investing.
+          Standard market risk warning: Investments in securities are subject to market risks. Read all related documents carefully before investing. This tool is an early MVP — outputs require analyst review before use or distribution.
         </p>
       </div>
     </div>

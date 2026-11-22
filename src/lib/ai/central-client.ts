@@ -779,7 +779,7 @@ export async function* executeCentralizedAIChatStream(
   // In a financial research application, never synthesize or fabricate broker ratings,
   // target prices, or financial metrics when primary LLM providers are offline.
   throw new Error(
-    `AI Research Service unavailable: Could not establish a connection to verified AI models. To guarantee financial data integrity and avoid misleading predictions, synthetic fallback data is strictly disabled. Please verify your API keys or network connectivity and try again.`
+    `AI Research Service unavailable: Could not establish a connection to AI models. To prevent ungrounded or misleading estimates, synthetic fallback data is disabled. Please verify your API keys or network connectivity and try again.`
   );
 }
 

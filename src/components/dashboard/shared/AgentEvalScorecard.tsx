@@ -236,11 +236,11 @@ export function AgentEvalScorecard({
           </p>
         </div>
 
-        {/* KPI 4: Regulatory Compliance */}
+        {/* KPI 4: Disclosure Check */}
         <div className="bg-white border border-[#E3DFD5] rounded-xl p-4 shadow-2xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-[#7A7569] uppercase tracking-wider">
-              SEBI RA 2014 Compliance
+              Disclosure Checklist
             </span>
             <div className="w-6 h-6 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center">
               <Scale className="w-3.5 h-3.5" />
@@ -248,12 +248,12 @@ export function AgentEvalScorecard({
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-[#1A1917]">
-              {metrics?.sebiComplianceScore != null ? `${metrics.sebiComplianceScore}%` : "100%"}
+              {metrics?.sebiComplianceScore != null ? `${metrics.sebiComplianceScore}%` : "—"}
             </span>
-            <span className="text-[11px] font-bold text-emerald-700">6/6 Satisfied</span>
+            <span className="text-[11px] font-bold text-slate-500">Draft checks only</span>
           </div>
           <p className="text-[11px] text-[#7A7569] leading-tight">
-            Statutory disclaimers, conflict disclosures, 1% beneficial holding certification, and risk warnings.
+            Template disclaimer fields, conflict flags, and risk warnings — not externally verified compliance.
           </p>
         </div>
       </div>
@@ -273,7 +273,7 @@ export function AgentEvalScorecard({
               { label: "Accounting Identities & Arithmetic Consistency", score: categoryScores?.arithmeticConsistency ?? 100, desc: "Balance sheet equality, Net Debt formula, CFO/PAT ratio" },
               { label: "Valuation Sanity & Scenario Monotonicity", score: categoryScores?.valuationSanity ?? 100, desc: "Gordon growth condition (WACC > g) and Bull >= Base >= Bear pricing" },
               { label: "Fact Grounding & Citation Accuracy", score: categoryScores?.groundingAndFactuality ?? 100, desc: "Narrative statements verified against extracted filings" },
-              { label: "SEBI Regulatory & Governance Compliance", score: categoryScores?.regulatoryCompliance ?? 100, desc: "SEBI RA 2014 mandatory disclosure verification" },
+              { label: "Disclosure & Draft Quality Check", score: categoryScores?.regulatoryCompliance ?? 0, desc: "Template disclaimer fields — not externally verified SEBI compliance" },
             ].map((cat, idx) => (
               <div key={idx} className="space-y-1">
                 <div className="flex items-center justify-between text-xs font-semibold">

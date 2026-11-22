@@ -638,7 +638,7 @@ export function NewResearchModal({
             <div className="pt-3 pb-1 flex items-center justify-between border-t border-[#EAE6DE]">
               <div className="flex items-center gap-1.5 text-xs text-[#7A7569] font-medium hidden sm:flex">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>SEBI RA 2014 Compliant · Zero Hallucination Guarantee</span>
+                <span>Deterministic Financial Modeling · Research Draft Mode (MVP)</span>
               </div>
 
               <div className="flex items-center gap-3 ml-auto">

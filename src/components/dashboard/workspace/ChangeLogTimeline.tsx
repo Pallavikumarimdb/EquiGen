@@ -89,7 +89,7 @@ const EVENT_TYPE_BADGE: Record<
     border: "border-violet-200",
   },
   version_accept: {
-    label: "SEBI Sign-off",
+    label: "Analyst Sign-off",
     bg: "bg-emerald-100",
     text: "text-emerald-900",
     border: "border-emerald-300",
@@ -107,7 +107,7 @@ const EVENT_TYPE_BADGE: Record<
     border: "border-orange-200",
   },
   signoff: {
-    label: "Compliance Sign-off",
+    label: "Review Sign-off",
     bg: "bg-emerald-100",
     text: "text-emerald-900",
     border: "border-emerald-300",
@@ -341,7 +341,7 @@ export function ChangeLogTimeline({ ticker, onJumpToCell }: ChangeLogTimelinePro
       {
         ticker,
         exportedAt: new Date().toISOString(),
-        complianceStandard: "SEBI (Research Analysts) Regulations Audit Ledger",
+        complianceStandard: "Workspace Revision Audit Ledger (Internal)",
         chainVerification,
         events: filteredEvents,
       },

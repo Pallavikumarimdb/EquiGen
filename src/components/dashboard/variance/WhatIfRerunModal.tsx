@@ -205,7 +205,7 @@ export function WhatIfRerunModal({
               <div>
                 <p className="font-semibold">Estimate Change Approved & Audited!</p>
                 <p className="text-[11px] text-emerald-700 mt-0.5">
-                  Stored in immutable SEBI Audit Log with driver deltas, approver timestamp, and arithmetic provenance.
+                  Stored in local audit log with driver deltas, approver timestamp, and arithmetic provenance.
                 </p>
               </div>
             </div>
@@ -390,7 +390,7 @@ export function WhatIfRerunModal({
         <div className="flex items-center justify-between border-t border-slate-100 px-6 py-4 bg-slate-50/50">
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <span>SEBI LODR 30/33 · Strict Analyst Sign-off Required</span>
+            <span>Analyst Review & Sign-off Required Before Use</span>
           </div>
 
           <div className="flex items-center gap-2">

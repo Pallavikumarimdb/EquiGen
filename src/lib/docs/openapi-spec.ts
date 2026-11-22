@@ -11,7 +11,7 @@ export const EQUIGEN_OPENAPI_SPEC = {
     title: "EquiGen Institutional Equity Research API",
     version: "1.0.0",
     description:
-      "Automated compliance-grade research platform for Indian equity markets. Integrates BSE/NSE live corporate announcements, deterministic 3-statement modeling, quantitative results variance, SEBI (Research Analysts) Regulations 2014 compliance gates, and Excel round-trip drivers.",
+      "AI-assisted equity research drafting platform for Indian markets (Early MVP). Integrates BSE/NSE live corporate announcements, deterministic 3-statement modeling, quantitative results variance, analyst review gates, and Excel round-trip drivers.",
     contact: {
       name: "EquiGen Institutional Support",
       email: "api@equigen.in",

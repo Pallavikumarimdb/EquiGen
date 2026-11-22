@@ -11,7 +11,9 @@
 ## 1. Executive Summary & Commercial Verdict
 
 * **Commercial Verdict:** **GO (with phased data vendor roadmap)**
-* **Core Activity:** Automated ingestion, extraction, and synthesis of statutory corporate disclosures (audited results, investor presentations, board outcomes, and material event announcements) to produce compliance-grade research notes for SEBI-registered analysts.
+* **Core Activity:** Automated ingestion, extraction, and synthesis of statutory corporate disclosures (audited results, investor presentations, board outcomes, and material event announcements) to produce **draft** research notes for analyst review.
+
+> **MVP Note:** EquiGen is an early-stage tool, not a certified compliance platform. The findings below reflect our current legal understanding and design intent, not a formal legal opinion.
 * **Key Finding:** Ingesting and processing statutory corporate disclosures mandated under **SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015 ("LODR Regulations")** does not infringe exchange copyright when used to create derived analytical works and compliance-gated research notes. However, direct high-frequency scraping of raw exchange order-book tick data at scale requires a commercial data vendor license before enterprise rollout (Weeks 17–20).
 
 ---
@@ -23,7 +25,7 @@
 * **Statutory Nature of Filings:** Exchange announcements are statutory public records submitted by listed entities to ensure market transparency and fair information distribution across all market participants.
 
 ### 2.2. SEBI (Research Analysts) Regulations, 2014
-* **Analyst Tooling vs. Investment Advisory:** EquiGen is an institutional software workflow tool utilized by SEBI-registered Research Analysts (RAs) and desks. EquiGen itself does not act as an independent investment advisor or portfolio manager. All model adjustments, target price revisions, and final note publications require **mandatory human-in-the-loop analyst sign-off** (Rule 2 in `planv1.md`).
+* **Analyst Tooling vs. Investment Advisory:** EquiGen is a research drafting tool. It is not registered with SEBI and does not act as an investment advisor or portfolio manager. All model adjustments, target price revisions, and draft note outputs require **human analyst review** before any use. EquiGen does not verify SEBI RA registration numbers with SEBI.
 
 ---
 

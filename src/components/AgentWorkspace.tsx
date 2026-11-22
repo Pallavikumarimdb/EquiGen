@@ -121,8 +121,8 @@ export function AgentWorkspace({
       },
       {
         name: "disclosures",
-        content: `STATUTORY SEBI COMPLIANCE & DISCLOSURES (SEBI RA Regulations, 2014)\n\n• Regulatory Status: Certified Institutional Research Note\n• Disclosures of Interest: Standard statutory disclosures under SEBI RA 2014 regulations.\n• Statutory Warning: Investments in securities market are subject to market risks. Read all related documents carefully before investing.`,
-        citations: ["SEBI Compliance Audit Tool"],
+        content: `RESEARCH DRAFT DISCLOSURES\n\n• Status: Draft — requires analyst review before use or distribution.\n• Standard Disclaimer: Investments in securities market are subject to market risks. Read all related documents carefully before investing.\n• Note: AI-generated draft. Analyst is responsible for review and compliance.`,
+        citations: ["Draft Disclosure Template"],
         lastUpdatedAt: new Date().toISOString(),
       },
     ];

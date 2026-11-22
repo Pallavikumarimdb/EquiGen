@@ -205,7 +205,7 @@ export function LivingDraftPanel({
       actorType: "agent",
       action: "goal_decomposed",
       timestamp: new Date(Date.now() - 3600000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      details: `Decomposed goal into 5 milestones: Document intelligence, 3-statement model, peer multiples, synthesis, and SEBI compliance audit.`,
+      details: `Decomposed goal into 5 milestones: Document intelligence, 3-statement model, peer multiples, synthesis, and compliance check.`,
       verified: true,
     },
     {
@@ -240,12 +240,12 @@ export function LivingDraftPanel({
     },
     {
       id: "aud-5",
-      title: "Automated Statutory SEBI Compliance Audit",
+      title: "Automated Disclosure & Template Check",
       actor: "Compliance Agent",
       actorType: "agent",
       action: "compliance_checked",
       timestamp: new Date(Date.now() - 1200000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      details: `Passed 100% statutory checks under SEBI (Research Analysts) Regulations, 2014. Zero conflict of interest; disclosures validated. Score: 100/100.`,
+      details: `Completed automated template checks and disclosure formatting. Human analyst review required before publication.`,
       verified: true,
     },
     {
@@ -263,12 +263,12 @@ export function LivingDraftPanel({
   if (signoffData) {
     auditRecords.push({
       id: "aud-7",
-      title: "SEBI RA Sign-off & Publication Attestation",
-      actor: `${signoffData.reviewerName} (SEBI Reg: ${signoffData.sebiRegNo})`,
+      title: "Analyst Sign-off & Publication Review",
+      actor: signoffData.sebiRegNo ? `${signoffData.reviewerName} (${signoffData.sebiRegNo})` : signoffData.reviewerName,
       actorType: "human",
       action: "sebi_signoff_attestation",
       timestamp: new Date(signoffData.signedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      details: `Official statutory sign-off recorded under SEBI RA 2014. Cryptographic proof: ${signoffData.sha256}. Draft watermark removed. Official publication released.`,
+      details: `Analyst review sign-off recorded. Internal audit hash: ${signoffData.sha256}. Analyst takes responsibility for output.`,
       verified: true,
     });
   }
@@ -299,8 +299,8 @@ export function LivingDraftPanel({
             </div>
             <p className="text-[10px] text-[#59554A] truncate">
               {isSigned
-                ? `Attested by ${signoffData.reviewerName} (${signoffData.sebiRegNo})`
-                : "Real-time AI Synthesis & SEBI Compliance Gate"}
+                ? `Attested by ${signoffData.reviewerName}${signoffData.sebiRegNo ? ` (${signoffData.sebiRegNo})` : ""}`
+                : "Real-time AI Synthesis & Analyst Review Gate"}
             </p>
           </div>
         </div>
@@ -316,7 +316,7 @@ export function LivingDraftPanel({
               }`}
             >
               <ShieldCheck className="w-3 h-3" />
-              SEBI: {sebiScore}/100
+              Checklist: {sebiScore}/100
             </span>
           )}
 
@@ -325,7 +325,7 @@ export function LivingDraftPanel({
             <button
               onClick={() => setIsAuditModalOpen(true)}
               className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-slate-300 hover:text-white transition-all flex items-center gap-1"
-              title="View SEBI Compliance Audit Trail"
+              title="View Compliance & Audit Trail"
             >
               <ClipboardList className="w-3 h-3 text-indigo-400" />
               <span>Audit Trail</span>
@@ -425,7 +425,7 @@ export function LivingDraftPanel({
               <div className="text-[10px] font-bold text-[#B06000] bg-[#FEF7E0] border border-[#FDE293] px-3.5 py-2 rounded-xl flex items-center justify-between shadow-sm">
                 <span className="flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-[#B06000] shrink-0" />
-                  <span>DRAFT — FOR INTERNAL ANALYST REVIEW & SEBI SIGN-OFF ONLY</span>
+                  <span>DRAFT — FOR INTERNAL ANALYST REVIEW ONLY</span>
                 </span>
                 <button
                   onClick={() => setIsSignoffModalOpen(true)}
@@ -439,7 +439,7 @@ export function LivingDraftPanel({
                 <span className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#137333] shrink-0" />
                   <span>
-                    SEBI RA SIGN-OFF VERIFIED — Attested by {signoffData.reviewerName} ({signoffData.sebiRegNo}) on{" "}
+                    ANALYST SIGN-OFF RECORDED — Attested by {signoffData.reviewerName}{signoffData.sebiRegNo ? ` (${signoffData.sebiRegNo})` : ""} on{" "}
                     {new Date(signoffData.signedAt).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}
                   </span>
                 </span>
@@ -549,8 +549,8 @@ export function LivingDraftPanel({
                   <UserCheck className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">SEBI Research Analyst Sign-off</h3>
-                  <p className="text-[10px] text-slate-400">Statutory Publication Attestation & Governance</p>
+                  <h3 className="text-sm font-bold text-white">Analyst Sign-off</h3>
+                  <p className="text-[10px] text-slate-400">Research Note Review &amp; Attestation</p>
                 </div>
               </div>
               <button
@@ -565,8 +565,8 @@ export function LivingDraftPanel({
               {/* Pre-flight Compliance Checklist */}
               <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 space-y-2">
                 <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
-                  <span>Pre-Flight Statutory Verification</span>
-                  <span className="text-emerald-400 font-mono font-bold">100% Passed</span>
+                  <span>Pre-Flight Quality &amp; Disclosure Checklist</span>
+                  <span className="text-emerald-400 font-mono font-bold">Completed</span>
                 </div>
                 <div className="space-y-1.5 text-xs text-slate-300 font-sans">
                   <div className="flex items-center gap-2">
@@ -626,7 +626,7 @@ export function LivingDraftPanel({
                   className="mt-0.5 rounded bg-black/60 border-white/20 text-emerald-500 focus:ring-0 focus:ring-offset-0"
                 />
                 <span className="text-[11px] text-slate-300 leading-relaxed">
-                  I confirm that I have reviewed the AI-synthesized research report, financial model assumptions, and investment thesis. In accordance with the SEBI (Research Analysts) Regulations, 2014, I hereby sign off and approve this publication document.
+                  I confirm that I have reviewed the AI-synthesized research report, financial model assumptions, and investment thesis. I take full responsibility for verifying all numbers and content prior to reliance or distribution.
                 </span>
               </label>
 
@@ -690,7 +690,7 @@ export function LivingDraftPanel({
             {/* Body */}
             <div className="p-5 overflow-y-auto space-y-3.5 scrollbar-thin flex-1">
               <div className="flex items-center justify-between text-[11px] text-slate-400 pb-2 border-b border-white/5">
-                <span>SEBI Record Keeping: 5-Year Regulatory Preservation Active</span>
+                <span>Local Audit Log Preservation Active</span>
                 <span className="text-indigo-400 font-mono font-semibold">Plan ID: {planId.slice(0, 8)}…</span>
               </div>
 

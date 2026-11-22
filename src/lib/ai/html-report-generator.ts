@@ -3409,7 +3409,7 @@ function buildAutonomousHtml(
 </div>
 
 <!-- --------------------------------------------------------------------------- -->
-<!-- PAGE 3: Risks, Governance, Concall & Statutory SEBI RA Attestation         -->
+<!-- PAGE 3: Risks, Governance, Concall & Analyst Review Attestation         -->
 <!-- --------------------------------------------------------------------------- -->
 <div class="page">
   <div class="header">
@@ -3449,9 +3449,9 @@ ${provenanceCaveat}
 
   <!-- STATUTORY ATTESTATION BLOCK -->
   <div class="disclaimer-box">
-    <strong>STATUTORY SEBI RA (2014) COMPLIANCE ATTESTATION:</strong><br>
-    This institutional equity research note was generated via the ${escape(BRAND.productName)} autonomous multi-agent equity research pipeline.
-    <strong>Analyst Certification:</strong> The research subagents and certifying analyst (${fallbackAnalystName}${options.sebiRegNo ? `, Reg: ${options.sebiRegNo}` : ""}) confirm that all findings reflect structured synthesis of BSE/NSE corporate disclosures, audited statements, and quantitative valuation models.
+    <strong>ANALYST REVIEW &amp; DISCLOSURE ATTESTATION:</strong><br>
+    This equity research draft was generated with assistance from the ${escape(BRAND.productName)} research drafting pipeline.
+    <strong>Analyst Review:</strong> The certifying analyst (${fallbackAnalystName}${options.sebiRegNo ? `, Reg: ${options.sebiRegNo}` : ""}) confirms that findings reflect synthesis of public corporate disclosures, audited statements, and valuation models.
     <strong>Conflict of Interest:</strong> ${escape(firm.orgName)} and its analysts hold no financial interest exceeding 1% in ${escape(compName)}.
     <strong>Standard Warning:</strong> Investments in securities market are subject to market risks. Read all related documents carefully before investing.
   </div>

@@ -129,7 +129,7 @@ export function CopilotDrawer({
           {
             id: "msg_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
             role: "agent",
-            content: `⚠️ **Research Service Notice**: ${serverError}. In accordance with strict financial data integrity guidelines, unverified estimates or synthetic figures are suppressed.`,
+            content: `⚠️ **Research Service Notice**: ${serverError}. Unverified estimates or synthetic figures are suppressed to maintain research quality.`,
           },
         ]);
       }
@@ -139,7 +139,7 @@ export function CopilotDrawer({
         {
           id: "msg_err_" + Date.now(),
           role: "agent",
-          content: `⚠️ **Connection Error**: Unable to reach the EquiGen AI research engine. To guarantee financial accuracy, unverified placeholder estimates are disabled. Please check your network connection or API configuration.`,
+          content: `⚠️ **Connection Error**: Unable to reach the EquiGen AI research engine. Placeholder estimates are disabled to prevent ungrounded figures. Please check your network connection or API configuration.`,
         },
       ]);
     } finally {

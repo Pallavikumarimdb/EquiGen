@@ -1,131 +1,113 @@
-# EquiGen — Institutional Security, Regulatory & Compliance Pack
+# EquiGen — Security & Operational Notes (MVP)
 
-**Document Classification:** Confidential — For Institutional Due Diligence, Chief Compliance Officers (CCO), and CISOs  
-**Version:** 2.4 (Enterprise Diligence Release)  
-**Applicable Jurisdictions:** Republic of India (SEBI RA & LODR Regulations, DPDP Act 2023)  
-**Target Audience:** Institutional Brokerages, Sell-Side/Buy-Side Research Desks, SEBI-Registered Research Analysts (RAs)  
+**Document Classification:** Internal Working Document — Design Partner Preview  
+**Version:** MVP (Pre-Commercial)  
+**Status:** ⚠️ Early-stage, one-person team. This document describes design intent and in-progress features, not certified or audited capabilities.  
+**Applicable Jurisdictions:** Republic of India (target market)
+
+> [!CAUTION]
+> EquiGen is an **early MVP** operated by a one-person team. We are **not** SEBI-registered, **not** SOC2/ISO27001 certified, and cannot guarantee data integrity, uptime, or regulatory compliance at this stage. Do **not** rely on this platform for real institutional publishing, compliance sign-off, or statutory reporting until these capabilities are formally verified.
 
 ---
 
-## 1. Executive Summary & Product Architecture
+## 1. What EquiGen Is (and Isn't)
 
-EquiGen is an **Analyst-in-the-Loop Financial Modeling & Research Intelligence Platform** engineered specifically for institutional brokerages and SEBI-registered research entities. 
+EquiGen is an **AI-assisted research drafting tool** aimed at helping equity analysts draft and structure research notes faster.
 
-Rather than deploying "autonomous" black-box AI that disintermediates human accountability, EquiGen acts as a deterministic supervisory copilot. It compresses the manual 72-hour cycle of drafting initiation notes and financial models into under 2 hours, while ensuring that the licensed Research Analyst retains exclusive supervisory authority, editorial control, and statutory certification power.
+**What it does today:**
+- Ingests public BSE/NSE statutory filings (Reg 30/33) for context
+- Runs deterministic arithmetic engines for financial modeling
+- Generates draft research notes for analyst review
+- Records a local change log with user-supplied details
+
+**What it does NOT do (yet):**
+- It is **not** a certified SEBI compliance system
+- It does **not** legally verify SEBI RA registration numbers with SEBI
+- It does **not** guarantee cryptographic immutability — the hash chain is a best-effort audit trail, not a court-admissible ledger
+- It does **not** have enterprise-grade data isolation or guaranteed data integrity
+- It has **not** been audited by any regulatory body or third-party security firm
+
+---
+
+## 2. Architecture Design Intent
+
+The platform is designed with an analyst-in-the-loop philosophy:
 
 ```
-                    ┌────────────────────────────────────────────────────────┐
-                    │               LICENSED RESEARCH ANALYST                │
-                    │        (Supervisory Human Authority & Sign-Off)        │
-                    └──────────────────────────┬─────────────────────────────┘
-                                               │
-                                    Analyst Steering & Review
-                                               │
-                                               ▼
-┌───────────────────────────────┐   ┌────────────────────────────────────────┐   ┌──────────────────────────────┐
-│     STATUTORY FILINGS INGEST  │   │     DETERMINISTIC MODEL ENGINE         │   │   REGULATORY AUDIT SUITE     │
-│   • BSE/NSE LODR Reg 30/33    │──▶│   • Circular Balance Sheet (Δ = ₹0.00) │──▶│ • SEBI RA Reg 19/20 Checks   │
-│   • Audited Annual Reports    │   │   • 160+ Active Formula Excel Export   │   │ • Reg 24(7) AI Disclosure    │
-│   • Investor Concall Transcripts│  │   • Zero LLM Arithmetic Hallucination  │   │ • SHA-256 Immutable Audit Log│
-└───────────────────────────────┘   └────────────────────────────────────────┘   └──────────────┬───────────────┘
-                                                                                                │
-                                               ┌────────────────────────────────────────────────┘
-                                               ▼
-                                ┌─────────────────────────────┐
-                                │   FINAL PUBLICATION GATE    │
-                                │ • Mandatory SEBI RA Seal    │
-                                │ • Digital Cert Stamp        │
-                                │ • Analyst Signature         │
-                                └─────────────────────────────┘
+           ┌────────────────────────────────────┐
+           │         RESEARCH ANALYST           │
+           │   (Human authority — required)     │
+           └───────────────┬────────────────────┘
+                           │
+                   Review & Approval
+                           │
+                           ▼
+ ┌─────────────────┐   ┌──────────────────────────┐
+ │  Filing Ingest  │──▶│  Draft Generation Engine │
+ │  (BSE/NSE PDFs) │   │  (AI + deterministic math│
+ └─────────────────┘   └──────────────────────────┘
 ```
 
----
-
-## 2. Regulatory Alignment with SEBI Mandates
-
-### 2.1. SEBI (Research Analysts) Regulations, 2014 — Regulation 19 & 20
-* **Statutory Conflict Disclosures:** EquiGen enforces mandatory pre-publication checks for ownership interest, financial interest, receipt of compensation from the subject company, and directorship disclosures required under Regulation 19.
-* **Analyst Certification Seal:** Under Regulation 20, every generated research note is physically gated behind certified analyst review. Publication is blocked until the analyst inputs their verified SEBI registration number (e.g., `INH0000XXXXX`), name, and digital attestation.
-
-### 2.2. SEBI Regulation 24(7) & Master Circular — Sole Intermediary Liability
-* **Strict Non-Deflection Doctrine:** SEBI explicitly mandates that a Research Analyst or Research Entity utilizing AI tools remains **solely responsible** for research integrity, output accuracy, and data confidentiality. Intermediaries cannot deflect liability to third-party AI vendors.
-* **Deterministic Math Guarantee:** EquiGen eliminates generative arithmetic risk. All financial statement reconciliation, 3-statement circularity loops, DCF valuations, and WACC calculations are executed by deterministic mathematical engines (TypeScript/Python)—**never generated by an LLM prompt**.
-* **Mandatory AI-Use Disclosure:** Regulation 24(7) requires RAs to transparently disclose the extent to which AI tools are utilized in providing research services. EquiGen automatically generates a standardized statutory **AI-Use Disclosure Annexure** appended to every exported PDF and IC memo, detailing:
-  1. The exact scope of AI assistance (e.g., filing summarization, OCR table extraction).
-  2. The non-LLM status of the underlying financial models.
-  3. The date, time, and identity of the human analyst who reviewed and validated the findings.
-
-### 2.3. SEBI AI/ML Governance Framework (2024–2026)
-* **Human-in-the-Loop Oversight:** EquiGen rejects fully autonomous dissemination. No research note, valuation model, or target price can be published, broadcast, or emailed to clients without explicit supervisory sign-off.
-* **Operational Kill Switch:** In compliance with SEBI emergency risk mandates, EquiGen incorporates an immediate, cancel-safe **Kill Switch** (`/api/agent/cancel` and client-side abort controllers). Designated compliance officers or analysts can instantaneously terminate running pipelines, revoke streaming tokens, and halt background workers without state corruption.
-* **Tamper-Evident Auditability:** Every model edit, parameter tweak, prompt input, and version acceptance is cryptographically recorded in a SHA-256 hash-chained 5W audit ledger (Who, What, Why, When, Where).
+All target prices, recommendations, and research outputs require **explicit human analyst review** before use. The system will not autonomously publish or distribute research.
 
 ---
 
-## 3. Data Handling, Tenancy & Zero Data Retention
+## 3. Data Handling (MVP Reality)
 
-| Security Dimension | Cloud Multi-Tenant Architecture | Dedicated Enterprise VPC / Air-Gapped |
-| :--- | :--- | :--- |
-| **Data Residency** | Hosted within Republic of India (AWS Mumbai `ap-south-1` / Neon Cloud India Region) in compliance with DPDP Act 2023. | Deployed within customer's own AWS/Azure/GCP India VPC or on-premise datacenter. |
-| **Tenant Isolation** | Strict logical separation enforced at the database level via PostgreSQL Row-Level Security (RLS) and organization-scoped foreign keys (`orgId`). | Physical infrastructure isolation with dedicated database instances and private networks. |
-| **LLM Inference Policy** | **Zero Data Retention (ZDR)** agreements with enterprise AI endpoints (Anthropic, OpenAI, Groq). No client research notes, prompts, or proprietary data are retained or used to train foundation models. | **100% Air-Gapped Local Inference** via Ollama / vLLM (`deepseek-r1`, `qwen2.5:32b`, `llama3.3`). Zero external network calls. |
-| **Data at Rest** | AES-256-GCM authenticated encryption for tenant backups, credential vaults, and cached model states. | Customer-managed encryption keys (AWS KMS / Azure Key Vault / HashiCorp Vault). |
-| **Data in Transit** | TLS 1.3 enforced with HTTP Strict Transport Security (HSTS) and Perfect Forward Secrecy (PFS). | Internal TLS 1.3 with mTLS for microservice-to-microservice communication. |
+| Dimension | Current Status |
+| :--- | :--- |
+| **Data Residency** | Hosted on cloud infrastructure (target: India region). Not formally DPDP Act 2023 certified yet. |
+| **Tenant Isolation** | Basic logical separation via org-scoped database rows. Not independently audited. |
+| **LLM Inference** | Calls third-party AI APIs (Anthropic, Groq, OpenAI). No ZDR agreements in place for MVP. |
+| **Encryption at Rest** | Standard cloud provider defaults. No customer-managed key (BYOK) in MVP. |
+| **Encryption in Transit** | TLS 1.3 via standard deployment. |
 
----
-
-## 4. Market Data Rights, Licensing & BYOK Architecture
-
-### 4.1. Statutory Corporate Disclosures vs. Real-Time Order Ticks
-* **Public Statutory Records:** Under SEBI (LODR) Regulations 2015 (Regulations 30 and 33), listed companies are legally required to file financial results, investor presentations, and material event disclosures with BSE/NSE for unrestricted public dissemination. EquiGen processes these public statutory filings to produce derivative analytical works, fully compliant with Indian copyright law (*Eastern Book Company v. D.B. Modak*).
-* **Zero Low-Latency Tick Redistribution:** EquiGen does not redistribute high-frequency raw market feeds, order books, or level-2/3 market ticks.
-
-### 4.2. Institutional BYOK (Bring-Your-Own-Key) Gateway
-For institutional brokerages with existing commercial market data subscriptions:
-* EquiGen provides an encrypted **BYOK Data Vault**.
-* Desks can connect their existing commercial feeds from **Thomson Reuters / Refinitiv, Bloomberg B-PIPE, BSE Data Direct, NSE Feed, Cogencis, Zerodha Kite Connect, TwelveData, or Financial Modeling Prep (FMP)**.
-* API credentials are encrypted with tenant-specific AES-256-GCM keys and never logged.
+> [!WARNING]
+> Do not upload material non-public information (MNPI), client PII, or confidential trading data to the MVP. Treat it as a research drafting sandbox only.
 
 ---
 
-## 5. Cryptographic Provenance & The 5W Change Log
+## 4. Market Data Usage
 
-Every financial model produced by EquiGen maintains an immutable change log built upon a cryptographic hash chain:
+EquiGen ingests public statutory corporate filings from BSE/NSE (Regulation 30/33 of SEBI LODR 2015). These are legally mandated public disclosures. We do not redistribute real-time tick data or order books.
 
-$$\text{Hash}_n = \text{HMAC-SHA256}(\text{Hash}_{n-1} \,\|\, \text{Timestamp} \,\|\, \text{User ID} \,\|\, \text{Cell Ref} \,\|\, \text{Old Value} \,\|\, \text{New Value} \,\|\, \text{Rationale})$$
-
-* **Who:** Verified analyst user ID, IP address, and role session.
-* **What:** Exact cell coordinates (e.g., `Valuation!B12`), before/after values, and formula changes.
-* **Why:** Mandatory supervisory change rationale (e.g., *"Adjusted FY26 terminal growth rate to 4.5% following concall guidance"*).
-* **When:** ISO 8601 UTC timestamp.
-* **Where:** Linked back to the specific exchange announcement URL, filing page, or user-uploaded document.
-
-If any historical record is tampered with, the cryptographic chain breaks, and EquiGen triggers a fail-closed integrity alert that flags the report for compliance review.
+For the MVP pilot phase, data is sourced via respectful polling of public exchange endpoints. A commercial data vendor partnership is planned for scale.
 
 ---
 
-## 6. Public Demos & Regulatory Advice Disclaimers
+## 5. Audit Trail (Best-Effort)
 
-### 6.1. Unregistered Advisory Mitigation
-In light of SEBI's regulatory scrutiny on unregistered financial influencers and platforms offering automated trading signals:
-* **Strict Non-Advisory Classification:** EquiGen is an institutional software workflow automation platform, **not an Investment Adviser (IA) or portfolio management service**.
-* **Public Demos:** All publicly accessible demonstrations, interactive sandboxes, and sample valuation outputs are strictly classified and watermarked as:
-  > *"FOR ILLUSTRATIVE & RESEARCH WORKFLOW DEMONSTRATION ONLY. Does not constitute registered research, investment advice, financial promotion, or a recommendation to buy or sell securities under SEBI regulations. All models and valuations represent synthetic test workflows."*
-* **Target Price Labeling:** Public sandbox environments display explicit scenario ranges with clear disclaimers that output assumptions reflect user-supplied test parameters.
+The platform records a local change log for model edits with the following fields: who changed what, when, and a stated rationale. A SHA-256 hash is computed over each record for tamper-evidence at the application level.
+
+> [!NOTE]
+> This is a **best-effort** audit trail built into the application layer. It has not been validated by any external auditor and should not be presented as a legally admissible compliance record.
 
 ---
 
-## 7. Business Continuity, Disaster Recovery & IP Ownership
+## 6. Demo & Disclaimer Language
 
-* **Backup & Restore Engine:** Production databases feature automated AES-256-GCM encrypted snapshots with SHA-256 manifest verification, point-in-time recovery (PITR), and topological foreign-key integrity checks.
-* **Corporate Entity & IP Assignment:** All platform software, deterministic financial modeling engines, user interface code, and proprietary algorithms are 100% owned by the operating corporate entity. All founders, key employees, and software engineers have executed comprehensive Proprietary Information and Inventions Agreements (PIIA) transferring all worldwide intellectual property rights to the company with zero lingering personal claims.
-* **No Open-Source Contamination:** The platform contains zero viral copyleft licenses (GPL/AGPL) that would mandate disclosure of proprietary algorithms or customer data.
+All publicly accessible demos and sandbox outputs must be treated as:
+
+> *"FOR ILLUSTRATIVE & RESEARCH WORKFLOW DEMONSTRATION ONLY. This is an MVP tool operated by an early-stage startup. Outputs do not constitute investment advice, registered research, or SEBI-compliant publications. All models represent test workflows only."*
 
 ---
 
-## 8. Compliance Contact & Institutional Review
+## 7. Planned (Not Yet Available)
 
-To schedule a formal CCO/CISO security review, request an SOC2/ISO27001 readiness package, or execute a customized enterprise Business Associate Agreement (BAA) / Data Processing Agreement (DPA):
+The following are **roadmap items**, not current capabilities:
 
-* **Compliance & Legal Operations:** `compliance@equigen.in` / `pallavikumari2000mdb@gmail.com`
-* **Security & Infrastructure Desk:** `security@equigen.in`
+- SOC2 / ISO27001 certification
+- Formal DPDP Act compliance review
+- ZDR agreements with LLM API providers
+- Independent cryptographic audit of the hash chain
+- Formal SEBI regulatory guidance on AI-assisted research tools
+- Enterprise VPC / air-gapped deployment option
+
+---
+
+## 8. Contact
+
+Design partner queries and security reports: `api@equigen.in`
+
+> [!NOTE]
+> There is no dedicated compliance or legal team at this stage. We are a one-person operation. Please set expectations accordingly when evaluating this platform.

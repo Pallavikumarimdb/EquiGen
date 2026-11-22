@@ -514,8 +514,8 @@ export function FinancialHero({
           <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
           <span>
             {complianceMode === "institutional" && isApproved
-              ? "Certified Institutional Research Note issued under SEBI (Research Analysts) Regulations, 2014."
-              : "Self-Directed Analytics Mode • Not SEBI-registered investment advice. Intrinsic valuations are algorithmic mathematical model calculations."}
+              ? "Analyst-approved research draft — analyst responsible for own regulatory compliance."
+              : "Analytics Mode • Not investment advice. Valuations are algorithmic mathematical model calculations."}
           </span>
         </div>
         <button
@@ -527,7 +527,7 @@ export function FinancialHero({
           }}
           className="text-[10px] font-bold text-[#1A1917] hover:underline whitespace-nowrap cursor-pointer self-start sm:self-auto"
         >
-          {complianceMode === "institutional" ? "Switch to Analytics View" : "Switch to SEBI RA View"}
+          {complianceMode === "institutional" ? "Switch to Analytics View" : "Switch to Institutional View"}
         </button>
       </div>
     </div>

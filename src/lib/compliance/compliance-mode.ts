@@ -152,9 +152,9 @@ export function getTargetPriceLabel(
  * Legally vetted statutory disclaimer text
  */
 export const STATUTORY_DISCLAIMER_TEXT =
-  "EquiGen is an institutional financial modeling and research analytics platform. " +
-  "In Self-Directed Analytics Mode, all valuations, scenarios, and intrinsic figures are deterministic algorithmic outputs and DO NOT constitute investment advice, research recommendations, or solicitations under SEBI (Research Analysts) Regulations, 2014. " +
-  "Licensed Research Analysts must review, modify, and certify reports with their official registration number prior to external distribution.";
+  "EquiGen is an AI-assisted research drafting tool (Early MVP). " +
+  "All valuations, model scenarios, and figures are automated calculations and DO NOT constitute investment advice, research recommendations, or solicitations. " +
+  "Analysts must review, verify, and take full responsibility for all content before any reliance or distribution.";
 
 /**
  * Sanitizes executive summary text so that in Analytics mode (or uncertified draft),

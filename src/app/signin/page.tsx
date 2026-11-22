@@ -122,7 +122,7 @@ export default function SignInPage() {
               Sign in to your <span className="text-amber-600">workspace</span>
             </h1>
             <p className="text-xs md:text-sm text-[#7A7569] mt-2 font-medium max-w-lg mx-auto leading-relaxed">
-              Pick up your coverage universe, autonomous research runs, and SEBI-compliant notes exactly where your desk left them.
+              Pick up your coverage universe, research runs, and draft notes exactly where you left them.
             </p>
           </div>
 
@@ -143,7 +143,7 @@ export default function SignInPage() {
                   Explore Live Workspace
                 </h2>
                 <p className="text-xs text-[#59554A] leading-relaxed mb-6">
-                  Jump straight into pre-generated SEBI-compliant equity reports, audit reconciliation traces, interactive DCF financial modeling, and the full agentic research pipeline.
+                  Jump straight into pre-generated equity research drafts, financial modeling, variance analysis, and the agentic research pipeline. All outputs require analyst review before use.
                 </p>
 
                 <div className="space-y-2.5 mb-7">
@@ -307,7 +307,7 @@ export default function SignInPage() {
             </div>
 
             {[
-              { icon: FileCheck2, label: "SEBI (RA) compliant note sign-off" },
+              { icon: FileCheck2, label: "Analyst sign-off required before publishing" },
               { icon: Sparkles, label: "Multi-agent research swarms" },
               { icon: ShieldCheck, label: "Full audit trail on every revision" },
             ].map((item) => (
@@ -322,7 +322,7 @@ export default function SignInPage() {
 
       {/* ── Page Footer ──────────────────────────────────────────────────── */}
       <footer className="relative z-10 w-full px-4 py-4 text-center text-[10px] text-[#9C978B] font-medium border-t border-[#E3DFD5]">
-        EquiGen Research Terminal · For institutional use only · Research is not investment advice
+        EquiGen Research Terminal · Investments in securities are subject to market risks · Research drafts are not investment advice
       </footer>
     </div>
   );

@@ -10,7 +10,7 @@ const geistSans = Geist({
 export const metadata: Metadata = {
   title: "EquiGen - AI Equity Research Report Generator",
   description:
-    "Generate institutional-grade, SEBI-compliant equity research reports with EquiGen's autonomous agentic analyst",
+    "AI-assisted equity research drafting for analysts — faster financial modeling, filing ingestion, and research note generation. Early MVP.",
 };
 
 import { GlobalClientListeners } from "@/components/GlobalClientListeners";

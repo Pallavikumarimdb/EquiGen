@@ -210,7 +210,7 @@ export default function ApiDocumentationPage() {
             </a>
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 py-1.5">
               <ShieldAlert className="h-4 w-4 text-emerald-400" />
-              SEBI (Research Analysts) Regulations 2014 Guardrails Active
+              SEBI RA registration field available — analyst responsible for own compliance
             </span>
           </div>
         </div>

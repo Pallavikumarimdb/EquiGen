@@ -404,9 +404,9 @@ export function AgentChatView({
     {
       id: "m6",
       stepNum: 6,
-      title: "6. SEBI Audit",
+      title: "6. Compliance & Disclaimer Check",
       agent: "Compliance Agent",
-      desc: "Statutory RA 2014 regulatory audit",
+      desc: "Draft disclaimers and basic checks",
       status: getMilestoneStatus(6),
     },
   ];
@@ -456,9 +456,9 @@ export function AgentChatView({
     {
       id: "m6",
       stepNum: 6,
-      title: "6. SEBI Compliance Audit",
+      title: "6. Compliance & Disclosure Audit",
       agent: "Compliance Agent",
-      desc: "Statutory RA 2014 regulatory checks, disclaimers, and arithmetic audit",
+      desc: "Template disclaimers, conflict checks, and arithmetic audit",
       status: getMilestoneStatus(6),
     },
   ];
@@ -820,13 +820,13 @@ export function AgentChatView({
         },
         {
           field: "Immutable Change Log",
-          from: "SEBI Compliance Pending",
+          from: "Draft Review Pending",
           to: `Committed Today · SHA-256: ${changelogEvent.recordHash.slice(0, 16)}...`,
-          reason: `Permanently signed and hash-chained in the SEBI audit compliance ledger.`,
+          reason: `Recorded and hash-chained in the workspace audit log.`,
         },
       ];
 
-      const replyContent = `### 📊 Created ${versionTag.toUpperCase()} Model in Workspace & Updated Recommended Data\n\nI have created a new version of the model, **${versionTag.toUpperCase()} (${version.fileName})**, in the **Workspace** and updated all recommended drivers across the multi-statement Excel grid.\n\n### 1️⃣ Updated Operational Drivers & Assumptions\n| Driver / Metric | Previous Value | Updated (${versionTag.toUpperCase()}) | Delta / Variance | Grounding & Rationale |\n| :--- | :--- | :--- | :--- | :--- |\n| **Net Debt** | ₹2,43,634 Cr | **₹1,83,421 Cr** | -₹60,213 Cr (-24.7%) | OFS proceeds used to retire high-cost parent borrowing |\n| **Jio EV/EBITDA Multiple** | 11.1x | **12.5x** | +1.4x | SOTP market-clearing benchmark aligned with Bharti Airtel |\n| **Jio ARPU (FY27E)** | ₹195.10 | **₹208.50** | +₹13.40 (+6.87%) | 5G uncapped tier monetisation and tariff escalation |\n| **Blended WACC** | 11.2% | **10.8%** | -40 bps | Compressed cost of capital post debt reduction |\n\n### 2️⃣ Valuation & Intrinsic Price Impact\n| Valuation Metric | Prior Baseline | Recalibrated (${versionTag.toUpperCase()}) | Variance |\n| :--- | :--- | :--- | :--- |\n| **Enterprise Value (EV)** | ₹17,77,860 Cr | **₹20,31,919 Cr** | +14.3% |\n| **Equity Value** | ₹14,57,515 Cr | **₹1,683,119 Cr** | +15.5% |\n| **Fair Value Target Price** | ₹${priorTP.toLocaleString("en-IN")} | **₹${newTP.toLocaleString("en-IN")}** | **+${deltaTPPct}%** |\n| **Recommendation Stance** | HOLD | **BUY** | Upgraded |\n\n### 3️⃣ SEBI RA Audit & Version Control Ledger\n- **File Name**: \`${version.fileName}\` (Saved in Workspace \`Models/\` folder)\n- **SEBI Audit Hash**: \`${changelogEvent.recordHash}\`\n- **Parent Hash**: \`${changelogEvent.previousHash}\`\n- **Timestamp**: Recorded Today (${changelogEvent.date})\n\nYou can click **View in Workspace** below to inspect the new **${versionTag.toUpperCase()}** model, formula cells, and the verifiable Change Log.`;
+      const replyContent = `### 📊 Created ${versionTag.toUpperCase()} Model in Workspace & Updated Recommended Data\n\nI have created a new version of the model, **${versionTag.toUpperCase()} (${version.fileName})**, in the **Workspace** and updated all recommended drivers across the multi-statement Excel grid.\n\n### 1️⃣ Updated Operational Drivers & Assumptions\n| Driver / Metric | Previous Value | Updated (${versionTag.toUpperCase()}) | Delta / Variance | Grounding & Rationale |\n| :--- | :--- | :--- | :--- | :--- |\n| **Net Debt** | ₹2,43,634 Cr | **₹1,83,421 Cr** | -₹60,213 Cr (-24.7%) | OFS proceeds used to retire high-cost parent borrowing |\n| **Jio EV/EBITDA Multiple** | 11.1x | **12.5x** | +1.4x | SOTP market-clearing benchmark aligned with Bharti Airtel |\n| **Jio ARPU (FY27E)** | ₹195.10 | **₹208.50** | +₹13.40 (+6.87%) | 5G uncapped tier monetisation and tariff escalation |\n| **Blended WACC** | 11.2% | **10.8%** | -40 bps | Compressed cost of capital post debt reduction |\n\n### 2️⃣ Valuation & Intrinsic Price Impact\n| Valuation Metric | Prior Baseline | Recalibrated (${versionTag.toUpperCase()}) | Variance |\n| :--- | :--- | :--- | :--- |\n| **Enterprise Value (EV)** | ₹17,77,860 Cr | **₹20,31,919 Cr** | +14.3% |\n| **Equity Value** | ₹14,57,515 Cr | **₹1,683,119 Cr** | +15.5% |\n| **Fair Value Target Price** | ₹${priorTP.toLocaleString("en-IN")} | **₹${newTP.toLocaleString("en-IN")}** | **+${deltaTPPct}%** |\n| **Recommendation Stance** | HOLD | **BUY** | Upgraded |\n\n### 3️⃣ Workspace Version Control & Audit Ledger\n- **File Name**: \`${version.fileName}\` (Saved in Workspace \`Models/\` folder)\n- **Audit Record Hash**: \`${changelogEvent.recordHash}\`\n- **Parent Hash**: \`${changelogEvent.previousHash}\`\n- **Timestamp**: Recorded Today (${changelogEvent.date})\n\nYou can click **View in Workspace** below to inspect the new **${versionTag.toUpperCase()}** model, formula cells, and the verifiable Change Log.`;
 
       addCustomTurn(textToSend, replyContent, appliedTurnChanges);
       return;

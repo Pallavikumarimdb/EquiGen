@@ -494,20 +494,20 @@ export function InAppWordEditor({
             </div>
           </div>
 
-          {/* Section 5: Statutory SEBI Attestation */}
+          {/* Section 5: Analyst Review & Disclosures */}
           <div className="border-t border-[#E2E8F0] pt-5 space-y-2 text-xs text-[#64748B]">
             <div className="flex items-center gap-2 font-bold text-[#0F172A]">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
               <span>
                 {complianceMode === "institutional" && isApproved
-                  ? "SEBI (Research Analysts) Regulations, 2014 Compliance Certification"
+                  ? "Analyst Review & Disclosure Certification"
                   : "Quantitative Research Analytics & Intrinsic Valuation Model"}
               </span>
             </div>
             <p className="text-[11px] leading-relaxed">
               {complianceMode === "institutional" && isApproved
-                ? `The Research Analyst(s) confirm that all views expressed accurately reflect their personal views about the subject company. Certified by ${reviewerName || "Research Analyst"} (${sebiRegNo || "SEBI Registered"}).`
-                : "This document is generated in Self-Directed Analytics Mode using mathematical valuation models. Valuations and intrinsic targets do not constitute actionable investment advice or research recommendations under SEBI (Research Analysts) Regulations, 2014. Certification by a registered analyst is required prior to external distribution."}
+                ? `The Research Analyst(s) confirm that all views expressed accurately reflect their personal views about the subject company. Reviewed by ${reviewerName || "Research Analyst"}${sebiRegNo ? ` (${sebiRegNo})` : ""}.`
+                : "This document is generated in Self-Directed Analytics Mode using mathematical valuation models. Valuations and intrinsic targets do not constitute actionable investment advice or research recommendations. Independent verification by an analyst is required prior to external distribution."}
             </p>
           </div>
         </div>

@@ -1,90 +1,93 @@
-# EquiGen Institutional Onboarding & Quickstart Guide
-**10-Minute Guided Setup for SEBI-Registered Analysts & Boutique Research Desks**
+# EquiGen Quickstart Guide (Design Partner Preview)
+
+**Early MVP**
+
+> [!CAUTION]
+> EquiGen is an early-stage MVP. We are not SEBI-registered and cannot guarantee data integrity, regulatory compliance, or uptime. This guide describes how to use the tool for research drafting workflows. Do not use it as a substitute for formal compliance processes or statutory filings.
 
 ---
 
-## 1. Overview & Guiding Philosophy
+## 1. What You Can Do with EquiGen
 
-EquiGen is the compliance-grade research workflow for Indian equity analysts: **from filing release to approved, SEBI-compliant update note in under 15 minutes**.
+EquiGen helps equity research analysts draft faster by:
 
-### Core Guiding Principles:
-1. **Zero Math Hallucination:** Code performs all arithmetic, valuation discount schedules, and beat/miss calculations.
-2. **Provenance Traceability:** Every financial figure links directly to a verifiable primary BSE/NSE filing page or table cell.
-3. **Fail-Closed Security:** Unreported metrics remain `not_assessed`, never fabricated.
-4. **SEBI RA 2014 Compliance:** Personal view certification (Reg 19(1)), conflict declarations (Reg 19(2)), and registration number checks (Reg 20) are verified prior to note export.
+1. **Ingesting public BSE/NSE filings** — Pulls quarterly results, investor presentations, and material event PDFs from exchange feeds.
+2. **Running deterministic financial models** — Arithmetic, DCF, and 3-statement models are computed by code, not by an LLM.
+3. **Drafting research notes** — AI generates a structured draft for analyst review and editing.
+4. **Tracking model changes** — A local change log records who changed what and why.
 
----
-
-## 2. Step 1: Organization & Compliance Credentials (2 Minutes)
-
-1. Navigate to **Dashboard -> Settings -> Organization**.
-2. Input your institutional firm details:
-   - **Firm Legal Name** (e.g. *Dalal & Broacha Institutional Equities*)
-   - **Lead Research Analyst Name**
-   - **SEBI RA Registration Number** (e.g. `INH000012345`)
-   - **Compliance Email** for statutory sign-off records
-   - Custom firm logo and branding palette (Slate / Emerald standard).
+> [!IMPORTANT]
+> All outputs are **drafts** that require analyst review before use. The tool does not autonomously publish or distribute research. Any SEBI RA registration number you enter is stored locally for display in draft documents only — we do not verify it with SEBI.
 
 ---
 
-## 3. Step 2: Configure Your Coverage Universe (2 Minutes)
+## 2. Step 1: Set Up Your Profile (2 Minutes)
 
-1. Navigate to **Coverage Companies** in the main sidebar.
-2. Select **+ Add Coverage Company**.
-3. Enter ticker, BSE Scrip Code, NSE Symbol, and ISIN:
-   - **Industrial / Consumer Pilot Example:** `TATASTEEL` (BSE: `500470`, NSE: `TATASTEEL`, ISIN: `INE081A01020`)
-   - **Banking Pilot Example:** `HDFCBANK` (BSE: `500180`, NSE: `HDFCBANK`, ISIN: `INE040A01034`)
-4. EquiGen's polling adapter will immediately start monitoring BSE and NSE feeds every 2 minutes for official corporate announcements.
-
----
-
-## 4. Step 3: Link Your Baseline Model, Workspace & Excel Export (3 Minutes)
-
-1. Select your covered company and open the **Workspace** (`Workbook`, `Change Log`, and `Notes` tabs).
-2. Switch between **Interactive Excel Grid** and **AI Diff Review** from the compact scrollable toolbar, toggle between `Values` and `fx` formulas, and manage multi-year model versions (`v1`, `v2`, `v3`, ...) via the version dropdown.
-3. Open the embedded **Copilot** drawer to query live 5-year financials, concall transcripts, and the 5W SHA-256 audit log, or apply AI driver proposals in 1 click.
-4. **Export Live-Formula Excel Workbook:**
-   - Click **File -> Export (.xlsx)**.
-   - The generated workbook includes Wall Street / Dalal Street standard formatting:
-     - **Assumptions Sheet:** Blue editable cells (`vol_growth`, `pricing_growth`, `base_ebitda_margin`, `tax_rate`, `wacc`).
-     - **3-Statement Sheets:** 100% live formula linkage referencing the Assumptions sheet.
-     - **Compliance Gate:** Embedded SEBI Attestation sheet with SHA-256 cryptographic hash.
-5. **Excel Round-Trip (W10-1):**
-   - Edit driver assumptions in Excel offline.
-   - Upload the modified file via **File -> Upload Excel** or `/api/excel/import`.
-   - EquiGen validates parameter bounds, calculates the field-level diff, and instantly projects the new Target Price.
+1. Navigate to **Dashboard → Settings → Profile**.
+2. Enter your details:
+   - **Your Name** and work email
+   - **Organization Name** (e.g. your firm or desk name)
+   - **SEBI RA Registration Number** *(optional — for display on draft notes only; not verified)*
+   - Custom logo *(optional)*
 
 ---
 
-## 5. Step 4: Earnings Release Day Workflow (5 Minutes)
+## 3. Step 2: Add a Company to Cover
 
-### Phase 1: Critical Exchange Alert (Minute 0 — 2)
-- Within 3 minutes of the BSE/NSE filing, a high-priority alert appears with a Verified exchange badge and link to the original PDF.
+1. Navigate to **Coverage Companies** in the sidebar.
+2. Click **+ Add Coverage Company**.
+3. Enter ticker, BSE Scrip Code, NSE Symbol, and ISIN.
+   - Example: `TATASTEEL` (BSE: `500470`, NSE: `TATASTEEL`, ISIN: `INE081A01020`)
+4. EquiGen will begin polling BSE/NSE public announcement feeds for filings.
 
-### Phase 2: Variance Analysis Card (Minute 2 — 4)
-- EquiGen extracts quarterly actuals (Revenue, EBITDA, PAT, EPS) and compares them against your model's estimates.
-- Beat/miss verdicts are calculated with exact basis points delta and source filing anchors.
-
-### Phase 3: What-If Rerun & Steering (Minute 4 — 7)
-- Review variance highlights.
-- Pre-fill the Steering Panel to test revised growth or margin assumptions.
-- Execute what-if rerun to generate revised target price and implied multiple delta.
-
-### Phase 4: Results Update Note & SEBI Sign-Off (Minute 7 — 12)
-- EquiGen generates the draft **Results Update Note**:
-  - Actual vs Estimate variance table.
-  - Revised forecast bridge.
-  - Concall intelligence and quote extraction.
-  - Key catalysts and risks.
-  - Pre-filled SEBI Regulation 19/20 disclosures.
-- Review draft, edit narrative if desired, and click **Approve & Publish**.
-- Download branded publication-ready PDF.
+> [!NOTE]
+> Filing ingestion depends on public exchange endpoint availability. There may be delays or gaps. Do not rely on this as your sole source of filing alerts.
 
 ---
 
-## 6. Model Context Protocol (MCP) Integration for AI Desks
+## 4. Step 3: Set Up Your Model & Export
 
-If your research desk utilizes Claude Desktop, Cursor, or internal Python agents, connect EquiGen's MCP server:
+1. Open a covered company and go to the **Workspace** tab.
+2. Use the spreadsheet grid to review and edit model assumptions.
+3. **Export to Excel:**
+   - Click **File → Export (.xlsx)**
+   - The workbook includes live formulas with an Assumptions sheet and 3-Statement sheets.
+   - A "Disclosures" tab will pre-fill with your stored profile details for draft use.
+
+> [!WARNING]
+> Exported files carry a draft watermark. They are not SEBI-certified documents. Any attestation section is a **template** — the analyst is responsible for reviewing, editing, and ensuring any published note meets their firm's own compliance requirements.
+
+---
+
+## 5. Step 4: Earnings Day Workflow
+
+### Phase 1: Filing Alert (Minute 0–2)
+- When a BSE/NSE filing is ingested, an alert appears with a link to the original PDF.
+
+### Phase 2: Variance Analysis (Minute 2–4)
+- EquiGen extracts quarterly actuals and compares them against your model estimates.
+- Beat/miss calculations use deterministic math. Source anchors link back to the filing PDF.
+
+### Phase 3: What-If Rerun (Minute 4–7)
+- Adjust growth or margin assumptions.
+- Run revised target price and implied multiple calculations.
+
+### Phase 4: Draft Results Update Note (Minute 7–15)
+- EquiGen generates a draft update note with:
+  - Variance table
+  - Revised forecast bridge
+  - Key catalysts and risks
+  - Disclosure templates (pre-filled from your profile)
+- Review the draft carefully. Edit as needed. Download as PDF for internal use.
+
+> [!IMPORTANT]
+> The draft note is a **starting point**, not a finished, SEBI-compliant research publication. Your firm's own review, compliance, and sign-off processes apply before any external distribution.
+
+---
+
+## 6. MCP Integration (AI Desks)
+
+If your team uses Claude Desktop, Cursor, or internal Python agents:
 
 ```json
 {
@@ -101,15 +104,17 @@ If your research desk utilizes Claude Desktop, Cursor, or internal Python agents
 }
 ```
 
-### Available MCP Tools (17 Tools):
-- **Deterministic Modeling & Compliance**: `valuation_engine`, `variance_check`, `compliance_check`
-- **Multi-Version Workspace Lifecycle**: `workspace_list_versions`, `workspace_create_version`, `workspace_accept_version`, `workspace_reject_version`, `workspace_get_overview`
-- **Interactive Spreadsheets & Pairwise Diffs**: `workspace_read_model`, `workspace_update_cell`, `workspace_compare_versions`
-- **5W Audit Provenance, Evidence & Full Report Access**: `workspace_get_changelog`, `workspace_query_audit_trail` (filterable by ticker, cell, metric, version, or actor), `workspace_get_evidence_pack`, `report_get_data` (summary, financials, valuation, forensic, concall, disclosures, SWOT)
-- **Workspace Environment**: `workspace_list_files`, `workspace_manage_notes`
+**Available MCP Tools:**
+- Modeling: `valuation_engine`, `variance_check`
+- Workspace: `workspace_list_versions`, `workspace_create_version`, `workspace_read_model`, `workspace_update_cell`
+- Audit: `workspace_get_changelog`, `workspace_get_evidence_pack`, `report_get_data`
+- Notes: `workspace_manage_notes`
 
 ---
 
-## 7. Institutional Support & Diligence
+## 7. Support
 
-For design partner assistance, API key provisioning, or compliance queries, contact `api@equigen.in` or review interactive documentation at `https://app.equigen.in/docs/api`.
+For questions or design partner feedback, contact `api@equigen.in`.
+
+> [!NOTE]
+> This is an early MVP run by a one-person team. Response times may vary. We appreciate your patience and feedback.

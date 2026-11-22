@@ -195,7 +195,7 @@ export function CopilotPanel({
         const errorReply: ChatMessage = {
           id: "msg_" + Math.random().toString(36).substring(2, 9),
           role: "agent",
-          content: `⚠️ **Research Service Notice**: ${serverMsg}. In accordance with strict financial data integrity standards, unverified estimates or synthetic responses are suppressed.`,
+          content: `⚠️ **Research Service Notice**: ${serverMsg}. Unverified estimates or synthetic responses are suppressed to maintain research quality.`,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
         setMessages((prev) => [...prev, errorReply]);
@@ -204,7 +204,7 @@ export function CopilotPanel({
       const errMsg: ChatMessage = {
         id: "msg_err_" + Date.now(),
         role: "agent",
-        content: `⚠️ **Connection Error**: Unable to reach the EquiGen AI research engine. To guarantee financial accuracy, unverified placeholder estimates are disabled. Please check your network connectivity or API configuration.`,
+        content: `⚠️ **Connection Error**: Unable to reach the EquiGen AI research engine. Placeholder estimates are disabled to prevent ungrounded figures. Please check your network connectivity or API configuration.`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, errMsg]);

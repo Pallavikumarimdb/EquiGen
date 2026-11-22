@@ -152,7 +152,7 @@ export default function SignUpPage() {
               Create your institutional <span className="text-amber-600">workspace</span>
             </h1>
             <p className="text-xs md:text-sm text-[#7A7569] mt-2 font-medium max-w-lg mx-auto leading-relaxed">
-              Provision your firm workspace, claim your research seat, and start publishing SEBI-compliant notes in minutes.
+              Set up your workspace, add your coverage, and start drafting research notes faster. All outputs require analyst review before use.
             </p>
           </div>
 
@@ -443,7 +443,7 @@ export default function SignUpPage() {
             </div>
 
             {[
-              { icon: FileCheck2, label: "SEBI (RA) compliant note sign-off" },
+              { icon: FileCheck2, label: "Analyst sign-off required before publishing" },
               { icon: Sparkles, label: "Multi-agent research swarms" },
               { icon: ShieldCheck, label: "Full audit trail on every revision" },
             ].map((item) => (
@@ -458,7 +458,7 @@ export default function SignUpPage() {
 
       {/* ── Page Footer ──────────────────────────────────────────────────── */}
       <footer className="relative z-10 w-full px-4 py-4 text-center text-[10px] text-[#9C978B] font-medium border-t border-[#E3DFD5]">
-        EquiGen Research Terminal · For institutional use only · Research is not investment advice
+        EquiGen Research Terminal · Investments in securities are subject to market risks · Research drafts are not investment advice
       </footer>
     </div>
   );
