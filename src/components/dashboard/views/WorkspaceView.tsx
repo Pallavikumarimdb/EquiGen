@@ -52,6 +52,7 @@ import {
   type WorkspaceNote,
 } from "@/lib/workspace/workspaceManager";
 import { updateLiveWorkspaceTelemetry } from "@/lib/workspace/liveWorkspaceTelemetry";
+import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 import { EquityResearchData } from "@/types";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
@@ -85,7 +86,7 @@ type SubTab = "workbook" | "proposals" | "changelog" | "notes" | "viewer";
 
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: "workbook", label: "Workbook" },
-  { id: "proposals", label: "Model Changes (V3)" },
+  { id: "proposals", label: "Model Changes" },
   { id: "changelog", label: "Change Log" },
   { id: "notes", label: "Notes" },
 ];
@@ -428,6 +429,8 @@ function CompanyWorkspace({
     void workbookReloadKey;
     return getWorkspaceChangelog(ticker).length;
   }, [ticker, workbookReloadKey]);
+  const companyProfile = useMemo(() => getCompanyProfile(ticker, name), [ticker, name]);
+  const proposalsCount = companyProfile.keyDrivers?.length || 3;
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
     name: string;
@@ -949,6 +952,11 @@ function CompanyWorkspace({
                     }`}
                 >
                   {tab.label}
+                  {tab.id === "proposals" && proposalsCount > 0 && (
+                    <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-blue-100 px-1.5 py-0.25 text-[9px] font-bold text-blue-800 border border-blue-200/80">
+                      {proposalsCount}
+                    </span>
+                  )}
                   {tab.id === "changelog" && changelogCount > 0 && (
                     <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.25 text-[9px] font-bold text-amber-800 border border-amber-200/80">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />

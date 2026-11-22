@@ -1373,7 +1373,7 @@ const MODEL_OVERVIEWS: Record<string, ModelExecutiveOverview> = {
         versionId: "v1.0.0-baseline",
         message: "Baseline SOTP valuation model post Q1 FY26 results",
         timestamp: "2026-07-22T14:30:00Z",
-        reviewer: "Vikram Malhotra · SEBI RA: INH000084321",
+        reviewer: "Institutional Research Team · Workspace Review",
         hash: "e58b12f94a2b9044cc108f9213bc89124401a884",
       },
     ],
@@ -2000,7 +2000,7 @@ export function WorkbookDiffViewer({
     `Ingested Q2 FY26 financial filings & recalibrated operational forecast drivers for ${ticker}`
   );
   const [reviewerAttestation, setReviewerAttestation] = useState(
-    "Vikram Malhotra (SEBI RA: INH000084321)"
+    "Lead Research Analyst (Workspace Review)"
   );
   const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
   const [commitSuccessBanner, setCommitSuccessBanner] = useState<string | null>(null);

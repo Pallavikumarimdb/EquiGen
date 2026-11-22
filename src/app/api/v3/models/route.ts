@@ -372,7 +372,7 @@ export async function POST(req: NextRequest) {
         attestation: {
           author: latestCommit.author,
           reviewer: latestCommit.reviewer,
-          sebiRegNo: "INH000098765",
+          sebiRegNo: undefined,
           approvedAt: latestCommit.timestamp,
           mode: "two_person_review",
         },

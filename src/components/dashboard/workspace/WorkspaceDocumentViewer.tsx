@@ -680,11 +680,11 @@ export function WorkspaceDocumentViewer({
                   <div className="p-4 rounded-xl bg-slate-900 text-white font-mono text-xs space-y-2">
                     <div className="text-emerald-400 font-bold flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4" />
-                      <span>CRYPTOGRAPHIC AUDIT CHAIN VERIFIED (SEBI RA PROTOCOL)</span>
+                      <span>CRYPTOGRAPHIC AUDIT CHAIN RECORDED (INTERNAL WORKSPACE LOG)</span>
                     </div>
                     <div>Document Hash: 9f83ac01e4823901bca98102374bbd82910fa832</div>
                     <div>Source Filing: {fin.filingRef} · Official Exchange Submission</div>
-                    <div>Analyst Attestation: Vikram Malhotra (SEBI RA: INH000084321)</div>
+                    <div>Analyst Attestation: Lead Research Analyst (Workspace Review)</div>
                   </div>
                 </div>
               )}
