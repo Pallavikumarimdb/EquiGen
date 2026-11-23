@@ -16,7 +16,6 @@ import {
   Building2,
   User,
   Save,
-  Lock,
 } from "lucide-react";
 
 interface TeamMember {
