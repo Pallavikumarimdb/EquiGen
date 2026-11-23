@@ -16,6 +16,8 @@ import {
   Save,
   LogOut,
   Cpu,
+  BarChart3,
+  Sparkles,
 } from "lucide-react";
 
 interface UserProfile {
@@ -195,16 +197,6 @@ export default function UserSettingsPage() {
 
     const val = keyInputs[provider]?.trim() || "";
 
-    // SECURITY: the key was previously ALSO written to localStorage under
-    // `equigen_<provider>_api_key`. That copy is readable by any JavaScript running on
-    // the origin -- any future XSS, any compromised third-party script, any browser
-    // extension -- and it persisted indefinitely. It was also redundant: the server
-    // already resolves the organisation's key via getDecryptedApiKey, which is how the
-    // chat and agent routes obtain it.
-    //
-    // The key is now stored server-side only. The input is cleared from component state
-    // on success so it does not linger in the DOM or in React memory.
-
     try {
       const res = await fetch("/api/settings/keys", {
         method: "POST",
@@ -214,7 +206,6 @@ export default function UserSettingsPage() {
 
       if (res.ok) {
         setKeysConfigured((prev) => ({ ...prev, [provider]: !!val }));
-        // Clear the plaintext from component state and the DOM input.
         setKeyInputs((prev) => ({ ...prev, [provider]: "" }));
         setSaveSuccess(`${provider.toUpperCase()} API key saved securely.`);
         setTimeout(() => setSaveSuccess(null), 4000);
@@ -258,112 +249,155 @@ export default function UserSettingsPage() {
     }
   };
 
+  const userInitials = user?.name
+    ? user.name
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2)
+    : "AN";
+
   return (
-    <div className="min-h-screen bg-[#09090d] text-slate-100 flex flex-col font-sans">
-      {/* Top Header */}
-      <header className="border-b border-white/[0.08] bg-[#111116] px-6 py-4 flex items-center justify-between shrink-0">
+    <div className="auth-theme relative min-h-screen w-full flex flex-col bg-[#F6F4EE] text-[#1A1917] antialiased font-sans">
+      {/* ── Subtle Ambient Texture ───────────────────────────────────────── */}
+      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+        <div className="absolute inset-0 bg-[radial-gradient(#D8D4C9_1px,transparent_1px)] [background-size:26px_26px] opacity-[0.35]" />
+        <div className="absolute w-[520px] h-[520px] rounded-full bg-amber-300/20 blur-[130px] -top-40 -left-28" />
+        <div className="absolute w-[560px] h-[560px] rounded-full bg-emerald-200/25 blur-[140px] -bottom-48 -right-32" />
+      </div>
+
+      {/* ── Top Header Bar (mirrors dashboard & billing HeaderNav) ─────────── */}
+      <header className="relative z-20 h-[68px] w-full bg-white border-b border-[#E3DFD5] px-5 sm:px-6 flex items-center justify-between shrink-0 shadow-2xs">
         <div className="flex items-center gap-4">
           <Link
             href="/"
-            className="flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-all"
+            className="flex items-center gap-3 group"
+            aria-label="Back to dashboard"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Dashboard</span>
+            <div className="w-9 h-9 rounded-xl bg-[#1A1917] flex items-center justify-center shadow-xs">
+              <BarChart3 className="w-5 h-5 text-white stroke-[2.5]" />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-base font-extrabold tracking-tight text-[#1A1917]">EquiGen</span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#F1EFEA] text-[#7A7569] border border-[#E3DFD5] tracking-wider uppercase">
+                Pro
+              </span>
+            </div>
           </Link>
 
-          <div className="h-4 w-[1px] bg-white/10" />
+          <div className="h-4 w-[1px] bg-[#E3DFD5]" />
 
-          <div>
-            <h1 className="text-base font-bold text-white flex items-center gap-2">
-              <User className="w-4 h-4 text-indigo-400" />
-              <span>User & AI Configuration</span>
-            </h1>
-            <p className="text-[11px] text-slate-400">
-              Manage your analyst profile, SEBI registration credentials, and LLM inference API keys.
-            </p>
+          <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-[#59554A]">
+            <span>Settings</span>
+            <span className="text-[#9C978B]">/</span>
+            <span className="text-[#1A1917] font-bold">User &amp; AI Configuration</span>
           </div>
         </div>
 
-        {user && (
-          <div className="flex items-center gap-3">
-            <div className="text-right hidden sm:block">
-              <div className="text-xs font-bold text-white">{user.name}</div>
-              <div className="text-[10px] text-slate-400">{user.orgName || "EquiGen Org"}</div>
-            </div>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/"
+            className="h-9 px-3.5 flex items-center gap-1.5 bg-white border border-[#E0DCD3] rounded-xl text-xs font-bold text-[#1A1917] hover:bg-[#FAF8F5] hover:border-[#D5D0C3] transition-all duration-200 shadow-2xs"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Back to Dashboard</span>
+            <span className="sm:hidden">Dashboard</span>
+          </Link>
+
+          {user && (
             <button
               onClick={handleSignOut}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 hover:border-rose-500/30 transition-all"
+              className="h-9 px-3 flex items-center gap-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
-      {/* Main Content Body */}
-      <div className="flex-1 flex max-w-6xl w-full mx-auto p-6 gap-6">
-        {/* Left Settings Navigation */}
-        <aside className="w-64 shrink-0 space-y-1.5">
-          <div className="p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06] mb-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center font-bold text-indigo-300 text-sm shadow-inner">
-              {user?.name ? user.name.substring(0, 2).toUpperCase() : "AN"}
+      {/* ── Main Layout Body ──────────────────────────────────────────────── */}
+      <div className="relative z-10 flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 md:p-8 flex flex-col md:flex-row gap-6">
+        {/* Left Navigation Sidebar */}
+        <aside className="w-full md:w-64 shrink-0 space-y-2">
+          {/* User Profile Badge Card */}
+          <div className="p-4 rounded-2xl bg-white border border-[#E3DFD5] mb-3 flex items-center gap-3 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-[#1A1917] text-white flex items-center justify-center font-extrabold text-xs shadow-xs">
+              {userInitials}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-bold text-white truncate">{user?.name || "Analyst"}</div>
-              <span className="inline-block mt-0.5 text-[9px] font-bold px-2 py-0.2 rounded-full uppercase tracking-wider bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                {user?.role || "analyst"}
-              </span>
+              <div className="text-xs font-bold text-[#1A1917] truncate">{user?.name || "Analyst"}</div>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="inline-block text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333]">
+                  {user?.role || "analyst"}
+                </span>
+                <span className="text-[10px] text-[#7A7569] truncate">
+                  {user?.orgName || "EquiGen Org"}
+                </span>
+              </div>
             </div>
           </div>
 
-          {[
-            { id: "keys" as const, label: "AI Providers & API Keys", icon: Key },
-            { id: "profile" as const, label: "Profile & SEBI Reg", icon: User },
-            { id: "compliance" as const, label: "Statutory Disclosures", icon: Shield },
-          ].map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left ${
-                  isActive
-                    ? "bg-indigo-600 text-white font-bold shadow-md shadow-indigo-900/20 border border-indigo-500"
-                    : "text-slate-400 hover:text-white hover:bg-white/[0.04]"
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          {/* Navigation Items */}
+          <div className="space-y-1">
+            {[
+              { id: "keys" as const, label: "AI Providers & API Keys", desc: "LLMs, Groq, Ollama & BYOK", icon: Key },
+              { id: "profile" as const, label: "Profile & SEBI Reg", desc: "Analyst credentials & name", icon: User },
+              { id: "compliance" as const, label: "Statutory Disclosures", desc: "SEBI warning & rating scale", icon: Shield },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-[#1A1917] text-white shadow-xs font-bold"
+                      : "bg-white/60 hover:bg-white text-[#59554A] hover:text-[#1A1917] border border-[#E3DFD5]/70 hover:border-[#E3DFD5]"
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-amber-400" : "text-[#7A7569]"}`} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs leading-tight font-bold">{item.label}</div>
+                    <div className={`text-[10px] leading-tight mt-0.5 truncate ${isActive ? "text-zinc-300" : "text-[#9C978B]"}`}>
+                      {item.desc}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-          <div className="pt-4 mt-4 border-t border-white/[0.06]">
+          {/* Organization Switch Link */}
+          <div className="pt-3 border-t border-[#E3DFD5]">
             <Link
               href="/settings/organization"
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/[0.04] transition-all"
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#59554A] hover:text-[#1A1917] bg-white/40 hover:bg-white border border-[#E3DFD5]/60 hover:border-[#E3DFD5] transition-all group"
             >
-              <Building2 className="w-4 h-4 text-emerald-400" />
-              <span>Organization Settings</span>
+              <Building2 className="w-4 h-4 text-emerald-600 group-hover:scale-105 transition-transform" />
+              <div className="min-w-0 flex-1">
+                <span className="font-bold text-[#1A1917]">Organization Settings</span>
+                <span className="block text-[10px] text-[#9C978B]">Team, branding &amp; firm info</span>
+              </div>
             </Link>
           </div>
         </aside>
 
-        {/* Right Settings Panel */}
-        <main className="flex-1 bg-[#121217] border border-white/[0.08] rounded-2xl p-6 space-y-6 shadow-xl">
+        {/* Right Settings Main Content Panel */}
+        <main className="flex-1 bg-white border border-[#E3DFD5] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs relative z-10">
           {/* Notifications */}
           {saveSuccess && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-medium">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333] text-xs font-semibold animate-fadeIn">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
               <span>{saveSuccess}</span>
             </div>
           )}
 
           {saveError && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-medium">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold animate-fadeIn">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>{saveError}</span>
             </div>
           )}
@@ -371,22 +405,36 @@ export default function UserSettingsPage() {
           {/* TAB 1: AI Providers & API Keys */}
           {activeTab === "keys" && (
             <div className="space-y-6">
-              <div>
-                <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Cpu className="w-4 h-4 text-indigo-400" />
-                  <span>AI Inference Engines & API Keys</span>
+              <div className="border-b border-[#E3DFD5] pb-4">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FAF8F5] border border-[#E3DFD5] text-[10px] font-bold text-[#7A7569] uppercase tracking-wider mb-2">
+                  <Cpu className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Inference Engines</span>
+                </div>
+                <h2 className="text-lg font-extrabold text-[#1A1917] tracking-tight">
+                  AI Inference Engines &amp; API Keys
                 </h2>
-                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                  Configure your inference credentials. EquiGen encrypts all API keys using AES-256-GCM before database storage.
+                <p className="text-xs text-[#59554A] mt-1 leading-relaxed">
+                  Configure your inference credentials. EquiGen encrypts all API keys using AES-256-GCM before database storage. Keys are processed securely and never exposed in browser state.
                 </p>
               </div>
 
               {/* Active Model Configuration */}
-              <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-4">
-                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider">Default Model Provider</div>
+              <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-extrabold text-[#1A1917] uppercase tracking-wider flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Default Model Provider &amp; Engine</span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333]">
+                    Active Selection
+                  </span>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-400 block mb-1.5">Provider</label>
+                    <label className="text-xs font-bold text-[#1A1917] block mb-1.5">
+                      Provider
+                    </label>
                     <select
                       value={defaultProvider}
                       onChange={(e) => {
@@ -398,7 +446,7 @@ export default function UserSettingsPage() {
                         else if (prov === "anthropic") setDefaultModel("claude-3-5-sonnet-20241022");
                         else if (prov === "openai") setDefaultModel("gpt-4o");
                       }}
-                      className="w-full px-3 py-2 bg-[#16161e] border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs text-[#1A1917] font-medium focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all font-sans"
                     >
                       <option value="groq">⚡ Groq (Ultra-Low Latency Cloud LPU)</option>
                       <option value="openrouter">🌐 OpenRouter (Freemium Cloud Router)</option>
@@ -409,12 +457,14 @@ export default function UserSettingsPage() {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-400 block mb-1.5">Model Engine</label>
+                    <label className="text-xs font-bold text-[#1A1917] block mb-1.5">
+                      Model Engine
+                    </label>
                     {defaultProvider === "groq" && (
                       <select
                         value={defaultModel}
                         onChange={(e) => setDefaultModel(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#16161e] border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs text-[#1A1917] font-medium focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all font-sans"
                       >
                         <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (Primary 70B/120B Flagship)</option>
                         <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (Fast 8B/20B Workhorse)</option>
@@ -425,7 +475,7 @@ export default function UserSettingsPage() {
                       <select
                         value={defaultModel}
                         onChange={(e) => setDefaultModel(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#16161e] border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs text-[#1A1917] font-medium focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all font-sans"
                       >
                         <option value="openrouter/free">openrouter/free (Dynamic Free Auto-Router)</option>
                         <option value="meta-llama/llama-3.3-70b-instruct:free">meta-llama/llama-3.3-70b-instruct:free (128k Free)</option>
@@ -440,16 +490,16 @@ export default function UserSettingsPage() {
                           value={defaultModel}
                           onChange={(e) => setDefaultModel(e.target.value)}
                           placeholder="e.g. llama3.3, qwen2.5:32b, deepseek-r1:14b"
-                          className="w-full px-3 py-2 bg-[#16161e] border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs text-[#1A1917] font-medium focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all font-sans"
                         />
-                        <span className="text-[10px] text-slate-500">Run `ollama run &lt;model&gt;` in your terminal</span>
+                        <span className="text-[10px] text-[#7A7569]">Run `ollama run &lt;model&gt;` in your local terminal</span>
                       </div>
                     )}
                     {defaultProvider === "anthropic" && (
                       <select
                         value={defaultModel}
                         onChange={(e) => setDefaultModel(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#16161e] border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs text-[#1A1917] font-medium focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all font-sans"
                       >
                         <option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet (Institutional Gold Standard)</option>
                         <option value="claude-3-5-haiku-20241022">claude-3-5-haiku (Fast &amp; Accurate)</option>
@@ -459,7 +509,7 @@ export default function UserSettingsPage() {
                       <select
                         value={defaultModel}
                         onChange={(e) => setDefaultModel(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#16161e] border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs text-[#1A1917] font-medium focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all font-sans"
                       >
                         <option value="gpt-4o">gpt-4o (OpenAI Flagship)</option>
                         <option value="gpt-4o-mini">gpt-4o-mini (Fast / Cost Efficient)</option>
@@ -468,25 +518,32 @@ export default function UserSettingsPage() {
                   </div>
                 </div>
 
-                <button
-                  onClick={handleSavePreferences}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-sm"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Save Model Preferences</span>
-                </button>
+                <div className="pt-2">
+                  <button
+                    onClick={handleSavePreferences}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1A1917] hover:bg-[#2E2C29] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Save Model Preferences</span>
+                  </button>
+                </div>
               </div>
 
               {/* API Keys List */}
               <div className="space-y-4">
-                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider">Provider API Keys &amp; Endpoints</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-extrabold text-[#1A1917] uppercase tracking-wider">
+                    Provider API Keys &amp; Endpoints
+                  </div>
+                  <span className="text-[11px] text-[#7A7569]">AES-256-GCM Encrypted at rest</span>
+                </div>
 
                 {[
                   {
                     id: "groq",
                     name: "Groq API Key",
                     placeholder: "gsk_...",
-                    desc: "Powers ultra-fast subagent planning and document table extraction.",
+                    desc: "Powers ultra-fast subagent planning and document financial table extraction.",
                   },
                   {
                     id: "openrouter",
@@ -513,24 +570,24 @@ export default function UserSettingsPage() {
                     desc: "Powers GPT-4o financial modeling fallback and embeddings.",
                   },
                 ].map((item) => (
-                  <div key={item.id} className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-2.5">
+                  <div key={item.id} className="p-4 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white flex items-center gap-2">
-                        {item.name}
+                      <div className="text-xs font-bold text-[#1A1917] flex items-center gap-2">
+                        <span>{item.name}</span>
                         {keysConfigured[item.id] ? (
-                          <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333]">
                             Configured
                           </span>
                         ) : (
-                          <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-500/10 border border-slate-500/20 text-slate-400">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F1EFEA] border border-[#E3DFD5] text-[#7A7569]">
                             Not Set
                           </span>
                         )}
-                      </span>
-                      <span className="text-[10px] text-slate-500">AES-256-GCM Encrypted</span>
+                      </div>
+                      <span className="text-[10px] font-medium text-[#7A7569]">Scoped to Organization</span>
                     </div>
 
-                    <p className="text-[11px] text-slate-400">{item.desc}</p>
+                    <p className="text-xs text-[#59554A]">{item.desc}</p>
 
                     <div className="flex gap-2">
                       <div className="relative flex-1">
@@ -540,13 +597,13 @@ export default function UserSettingsPage() {
                           onChange={(e) =>
                             setKeyInputs((prev) => ({ ...prev, [item.id]: e.target.value }))
                           }
-                          placeholder={keysConfigured[item.id] ? "••••••••••••••••••••••••" : item.placeholder}
-                          className="w-full px-3 py-2 pr-10 bg-[#16161e] border border-white/10 rounded-xl text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                          placeholder={keysConfigured[item.id] ? "••••••••••••••••••••••••••••••••" : item.placeholder}
+                          className="w-full px-3.5 py-2.5 pr-10 bg-white border border-[#E0DCD3] rounded-xl text-xs font-mono text-[#1A1917] placeholder-[#9C978B] focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all"
                         />
                         <button
                           type="button"
                           onClick={() => setShowKey((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7A7569] hover:text-[#1A1917] cursor-pointer"
                         >
                           {showKey[item.id] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
@@ -555,7 +612,7 @@ export default function UserSettingsPage() {
                       <button
                         onClick={() => handleSaveKey(item.id)}
                         disabled={savingKey === item.id}
-                        className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 shrink-0"
+                        className="px-4 py-2.5 bg-[#1A1917] hover:bg-[#2E2C29] disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
                       >
                         {savingKey === item.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -574,69 +631,84 @@ export default function UserSettingsPage() {
           {/* TAB 2: User Profile & Credentials */}
           {activeTab === "profile" && (
             <div className="space-y-6">
-              <div>
-                <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                  <User className="w-4 h-4 text-indigo-400" />
-                  <span>Analyst Profile & Credentials</span>
+              <div className="border-b border-[#E3DFD5] pb-4">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FAF8F5] border border-[#E3DFD5] text-[10px] font-bold text-[#7A7569] uppercase tracking-wider mb-2">
+                  <User className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Analyst Credentials</span>
+                </div>
+                <h2 className="text-lg font-extrabold text-[#1A1917] tracking-tight">
+                  Analyst Profile &amp; Regulatory Credentials
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Your identity as it appears on official institutional equity research reports.
+                <p className="text-xs text-[#59554A] mt-1 leading-relaxed">
+                  Your identity as it appears on official institutional equity research reports, executive tear sheets, and statutory sign-offs.
                 </p>
               </div>
 
-              <div className="space-y-4 max-w-lg">
+              <div className="space-y-5 max-w-xl">
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1.5">Full Name</label>
+                  <label className="text-xs font-bold text-[#1A1917] block mb-1.5">
+                    Full Legal Name
+                  </label>
                   <input
                     type="text"
                     value={userName}
                     onChange={(e) => setUserName(e.target.value)}
-                    className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3.5 py-2.5 bg-[#FAF8F5] border border-[#E0DCD3] rounded-xl text-xs sm:text-sm text-[#1A1917] focus:bg-white focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all font-sans"
                   />
+                  <span className="text-[10px] text-[#7A7569] mt-1 block">
+                    Displayed on the cover page and analyst attribution line of compiled reports.
+                  </span>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1.5">Email Address</label>
+                  <label className="text-xs font-bold text-[#1A1917] block mb-1.5">
+                    Email Address
+                  </label>
                   <input
                     type="email"
                     disabled
                     value={user?.email || "pallavi@equigen.ai"}
-                    className="w-full px-3 py-2 bg-white/[0.02] border border-white/5 rounded-xl text-xs text-slate-400 opacity-75"
+                    className="w-full px-3.5 py-2.5 bg-[#F1EFEA] border border-[#E3DFD5] rounded-xl text-xs sm:text-sm text-[#59554A] opacity-80 cursor-not-allowed font-sans"
                   />
+                  <span className="text-[10px] text-[#7A7569] mt-1 block">
+                    Account email is managed by your organization administrator.
+                  </span>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1.5">
+                  <label className="text-xs font-bold text-[#1A1917] block mb-1.5">
                     SEBI Research Analyst Registration Number
                   </label>
                   <input
                     type="text"
                     value={userSebi}
                     onChange={(e) => setUserSebi(e.target.value)}
-                    placeholder="Enter valid SEBI Registration Number"
-                    className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
+                    placeholder="e.g. INH000012345"
+                    className="w-full px-3.5 py-2.5 bg-[#FAF8F5] border border-[#E0DCD3] rounded-xl text-xs sm:text-sm font-mono text-[#1A1917] focus:bg-white focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all"
                   />
-                  <span className="text-[10px] text-slate-500 mt-1 block">
-                    Printed automatically on Page 1 & Page 4 of all compiled PDF equity research reports.
+                  <span className="text-[10px] text-[#7A7569] mt-1 block">
+                    Mandatory for Registered Analysts under SEBI (Research Analysts) Regulations, 2014. Printed on Page 1 and Page 4 of all compiled PDF research reports.
                   </span>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1.5">Organization</label>
+                  <label className="text-xs font-bold text-[#1A1917] block mb-1.5">
+                    Organization / Firm
+                  </label>
                   <input
                     type="text"
                     disabled
-                    value={user?.orgName || "Pallavi's org"}
-                    className="w-full px-3 py-2 bg-white/[0.02] border border-white/5 rounded-xl text-xs text-slate-400 opacity-75"
+                    value={user?.orgName || "EquiGen Institutional Research"}
+                    className="w-full px-3.5 py-2.5 bg-[#F1EFEA] border border-[#E3DFD5] rounded-xl text-xs sm:text-sm text-[#59554A] opacity-80 cursor-not-allowed font-sans"
                   />
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-3">
                   <button
                     type="button"
                     onClick={handleSaveProfile}
                     disabled={savingProfile}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-md shadow-indigo-950/40 cursor-pointer"
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1A1917] hover:bg-[#2E2C29] disabled:opacity-50 text-white text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer"
                   >
                     {savingProfile ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -653,43 +725,65 @@ export default function UserSettingsPage() {
           {/* TAB 3: Statutory Disclosures */}
           {activeTab === "compliance" && (
             <div className="space-y-6">
-              <div>
-                <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-indigo-400" />
-                  <span>SEBI Compliance & Disclosure Templates</span>
-                </h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Configure statutory disclaimers and rating scales under SEBI (Research Analysts) Regulations, 2014.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-3">
-                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider">Statutory Warning Notice</div>
-                <p className="text-xs text-slate-300 font-mono bg-black/50 p-3 rounded-lg border border-white/5 leading-relaxed">
-                  &quot;Investments in securities market are subject to market risks. Read all the related documents carefully before investing. Registration granted by SEBI and certification from NISM in no way guarantee performance of the intermediary or provide any assurance of returns to investors.&quot;
-                </p>
-                <div className="text-[10px] text-slate-500">
-                  Enforced on all published research documents per SEBI Master Circular 2024.
+              <div className="border-b border-[#E3DFD5] pb-4">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FAF8F5] border border-[#E3DFD5] text-[10px] font-bold text-[#7A7569] uppercase tracking-wider mb-2">
+                  <Shield className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Compliance Engine</span>
                 </div>
+                <h2 className="text-lg font-extrabold text-[#1A1917] tracking-tight">
+                  SEBI Compliance &amp; Statutory Disclosure Templates
+                </h2>
+                <p className="text-xs text-[#59554A] mt-1 leading-relaxed">
+                  Configure statutory disclaimers and rating scales enforced under SEBI (Research Analysts) Regulations, 2014 and SEBI Master Circular 2024.
+                </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-3">
-                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider">12-Month Rating Horizon Scale</div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
-                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold">
-                    BUY (&gt;15%)
+              {/* Statutory Warning Notice */}
+              <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-[#1A1917] uppercase tracking-wider">
+                    Mandatory Statutory Warning Notice
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333]">
+                    Enforced on all Reports
+                  </span>
+                </div>
+                <div className="text-xs text-[#1A1917] font-serif italic bg-white p-4 rounded-xl border border-[#E3DFD5] leading-relaxed shadow-2xs">
+                  &ldquo;Investments in securities market are subject to market risks. Read all the related documents carefully before investing. Registration granted by SEBI and certification from NISM in no way guarantee performance of the intermediary or provide any assurance of returns to investors.&rdquo;
+                </div>
+                <p className="text-[11px] text-[#7A7569]">
+                  Enforced on all published research documents per SEBI Master Circular 2024. Appears automatically on final compiled PDFs.
+                </p>
+              </div>
+
+              {/* 12-Month Rating Horizon Scale */}
+              <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-3">
+                <div className="text-xs font-extrabold text-[#1A1917] uppercase tracking-wider">
+                  12-Month Target Horizon Rating Scale
+                </div>
+                <p className="text-xs text-[#59554A]">
+                  EquiGen maps all automated valuation target price upside / downside percentages to standard SEBI-approved recommendation buckets:
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center text-xs pt-1">
+                  <div className="p-3 rounded-xl bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333] font-bold shadow-2xs">
+                    BUY
+                    <div className="text-[10px] font-normal text-[#137333]/80 mt-0.5">&gt; 15% upside</div>
                   </div>
-                  <div className="p-2 rounded-lg bg-emerald-500/5 border border-emerald-500/10 text-emerald-300 font-bold">
-                    ACCUMULATE (5-15%)
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold shadow-2xs">
+                    ACCUMULATE
+                    <div className="text-[10px] font-normal text-emerald-700/80 mt-0.5">5% to 15%</div>
                   </div>
-                  <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 font-bold">
-                    HOLD (-5% to +5%)
+                  <div className="p-3 rounded-xl bg-[#FEF7E0] border border-[#FDE293] text-[#B06000] font-bold shadow-2xs">
+                    HOLD
+                    <div className="text-[10px] font-normal text-[#B06000]/80 mt-0.5">-5% to +5%</div>
                   </div>
-                  <div className="p-2 rounded-lg bg-rose-500/5 border border-rose-500/10 text-rose-300 font-bold">
-                    REDUCE (-5% to -15%)
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold shadow-2xs">
+                    REDUCE
+                    <div className="text-[10px] font-normal text-rose-700/80 mt-0.5">-5% to -15%</div>
                   </div>
-                  <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 font-bold">
-                    SELL (&lt;-15%)
+                  <div className="p-3 rounded-xl bg-rose-100/70 border border-rose-300 text-rose-900 font-bold shadow-2xs">
+                    SELL
+                    <div className="text-[10px] font-normal text-rose-800/80 mt-0.5">&lt; -15% downside</div>
                   </div>
                 </div>
               </div>

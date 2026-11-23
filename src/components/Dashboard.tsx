@@ -100,6 +100,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   // Data & Session States
   const [user, setUser] = useState<UserSessionProfile | null>(null);
   const [history, setHistory] = useState<DashboardHistoryItem[]>([]);
+  const historyRef = useRef<DashboardHistoryItem[]>([]);
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilterType>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -181,8 +185,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       } catch {
         window.history.replaceState(null, "", "/");
       }
+      router.replace("/");
     }
-    router.replace("/");
   }, [router]);
 
   // Toast Helper
@@ -287,30 +291,30 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
 
       // If coverage universe is completely empty (all reports were deleted or DB reset)
       if (uniqueItems.length === 0) {
-        setHistory((prev) => {
-          // If there are running/pending tasks in local state, DO NOT wipe history or reset to empty
-          const runningFromPrev = prev.filter(
-            (p) => p.status === "running" || p.status === "pending" || p.status === "throttled"
-          );
-          if (runningFromPrev.length > 0) {
-            return runningFromPrev;
-          }
-          // If active report is currently executing or launching, preserve state
-          if (
-            activeReportStatus === "running" ||
-            activeReportStatus === "pending" ||
-            activeReportStatus === "approved" ||
-            activeReportStatus === "throttled" ||
-            activeReportId?.startsWith("plan_") ||
-            activeReportId?.startsWith("job_") ||
-            loading
-          ) {
-            return prev;
-          }
-          // Only truly reset if user deleted everything and no active run is in flight
-          resetToEmptyState();
-          return [];
-        });
+        const prev = historyRef.current;
+        // If there are running/pending tasks in local state, DO NOT wipe history or reset to empty
+        const runningFromPrev = prev.filter(
+          (p) => p.status === "running" || p.status === "pending" || p.status === "throttled"
+        );
+        if (runningFromPrev.length > 0) {
+          setHistory(runningFromPrev);
+          return;
+        }
+        // If active report is currently executing or launching, preserve state
+        if (
+          activeReportStatus === "running" ||
+          activeReportStatus === "pending" ||
+          activeReportStatus === "approved" ||
+          activeReportStatus === "throttled" ||
+          activeReportId?.startsWith("plan_") ||
+          activeReportId?.startsWith("job_") ||
+          loading
+        ) {
+          return;
+        }
+        // Only truly reset if user deleted everything and no active run is in flight
+        setHistory([]);
+        resetToEmptyState();
         return;
       }
 
