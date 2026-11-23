@@ -3,7 +3,6 @@ import {
   getWorkspaceVersions,
   createWorkspaceVersion,
   syncWorkspaceVersionsFromServer,
-  syncWorkspaceChangelogFromServer,
 } from "@/lib/workspace/workspaceManager";
 
 describe("Priority 3: Workspace State Persistence & Server Synchronization", () => {

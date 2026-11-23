@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  classifyEntity,
   gateValuationForEntity,
   evaluateValuationSanity,
 } from "@/lib/financial-modeling/entity-classification";

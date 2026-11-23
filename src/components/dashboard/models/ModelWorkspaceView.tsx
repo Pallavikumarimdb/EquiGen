@@ -2,12 +2,10 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import {
-  FileSpreadsheet,
   GitPullRequest,
   Check,
   X,
   Edit3,
-  Download,
   ShieldCheck,
   History,
   FileText,
@@ -16,8 +14,6 @@ import {
   ChevronDown,
   RotateCcw,
   CheckCircle2,
-  AlertCircle,
-  ExternalLink,
 } from "lucide-react";
 import { getCompanyProfile } from "@/lib/companies/companyRegistry";
 
@@ -121,7 +117,6 @@ export function ModelWorkspaceView({
 }: ModelWorkspaceViewProps) {
   const [ticker, setTicker] = useState(initialTicker);
   const [companyName, setCompanyName] = useState(initialCompanyName);
-  const [loading, setLoading] = useState(false);
   const [fileName, setFileName] = useState("");
   const [originalHash, setOriginalHash] = useState("");
   const [activeBranch, setActiveBranch] = useState<ActiveBranchData | null>(null);
@@ -443,13 +438,6 @@ ${(activeBranch?.proposals || [])
 
   return (
     <div className={`relative flex flex-col ${embedded ? "h-full flex-1 min-h-0" : "h-[calc(100vh-4rem)]"} bg-[#FAF8F5] text-[#1A1917] font-sans overflow-hidden`}>
-      {loading && (
-        <div className="absolute top-2 right-4 text-xs font-mono text-amber-800 flex items-center gap-1.5 bg-amber-50 px-2.5 py-1 rounded-full z-10 shadow-sm border border-amber-300">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
-          <span>Syncing model...</span>
-        </div>
-      )}
-
       {/* Success Banner */}
       {commitSuccessToast && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-50 bg-[#107C41] text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg flex items-center gap-2 animate-fadeIn">
