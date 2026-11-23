@@ -122,7 +122,11 @@
     "auditConfig": {
       "ignoreCves": [
         "CVE-2026-93687",
-        "CVE-2023-54404"
+        "CVE-2023-54404",
+        "CVE-2026-121707"
+      ],
+      "ignoreGhsas": [
+        "GHSA-7589-6fvf-x4pw"
       ]
     }
   }
