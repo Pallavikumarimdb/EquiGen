@@ -40,6 +40,14 @@ import { getCompanyProfile } from "../companies/companyRegistry";
 import { buildReportContextMarkdown } from "../ai/central-client";
 import { prisma } from "../db";
 import { fetchYahooFinancials } from "../ai/tools/yahoo-financials-tool";
+import {
+  getDbWorkspaceVersions,
+  getDbWorkspaceWorkbook,
+  getDbWorkspaceChangelog,
+  saveDbWorkspaceCellEdit,
+  createDbWorkspaceVersion,
+  setDbWorkspaceVersionStatus,
+} from "../workspace/db-sync";
 import { EquityResearchData } from "@/types";
 
 export interface McpExecutionContext {
@@ -754,6 +762,23 @@ export async function executeMcpTool(
 
     case "workspace_list_versions": {
       const ticker = (args.ticker as string) || "RELIANCE";
+      if (context?.orgId) {
+        try {
+          const dbRes = await getDbWorkspaceVersions(context.orgId, ticker);
+          const dbVersions = dbRes.versions;
+          return {
+            ticker: ticker.toUpperCase(),
+            totalVersions: dbVersions.length,
+            activeVersion:
+              dbRes.workspace.currentVersion ||
+              dbVersions[dbVersions.length - 1]?.versionTag ||
+              "v1",
+            versions: dbVersions,
+          };
+        } catch {
+          // Fall back to in-memory store if DB unavailable
+        }
+      }
       const versions = getWorkspaceVersions(ticker);
       return {
         ticker: ticker.toUpperCase(),
@@ -784,7 +809,15 @@ export async function executeMcpTool(
       const ticker = (args.ticker as string) || "RELIANCE";
       const sheetName = args.sheetName as string | undefined;
       const cellRange = args.cellRange as string | undefined;
-      const wb = getWorkspaceWorkbook(ticker);
+      let wb = getWorkspaceWorkbook(ticker);
+      if (context?.orgId) {
+        try {
+          const dbWb = await getDbWorkspaceWorkbook(context.orgId, ticker);
+          if (dbWb) wb = dbWb;
+        } catch {
+          // Fall back to in-memory workbook
+        }
+      }
 
       if (!sheetName) {
         const sheetsOverview: Record<
@@ -875,6 +908,22 @@ export async function executeMcpTool(
       }
 
       const result = updateWorkspaceCell(ticker, sheetName, cellAddress, value, formula, reason, citation);
+      if (context?.orgId) {
+        try {
+          await saveDbWorkspaceCellEdit(context.orgId, ticker, {
+            sheetName,
+            cellAddress,
+            value,
+            previousValue: result.previousValue,
+            formula,
+            reason,
+            citation,
+            workbookSnapshot: getWorkspaceWorkbook(ticker),
+          });
+        } catch {
+          // Non-fatal if DB unavailable in test mode
+        }
+      }
       return {
         ticker: ticker.toUpperCase(),
         ...result,
@@ -913,6 +962,34 @@ export async function executeMcpTool(
         evidenceMarkdown,
       });
 
+      if (context?.orgId) {
+        try {
+          const dbCreated = await createDbWorkspaceVersion(context.orgId, ticker, {
+            versionTag,
+            title,
+            summary,
+            author,
+            targetPrice,
+            priorTargetPrice,
+            wacc,
+            filingRef,
+            triggerSource,
+            changes,
+            evidenceMarkdown,
+            autoCommit: Boolean(args.autoCommit),
+          });
+          return {
+            ticker: ticker.toUpperCase(),
+            success: true,
+            persistedToDatabase: true,
+            createdVersion: dbCreated.version,
+            changelogEvent: dbCreated.changelogEvent,
+          };
+        } catch {
+          // Fall back to in-memory response
+        }
+      }
+
       return {
         ticker: ticker.toUpperCase(),
         success: true,
@@ -943,6 +1020,26 @@ export async function executeMcpTool(
       }
 
       const result = acceptWorkspaceVersion(ticker, versionTag, author);
+      if (context?.orgId) {
+        try {
+          const dbAccepted = await setDbWorkspaceVersionStatus(
+            context.orgId,
+            ticker,
+            versionTag,
+            "accepted",
+            author
+          );
+          return {
+            ticker: ticker.toUpperCase(),
+            status: "accepted",
+            persistedToDatabase: true,
+            acceptedVersion: dbAccepted.version,
+            changelogEvent: dbAccepted.changelogEvent,
+          };
+        } catch {
+          // Fall back to in-memory response
+        }
+      }
       return {
         ticker: ticker.toUpperCase(),
         status: "accepted",
@@ -962,6 +1059,27 @@ export async function executeMcpTool(
       }
 
       const result = rejectWorkspaceVersion(ticker, versionTag, reason, author);
+      if (context?.orgId) {
+        try {
+          const dbRejected = await setDbWorkspaceVersionStatus(
+            context.orgId,
+            ticker,
+            versionTag,
+            "rejected",
+            author
+          );
+          return {
+            ticker: ticker.toUpperCase(),
+            status: "rejected",
+            persistedToDatabase: true,
+            revertedToVersion: result.revertedToVersion,
+            rejectedVersion: dbRejected.version,
+            changelogEvent: dbRejected.changelogEvent,
+          };
+        } catch {
+          // Fall back to in-memory response
+        }
+      }
       return {
         ticker: ticker.toUpperCase(),
         status: "rejected",
@@ -973,7 +1091,15 @@ export async function executeMcpTool(
     case "workspace_get_changelog": {
       const ticker = (args.ticker as string) || "RELIANCE";
       const cleanTicker = ticker.toUpperCase();
-      const events = getWorkspaceChangelog(cleanTicker);
+      let events = getWorkspaceChangelog(cleanTicker);
+      if (context?.orgId) {
+        try {
+          const dbEvents = await getDbWorkspaceChangelog(context.orgId, cleanTicker);
+          if (dbEvents.length > 0) events = dbEvents;
+        } catch {
+          // Fall back to in-memory changelog
+        }
+      }
       const auditMarkdown = formatWorkspaceChangelogMarkdown(cleanTicker, events);
       const events5W = events.map((e) => ({
         id: e.id,
