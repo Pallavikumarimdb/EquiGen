@@ -27,6 +27,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/auth/demo") ||
     pathname.startsWith("/api/market/quote") ||
     pathname === "/api/health" ||
+    pathname === "/api/download/desktop" ||
     pathname === "/api/billing/webhook" ||
     STATIC_ASSET_RE.test(pathname)
   ) {

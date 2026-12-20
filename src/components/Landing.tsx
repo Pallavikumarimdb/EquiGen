@@ -86,14 +86,8 @@ const TRUST_POINTS = [
   { icon: FileCheck2, label: "SHA-256 hash-chained audit trail" },
 ];
 
-const GITHUB_RELEASES_DOWNLOAD =
-  "https://github.com/Pallavikumarimdb/EquiGen/releases/latest/download";
-const WIN_DOWNLOAD_URL =
-  process.env.NEXT_PUBLIC_DESKTOP_WIN_URL ||
-  `${GITHUB_RELEASES_DOWNLOAD}/EquiGen-Setup-0.1.0-x64.exe`;
-const MAC_DOWNLOAD_URL =
-  process.env.NEXT_PUBLIC_DESKTOP_MAC_URL ||
-  `${GITHUB_RELEASES_DOWNLOAD}/EquiGen-0.1.0-arm64.dmg`;
+const WIN_DOWNLOAD_URL = "/api/download/desktop?platform=win";
+const MAC_DOWNLOAD_URL = "/api/download/desktop?platform=mac";
 
 export default function Landing() {
   return (
@@ -398,8 +392,9 @@ export default function Landing() {
 
               {/* Download Cards */}
               <div className="lg:col-span-5 space-y-3">
-                <Link
+                <a
                   href={WIN_DOWNLOAD_URL}
+                  download
                   className="group flex items-center justify-between p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 hover:border-emerald-400/60 transition-all"
                 >
                   <div className="flex items-center gap-3.5">
@@ -412,10 +407,11 @@ export default function Landing() {
                     </div>
                   </div>
                   <Download className="w-4 h-4 text-emerald-400 group-hover:translate-y-0.5 transition-transform" />
-                </Link>
+                </a>
 
-                <Link
+                <a
                   href={MAC_DOWNLOAD_URL}
+                  download
                   className="group flex items-center justify-between p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 hover:border-amber-400/60 transition-all"
                 >
                   <div className="flex items-center gap-3.5">
@@ -428,7 +424,7 @@ export default function Landing() {
                     </div>
                   </div>
                   <Download className="w-4 h-4 text-amber-400 group-hover:translate-y-0.5 transition-transform" />
-                </Link>
+                </a>
 
                 <div className="p-3.5 rounded-2xl bg-black/40 border border-white/10 flex items-center gap-3 text-[11px] text-[#9C978B]">
                   <Terminal className="w-4 h-4 text-emerald-400 shrink-0" />
