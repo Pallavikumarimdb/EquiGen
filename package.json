@@ -26,13 +26,19 @@
     "db:backup": "tsx scripts/db-backup.ts",
     "db:restore": "tsx scripts/db-restore.ts",
     "db:verify-backup": "tsx scripts/db-backup.ts --verify",
+    "desktop:bundle": "node scripts/prepare-desktop-bundle.mjs",
+    "desktop:start": "node scripts/desktop-start.mjs",
+    "desktop:dev": "pnpm --filter @equigen/desktop dev",
+    "desktop:win": "pnpm --filter @equigen/desktop dist:win",
+    "desktop:mac": "pnpm --filter @equigen/desktop dist:mac",
     "format": "prettier --write \"src/**/*.{ts,tsx,md}\""
   },
   "dependencies": {
-    "@equigen/model-engine": "workspace:*",
-    "@equigen/results-pipeline": "workspace:*",
-    "@equigen/proposal-agent": "workspace:*",
+    "@electric-sql/pglite": "^0.6.3",
     "@equigen/evidence-pack": "workspace:*",
+    "@equigen/model-engine": "workspace:*",
+    "@equigen/proposal-agent": "workspace:*",
+    "@equigen/results-pipeline": "workspace:*",
     "@langchain/anthropic": "^1.5.12",
     "@langchain/core": "^1.2.17",
     "@langchain/groq": "^1.3.1",
@@ -55,6 +61,7 @@
     "papaparse": "^5.5.4",
     "pdfkit": "^0.15.0",
     "pg": "^8.22.0",
+    "pglite-prisma-adapter": "^0.7.2",
     "puppeteer": "^25.5.0",
     "puppeteer-core": "^25.6.0",
     "react": "19.0.0",
@@ -96,11 +103,11 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "canvas",
-      "skia-canvas"
+      "electron"
     ],
     "ignoredBuiltDependencies": [
-      "puppeteer",
       "sharp",
+      "tesseract.js",
       "unrs-resolver"
     ],
     "overrides": {

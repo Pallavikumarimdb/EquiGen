@@ -4,6 +4,8 @@
  * Structurally read-only: does not modify report_versions or trigger state-machine forks.
  */
 
+import { fetchDatasetQuote } from "@/lib/market-data/dataset-provider";
+
 export interface MarketDataResult {
   ticker: string;
   companyName: string;
@@ -21,9 +23,37 @@ export interface MarketDataResult {
   rawSummary: string;
 }
 
-export async function fetchMarketData(tickerOrCompany: string): Promise<MarketDataResult> {
+export async function fetchMarketData(
+  tickerOrCompany: string,
+  orgId?: string,
+): Promise<MarketDataResult> {
   const query = tickerOrCompany.trim();
   const timestamp = new Date().toISOString();
+
+  // 1. Prefer tenant BYOK Financial Dataset API or Official Gov/Exchange feed
+  try {
+    const datasetQuote = await fetchDatasetQuote(query, orgId);
+    if (datasetQuote && datasetQuote.currentPrice !== null) {
+      const currSym = datasetQuote.currency === "INR" ? "₹" : "$";
+      const summary = [
+        `📈 **Live Market Data for ${datasetQuote.companyName} (${datasetQuote.ticker})**`,
+        `• Current Price: ${currSym}${datasetQuote.currentPrice.toLocaleString("en-IN")}${
+          datasetQuote.changePercent !== null
+            ? ` (${datasetQuote.changePercent >= 0 ? "+" : ""}${datasetQuote.changePercent}%)`
+            : ""
+        }`,
+        `• 52-Week High / Low: ${datasetQuote.high52W ? currSym + datasetQuote.high52W : "N/A"} / ${datasetQuote.low52W ? currSym + datasetQuote.low52W : "N/A"}`,
+        `\n*Source: ${datasetQuote.source}*`,
+      ].join("\n");
+
+      return {
+        ...datasetQuote,
+        rawSummary: summary,
+      };
+    }
+  } catch (err) {
+    console.warn("[MarketDataTool] Dataset provider lookup failed, falling back:", err);
+  }
 
   try {
     // Attempt live fetch from Yahoo Finance free query endpoint

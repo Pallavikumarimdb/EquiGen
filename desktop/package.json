@@ -1,0 +1,19 @@
+{
+  "name": "@equigen/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EquiGen Local Desktop Shell (Electron)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build:main": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json && electron .",
+    "dist:win": "tsc -p tsconfig.json && electron-builder --win --config electron-builder.yml",
+    "dist:mac": "tsc -p tsconfig.json && electron-builder --mac --config electron-builder.yml"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.5.2"
+  }
+}

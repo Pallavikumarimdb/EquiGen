@@ -32,6 +32,14 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // 0. Desktop local runtime: keep Sign In / Sign Up active locally, only hide SaaS billing/sales routes.
+  if (
+    process.env.EQUIGEN_RUNTIME === "desktop" &&
+    (pathname.startsWith("/billing") || pathname.startsWith("/contact-sales"))
+  ) {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+
   const isAuthPage = pathname.startsWith("/signin") || pathname.startsWith("/signup");
   const isLandingPage = pathname === "/";
   const isLegalPage =

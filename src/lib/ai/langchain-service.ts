@@ -8,7 +8,7 @@ import { runOrResumeResearchPipeline } from "./langgraph-pipeline";
 import { isSafeOutboundUrl } from "@/lib/utils/ssrf-guard";
 
 export interface AIServiceOptions {
-  provider: "groq" | "openai" | "openrouter" | "ollama" | "anthropic";
+  provider: "groq" | "openai" | "openrouter" | "ollama" | "anthropic" | "gemini";
   modelName?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -17,7 +17,7 @@ export interface AIServiceOptions {
 }
 
 /**
- * Central factory to instantiate LangChain chat models for Groq, OpenRouter, Ollama, Anthropic, and OpenAI.
+ * Central factory to instantiate LangChain chat models for Groq, OpenRouter, Ollama, Anthropic, Gemini, and OpenAI.
  * Automatically injects user BYOK (Bring-Your-Own-Key) credentials or falls back to system env keys.
  */
 export function createLangChainChatModel(options: AIServiceOptions): BaseChatModel {
@@ -30,9 +30,11 @@ export function createLangChainChatModel(options: AIServiceOptions): BaseChatMod
         ? process.env.OPENROUTER_API_KEY
         : provider === "anthropic"
           ? process.env.ANTHROPIC_API_KEY
-          : provider === "ollama"
-            ? (options.apiKey || "ollama")
-            : process.env.OPENAI_API_KEY);
+          : provider === "gemini"
+            ? (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)
+            : provider === "ollama"
+              ? (options.apiKey || "ollama")
+              : process.env.OPENAI_API_KEY);
 
   if (!apiKey && provider !== "ollama") {
     throw new Error(`API key for provider "${provider}" is not configured.`);
@@ -91,6 +93,18 @@ export function createLangChainChatModel(options: AIServiceOptions): BaseChatMod
           },
         },
         model: options.modelName || "meta-llama/llama-3.3-70b-instruct:free",
+        temperature,
+        maxTokens,
+        maxRetries: 3,
+      });
+
+    case "gemini":
+      return new ChatOpenAI({
+        apiKey: apiKey!,
+        configuration: {
+          baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
+        },
+        modelName: options.modelName || "gemini-2.5-flash",
         temperature,
         maxTokens,
         maxRetries: 3,

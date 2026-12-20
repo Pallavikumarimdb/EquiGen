@@ -16,7 +16,15 @@ import {
   Building2,
   User,
   Save,
+  Database,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
+import {
+  FINANCIAL_DATASET_PROVIDERS,
+  LLM_PROVIDERS,
+  type ByokProviderMeta,
+} from "@/lib/byok/providers";
 
 interface TeamMember {
   id: string;
@@ -59,11 +67,10 @@ export default function OrganizationSettingsPage() {
   const [addingUser, setAddingUser] = useState(false);
   const [savingBranding, setSavingBranding] = useState(false);
 
-  // Keys Config State
-  const [groqConfigured, setGroqConfigured] = useState(false);
-  const [openaiConfigured, setOpenaiConfigured] = useState(false);
-  const [groqKeyInput, setGroqKeyInput] = useState("");
-  const [openaiKeyInput, setOpenaiKeyInput] = useState("");
+  // Keys Config State (LLM + Financial Datasets BYOK)
+  const [configuredKeys, setConfiguredKeys] = useState<Record<string, boolean>>({});
+  const [keyInputs, setKeyInputs] = useState<Record<string, string>>({});
+  const [verifyingKey, setVerifyingKey] = useState<string | null>(null);
 
   useEffect(() => {
     fetchInitialData();
@@ -93,17 +100,11 @@ export default function OrganizationSettingsPage() {
       setPrimaryColor(orgData.org?.primaryColor || "#1A1917");
       setAccentColor(orgData.org?.accentColor || "#10b981");
 
-      // 3. Fetch API Key configurations
-      const groqRes = await fetch("/api/settings/keys?provider=groq");
-      const openaiRes = await fetch("/api/settings/keys?provider=openai");
-
-      if (groqRes.ok) {
-        const data = await groqRes.json();
-        setGroqConfigured(!!data.configured);
-      }
-      if (openaiRes.ok) {
-        const data = await openaiRes.json();
-        setOpenaiConfigured(!!data.configured);
+      // 3. Fetch API Key configurations (LLM + Financial Dataset BYOK)
+      const keysRes = await fetch("/api/settings/keys?all=1");
+      if (keysRes.ok) {
+        const data = await keysRes.json();
+        setConfiguredKeys(data.configured || {});
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load settings.");
@@ -182,7 +183,7 @@ export default function OrganizationSettingsPage() {
     }
   };
 
-  const handleSaveKey = async (provider: "groq" | "openai", key: string) => {
+  const handleSaveKey = async (provider: string, key: string) => {
     setError("");
     setSuccess("");
     setSavingKey(provider);
@@ -196,21 +197,131 @@ export default function OrganizationSettingsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to save key.");
 
-      if (provider === "groq") {
-        setGroqConfigured(!!key);
-        setGroqKeyInput("");
-      } else {
-        setOpenaiConfigured(!!key);
-        setOpenaiKeyInput("");
-      }
+      setConfiguredKeys((prev) => ({ ...prev, [provider]: !!key.trim() }));
+      setKeyInputs((prev) => ({ ...prev, [provider]: "" }));
 
-      setSuccess(`${provider.toUpperCase()} organization API key updated successfully.`);
+      setSuccess(
+        key.trim()
+          ? `${provider.toUpperCase()} API key updated securely.`
+          : `${provider.toUpperCase()} API key removed.`,
+      );
       setTimeout(() => setSuccess(""), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingKey(null);
     }
+  };
+
+  const handleVerifyKey = async (provider: string) => {
+    setError("");
+    setSuccess("");
+    setVerifyingKey(provider);
+    try {
+      const res = await fetch("/api/settings/keys/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          apiKey: keyInputs[provider] || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Verification failed.");
+      }
+      setSuccess(data.message || `${provider.toUpperCase()} connection verified.`);
+      setTimeout(() => setSuccess(""), 4000);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setVerifyingKey(null);
+    }
+  };
+
+  const renderByokProviderCard = (meta: ByokProviderMeta) => {
+    const isConfigured = !!configuredKeys[meta.id];
+    const inputVal = keyInputs[meta.id] || "";
+    const isSaving = savingKey === meta.id;
+    const isVerifying = verifyingKey === meta.id;
+
+    return (
+      <div
+        key={meta.id}
+        className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="text-xs font-bold text-[#1A1917] flex items-center gap-2">
+            <span>{meta.label}</span>
+            {isConfigured ? (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333]">
+                Configured
+              </span>
+            ) : meta.optionalKey ? (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
+                Built-in Default
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F1EFEA] border border-[#E3DFD5] text-[#7A7569]">
+                Not Configured
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] font-medium text-[#7A7569]">AES-256-GCM Encrypted</span>
+        </div>
+
+        <p className="text-xs text-[#59554A]">{meta.helperText}</p>
+
+        <div className="flex gap-2 flex-wrap sm:flex-nowrap">
+          <input
+            type={meta.id === "ollama" ? "text" : "password"}
+            placeholder={isConfigured ? "••••••••••••••••••••••••••••••••" : meta.placeholder}
+            value={inputVal}
+            onChange={(e) =>
+              setKeyInputs((prev) => ({ ...prev, [meta.id]: e.target.value }))
+            }
+            className="flex-1 min-w-0 px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs font-mono text-[#1A1917] placeholder-[#9C978B] focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all"
+          />
+          <button
+            type="button"
+            onClick={() => handleVerifyKey(meta.id)}
+            disabled={isVerifying || (!inputVal && !isConfigured && !meta.optionalKey)}
+            className="px-3.5 py-2.5 bg-white hover:bg-[#F2EFE8] border border-[#E0DCD3] disabled:opacity-40 text-[#1A1917] rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            {isVerifying ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            )}
+            <span>Test</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSaveKey(meta.id, inputVal)}
+            disabled={isSaving || !inputVal.trim()}
+            className="px-4 py-2.5 bg-[#1A1917] hover:bg-[#2E2C29] disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            {isSaving ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5" />
+            )}
+            <span>Save</span>
+          </button>
+          {isConfigured && (
+            <button
+              type="button"
+              title="Remove saved key"
+              onClick={() => handleSaveKey(meta.id, "")}
+              disabled={isSaving}
+              className="px-3 py-2.5 bg-white hover:bg-rose-50 border border-[#E0DCD3] hover:border-rose-200 text-rose-600 rounded-xl text-xs font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   if (loading) {
@@ -642,103 +753,37 @@ export default function OrganizationSettingsPage() {
 
           {/* API KEYS TAB */}
           {activeTab === "keys" && (
-            <div className="space-y-6">
+            <div className="space-y-8">
               <div className="border-b border-[#E3DFD5] pb-4">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FAF8F5] border border-[#E3DFD5] text-[10px] font-bold text-[#7A7569] uppercase tracking-wider mb-2">
                   <Key className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Institutional BYOK</span>
+                  <span>Institutional & Local BYOK</span>
                 </div>
                 <h2 className="text-lg font-extrabold text-[#1A1917] tracking-tight">
-                  Organization-Wide API Keys
+                  LLM & Financial Dataset API Keys
                 </h2>
                 <p className="text-xs text-[#59554A] mt-1 leading-relaxed">
-                  Provide firm-level API keys so team members can run automated LangGraph research workflows and document extraction pipelines without individual key setups.
+                  Configure your own LLM and Financial Dataset API keys. All keys are encrypted at rest with AES-256-GCM and used across both Web and local Desktop workspaces.
                 </p>
               </div>
 
-              {/* Groq Key */}
-              <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold text-[#1A1917] flex items-center gap-2">
-                    <span>⚡ Groq API Key (Organization Default)</span>
-                    {groqConfigured ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333]">
-                        Configured
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F1EFEA] border border-[#E3DFD5] text-[#7A7569]">
-                        Not Configured
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] font-medium text-[#7A7569]">AES-256-GCM Encrypted</span>
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#59554A]">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                  <span>LLM Providers (BYOK)</span>
                 </div>
-                <p className="text-xs text-[#59554A]">
-                  Requires a valid `gsk_` token. Used org-wide by LangGraph for high-speed financial extraction nodes.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    placeholder={groqConfigured ? "••••••••••••••••••••••••••••••••" : "Paste your Groq API Key (gsk_...)"}
-                    value={groqKeyInput}
-                    onChange={(e) => setGroqKeyInput(e.target.value)}
-                    className="flex-1 px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs font-mono text-[#1A1917] placeholder-[#9C978B] focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all"
-                  />
-                  <button
-                    onClick={() => handleSaveKey("groq", groqKeyInput)}
-                    disabled={savingKey === "groq"}
-                    className="px-4 py-2.5 bg-[#1A1917] hover:bg-[#2E2C29] disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    {savingKey === "groq" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5" />
-                    )}
-                    <span>Save Key</span>
-                  </button>
+                <div className="space-y-3">
+                  {LLM_PROVIDERS.map(renderByokProviderCard)}
                 </div>
               </div>
 
-              {/* OpenAI Key */}
-              <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold text-[#1A1917] flex items-center gap-2">
-                    <span>🤖 OpenAI API Key (Organization Default)</span>
-                    {openaiConfigured ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333]">
-                        Configured
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F1EFEA] border border-[#E3DFD5] text-[#7A7569]">
-                        Not Configured
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] font-medium text-[#7A7569]">AES-256-GCM Encrypted</span>
+              <div className="space-y-3 pt-2 border-t border-[#E3DFD5]">
+                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#59554A]">
+                  <Database className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Financial Dataset Providers (BYOK)</span>
                 </div>
-                <p className="text-xs text-[#59554A]">
-                  Requires a valid `sk-` token. Used org-wide for fallback extraction models and visual PDF chart parsing.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    placeholder={openaiConfigured ? "••••••••••••••••••••••••••••••••" : "Paste your OpenAI API Key (sk-...)"}
-                    value={openaiKeyInput}
-                    onChange={(e) => setOpenaiKeyInput(e.target.value)}
-                    className="flex-1 px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs font-mono text-[#1A1917] placeholder-[#9C978B] focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917]/20 transition-all"
-                  />
-                  <button
-                    onClick={() => handleSaveKey("openai", openaiKeyInput)}
-                    disabled={savingKey === "openai"}
-                    className="px-4 py-2.5 bg-[#1A1917] hover:bg-[#2E2C29] disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    {savingKey === "openai" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5" />
-                    )}
-                    <span>Save Key</span>
-                  </button>
+                <div className="space-y-3">
+                  {FINANCIAL_DATASET_PROVIDERS.map(renderByokProviderCard)}
                 </div>
               </div>
             </div>

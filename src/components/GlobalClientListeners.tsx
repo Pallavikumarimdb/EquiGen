@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ByokSetupBanner } from "./ByokSetupBanner";
 
 /**
  * Global client listener to prevent default browser behavior for accidental file drops.
@@ -47,5 +48,5 @@ export function GlobalClientListeners() {
     };
   }, []);
 
-  return null;
+  return <ByokSetupBanner />;
 }

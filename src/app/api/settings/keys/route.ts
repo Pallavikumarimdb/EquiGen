@@ -1,37 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDecryptedApiKey, saveEncryptedApiKey } from "@/lib/utils/api-keys";
 import { isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
+import { ALLOWED_BYOK_PROVIDERS } from "@/lib/byok/providers";
 
 /**
  * GET /api/settings/keys?provider=groq
- * Returns whether a key is configured for the given provider (does not return the raw key).
+ * or GET /api/settings/keys?all=1
+ * Returns whether keys are configured for the tenant (never returns raw keys).
  */
 export async function GET(req: NextRequest) {
   const guard = await requireTenantSession(req);
   if (isTenantFailure(guard)) return guard.response;
   const session = guard;
+
   try {
     const { searchParams } = new URL(req.url);
-    const provider = searchParams.get("provider");
+    const orgId = session.orgId;
 
-    const allowedProviders = ["groq", "openai", "openrouter", "anthropic", "deepseek", "ollama"];
-    if (!provider || !allowedProviders.includes(provider)) {
+    if (searchParams.get("all") === "1") {
+      const configured: Record<string, boolean> = {};
+      await Promise.all(
+        ALLOWED_BYOK_PROVIDERS.map(async (provider) => {
+          const key = await getDecryptedApiKey(orgId, provider);
+          configured[provider] = !!key;
+        }),
+      );
+      return NextResponse.json({ configured }, { status: 200 });
+    }
+
+    const provider = searchParams.get("provider");
+    if (!provider || !ALLOWED_BYOK_PROVIDERS.includes(provider)) {
       return NextResponse.json(
-        { message: `Invalid provider. Allowed: ${allowedProviders.join(", ")}` },
+        { message: `Invalid provider. Allowed: ${ALLOWED_BYOK_PROVIDERS.join(", ")}` },
         { status: 400 },
       );
     }
 
-    // The tenant guard guarantees a concrete orgId; tenancy fails closed rather than defaulting.
-    const orgId = session.orgId;
-
     const key = await getDecryptedApiKey(orgId, provider);
-    return NextResponse.json(
-      {
-        configured: !!key,
-      },
-      { status: 200 },
-    );
+    return NextResponse.json({ configured: !!key }, { status: 200 });
   } catch (error: unknown) {
     console.error("API Error: GET /api/settings/keys failed:", error);
     return NextResponse.json(
@@ -43,14 +49,14 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/settings/keys
- * Receives key payload and encrypts it in database.
+ * Receives key payload and encrypts it in database (Postgres or local PGlite).
  */
 export async function POST(req: NextRequest) {
   const guard = await requireTenantSession(req);
   if (isTenantFailure(guard)) return guard.response;
   const session = guard;
+
   try {
-    // RBAC: Managing enterprise LLM API keys requires Organization Administrator access
     const isAdmin =
       session.isPlatformOperator ||
       (session.role ?? "").toLowerCase() === "admin";
@@ -64,18 +70,14 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { provider, apiKey } = body;
 
-    const allowedProviders = ["groq", "openai", "openrouter", "anthropic", "deepseek", "ollama"];
-    if (!provider || !allowedProviders.includes(provider)) {
+    if (!provider || !ALLOWED_BYOK_PROVIDERS.includes(provider)) {
       return NextResponse.json(
-        { message: `Invalid provider. Allowed: ${allowedProviders.join(", ")}` },
+        { message: `Invalid provider. Allowed: ${ALLOWED_BYOK_PROVIDERS.join(", ")}` },
         { status: 400 },
       );
     }
 
-    // The tenant guard guarantees a concrete orgId; tenancy fails closed rather than defaulting.
-    const orgId = session.orgId;
-
-    await saveEncryptedApiKey(orgId, provider, apiKey || "");
+    await saveEncryptedApiKey(session.orgId, provider, apiKey || "");
 
     return NextResponse.json(
       {
@@ -86,8 +88,6 @@ export async function POST(req: NextRequest) {
     );
   } catch (error: unknown) {
     console.error("API Error: POST /api/settings/keys failed:", error);
-    // Log the raw cause for operators; return a generic message so Prisma/PDFKit
-    // internals (schema names, filesystem paths) are not disclosed to the client.
     return NextResponse.json({ message: "Internal Server Error." }, { status: 500 });
   }
 }

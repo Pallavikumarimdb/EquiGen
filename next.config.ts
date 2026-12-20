@@ -49,7 +49,16 @@ const ARTIFACT_CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["pdfkit", "@napi-rs/canvas", "@sparticuz/chromium", "puppeteer-core", "unpdf"],
+  ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const } : {}),
+  serverExternalPackages: [
+    "pdfkit",
+    "@napi-rs/canvas",
+    "@sparticuz/chromium",
+    "puppeteer-core",
+    "unpdf",
+    "@electric-sql/pglite",
+    "pglite-prisma-adapter",
+  ],
   outputFileTracingIncludes: {
     "/api/report": ["./src/lib/pdf/fonts/**/*"],
   },
