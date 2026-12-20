@@ -982,7 +982,7 @@ export async function executeMcpTool(
         who: {
           name: e.actor.name,
           role: e.actor.role,
-          sebiRegNo: e.actor.sebiRegNo || "INH000084321",
+          sebiRegNo: e.actor.sebiRegNo ?? null,
         },
         what: e.changes.map((c) => ({
           metric: c.metric,
@@ -1039,11 +1039,50 @@ export async function executeMcpTool(
       const section = (args.section as string) || "all";
       const profile = getCompanyProfile(cleanTicker);
 
-      const reportData = buildCompanyReportData(profile);
+      let savedReportRow: {
+        id: string;
+        companyName: string;
+        status: string;
+        reportData: unknown;
+      } | null = null;
+
+      try {
+        const candidates = await prisma.reportHistory.findMany({
+          where: context?.orgId ? { orgId: context.orgId } : undefined,
+          orderBy: { createdAt: "desc" },
+          take: 25,
+          select: {
+            id: true,
+            companyName: true,
+            status: true,
+            reportData: true,
+          },
+        });
+        savedReportRow =
+          candidates.find((c) => {
+            const rd = (c.reportData && typeof c.reportData === "object" ? c.reportData : {}) as {
+              company?: { ticker?: string };
+            };
+            const rowTicker = String(rd.company?.ticker || "").trim().toUpperCase();
+            return rowTicker === cleanTicker || c.companyName.toUpperCase().includes(cleanTicker);
+          }) || null;
+      } catch {
+        // Ignore DB lookup errors in unit-test or uninitialized environments
+      }
+
+      const isTemplateFallback = !savedReportRow;
+      const reportData = (
+        savedReportRow?.reportData && typeof savedReportRow.reportData === "object"
+          ? savedReportRow.reportData
+          : buildCompanyReportData(profile)
+      ) as ReturnType<typeof buildCompanyReportData>;
+
+      const resolvedCompanyName =
+        savedReportRow?.companyName || reportData.company?.name || profile.name;
       const reportMarkdown = buildReportContextMarkdown(reportData, {
         prompt: "Institutional research data inquiry",
         ticker: cleanTicker,
-        companyName: profile.name,
+        companyName: resolvedCompanyName,
       });
 
       let filteredData: unknown = reportData;
@@ -1083,7 +1122,7 @@ export async function executeMcpTool(
               sebiCompliance: true,
               regulation: "SEBI (Research Analysts) Regulations, 2014",
               leadAnalyst: "Research Analyst",
-              sebiRegNo: "INH000084321",
+              sebiRegNo: null,
             };
             break;
         }
@@ -1091,7 +1130,11 @@ export async function executeMcpTool(
 
       return {
         ticker: cleanTicker,
-        companyName: profile.name,
+        companyName: resolvedCompanyName,
+        source: isTemplateFallback ? "template_fallback" : "database_report",
+        isTemplateFallback,
+        reportId: savedReportRow?.id ?? null,
+        status: savedReportRow?.status ?? null,
         sectionRequested: section,
         reportData: filteredData,
         reportMarkdown,
