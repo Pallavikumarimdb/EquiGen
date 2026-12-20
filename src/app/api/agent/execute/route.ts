@@ -59,6 +59,35 @@ export async function POST(req: NextRequest) {
       apiKey = process.env.GROQ_API_KEY || null;
     }
 
+    if (!apiKey) {
+      const anyDbKey = await Promise.all(
+        ["openai", "anthropic", "gemini", "openrouter", "ollama"].map((p) =>
+          getDecryptedApiKey(orgId, p).catch(() => null),
+        ),
+      );
+      const hasOtherKey =
+        anyDbKey.some(Boolean) ||
+        Boolean(
+          process.env.OPENAI_API_KEY ||
+            process.env.ANTHROPIC_API_KEY ||
+            process.env.OPENROUTER_API_KEY ||
+            process.env.GEMINI_API_KEY ||
+            process.env.GOOGLE_API_KEY ||
+            process.env.OLLAMA_BASE_URL,
+        );
+      if (!hasOtherKey) {
+        return NextResponse.json(
+          {
+            code: "MISSING_BYOK_KEY",
+            category: "llm",
+            message:
+              "No LLM API key is configured. Please add your LLM key in Organization Settings -> API Keys.",
+          },
+          { status: 428 },
+        );
+      }
+    }
+
     // Trigger execution asynchronously within bounded concurrency semaphore
     orchestrationLimiter
       .run(() => masterOrchestrator.executePlan(planId, apiKey ?? undefined))

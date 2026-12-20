@@ -25,7 +25,21 @@ export async function GET(req: NextRequest) {
           configured[provider] = !!key;
         }),
       );
-      return NextResponse.json({ configured }, { status: 200 });
+      const hasEnvLlm = Boolean(
+        process.env.GROQ_API_KEY ||
+          process.env.OPENAI_API_KEY ||
+          process.env.ANTHROPIC_API_KEY ||
+          process.env.OPENROUTER_API_KEY ||
+          process.env.GEMINI_API_KEY ||
+          process.env.GOOGLE_API_KEY ||
+          process.env.OLLAMA_BASE_URL,
+      );
+      const hasAnyLlm =
+        hasEnvLlm ||
+        ["groq", "openai", "anthropic", "gemini", "openrouter", "ollama"].some(
+          (id) => configured[id],
+        );
+      return NextResponse.json({ configured, hasAnyLlm }, { status: 200 });
     }
 
     const provider = searchParams.get("provider");

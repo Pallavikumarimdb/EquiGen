@@ -44,7 +44,13 @@ interface OrgDetails {
 }
 
 export default function OrganizationSettingsPage() {
-  const [activeTab, setActiveTab] = useState<"team" | "branding" | "keys">("team");
+  const [activeTab, setActiveTab] = useState<"team" | "branding" | "keys">(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "keys" || tab === "branding" || tab === "team") return tab;
+    }
+    return "team";
+  });
   const [org, setOrg] = useState<OrgDetails | null>(null);
   const [users, setUsers] = useState<TeamMember[]>([]);
   const [currentUser, setCurrentUser] = useState<TeamMember | null>(null);
