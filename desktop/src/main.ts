@@ -107,10 +107,20 @@ async function startLocalNextServer(userDataDir: string): Promise<string> {
   return baseUrl;
 }
 
+function resolveDesktopIconPath(): string | undefined {
+  const candidates = [
+    path.join(process.resourcesPath, "build", "icon.png"),
+    path.join(__dirname, "..", "build", "icon.png"),
+  ];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 function createWindow(targetUrl: string): void {
   if (process.platform !== "darwin") {
     Menu.setApplicationMenu(null);
   }
+
+  const iconPath = resolveDesktopIconPath();
 
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -118,8 +128,21 @@ function createWindow(targetUrl: string): void {
     minWidth: 1024,
     minHeight: 700,
     autoHideMenuBar: true,
-    title: "EquiGen — Local Equity Research",
-    backgroundColor: "#F6F4EE",
+    titleBarStyle: "hidden",
+    ...(process.platform === "win32"
+      ? {
+          titleBarOverlay: {
+            color: "#FFFFFF",
+            symbolColor: "#1A1917",
+            height: 32,
+          },
+        }
+      : {
+          trafficLightPosition: { x: 14, y: 10 },
+        }),
+    ...(iconPath ? { icon: iconPath } : {}),
+    title: "EquiGen",
+    backgroundColor: "#FFFFFF",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,

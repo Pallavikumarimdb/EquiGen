@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EquiGenLogo } from "@/components/EquiGenLogo";
 import {
   BarChart3,
   ShieldCheck,
@@ -51,9 +52,7 @@ export default function Landing() {
       {/* ── Top Command Bar (mirrors dashboard HeaderNav) ─────────────────── */}
       <header className="relative z-10 h-[68px] w-full bg-white border-b border-[#E3DFD5] px-5 sm:px-6 flex items-center justify-between shrink-0 shadow-2xs">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#1A1917] flex items-center justify-center shadow-xs">
-            <BarChart3 className="w-5 h-5 text-white stroke-[2.5]" />
-          </div>
+          <EquiGenLogo className="w-9 h-9 rounded-xl shadow-xs" size={36} />
           <div className="flex items-center gap-1.5">
             <span className="text-base font-extrabold tracking-tight text-[#1A1917]">EquiGen</span>
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#F1EFEA] text-[#7A7569] border border-[#E3DFD5] tracking-wider uppercase">

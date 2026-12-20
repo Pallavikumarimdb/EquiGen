@@ -48,5 +48,19 @@ export function GlobalClientListeners() {
     };
   }, []);
 
-  return <ByokSetupBanner />;
+  const isDesktop = process.env.NEXT_PUBLIC_EQUIGEN_RUNTIME === "desktop";
+
+  return (
+    <>
+      {isDesktop && (
+        <div
+          className="h-8 w-full bg-white border-b border-[#F0EDE6] flex items-center justify-center text-[11px] font-semibold text-[#7A7569] select-none shrink-0"
+          style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+        >
+          EquiGen
+        </div>
+      )}
+      <ByokSetupBanner />
+    </>
+  );
 }
