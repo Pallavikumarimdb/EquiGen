@@ -2511,8 +2511,8 @@ export function getWorkspaceEvidencePack(
 
   let statutoryDocument =
     event?.trigger.source || `${cleanTicker} Statutory Exchange Filing`;
-  let exchangeFilingRef = event?.trigger.filingRef || "Pending filing link";
-  let verifiedPage: number | undefined = undefined;
+  const exchangeFilingRef = event?.trigger.filingRef || "Pending filing link";
+  const verifiedPage: number | undefined = undefined;
   let verbatimExcerpt =
     event?.title || `No verified filing excerpt attached for ${cleanTicker} yet.`;
   let variance = event?.valuationImpact?.deltaPct || "N/A";
