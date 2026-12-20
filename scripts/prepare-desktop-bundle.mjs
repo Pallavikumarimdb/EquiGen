@@ -66,4 +66,20 @@ if (fs.existsSync(trainedDataSrc)) {
   fs.copyFileSync(trainedDataSrc, path.join(bundleDir, "eng.traineddata"));
 }
 
+// Security guard: never ship any .env files or local API keys in the desktop bundle.
+// Desktop users bring their own LLM and Financial Dataset keys via Settings -> BYOK.
+function stripEnvFiles(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules") continue;
+      stripEnvFiles(fullPath);
+    } else if (/^\.env(\.|$)/i.test(entry.name) && entry.name !== ".env.example") {
+      fs.rmSync(fullPath, { force: true });
+      console.log(`[prepare-desktop-bundle] Stripped ${path.relative(bundleDir, fullPath)} (BYOK-only policy)`);
+    }
+  }
+}
+stripEnvFiles(bundleDir);
+
 console.log(`[prepare-desktop-bundle] Prepared desktop/app-bundle at ${bundleDir}`);
