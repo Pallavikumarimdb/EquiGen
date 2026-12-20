@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, shell, dialog } from "electron";
+import { app, BrowserWindow, Menu, shell, dialog, ipcMain } from "electron";
 import { spawn, type ChildProcess } from "child_process";
 import net from "net";
 import path from "path";
@@ -154,6 +154,64 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    ipcMain.handle("equigen:excel:open", async () => {
+      const parent = mainWindow ?? BrowserWindow.getFocusedWindow() ?? undefined;
+      const result = await dialog.showOpenDialog(parent as BrowserWindow, {
+        title: "Open Excel Workbook",
+        properties: ["openFile"],
+        filters: [
+          { name: "Excel Workbooks", extensions: ["xlsx", "xls"] },
+          { name: "All Files", extensions: ["*"] },
+        ],
+      });
+      if (result.canceled || result.filePaths.length === 0) {
+        return { canceled: true };
+      }
+      const filePath = result.filePaths[0];
+      const buf = fs.readFileSync(filePath);
+      return {
+        canceled: false,
+        filePath,
+        fileName: path.basename(filePath),
+        base64: buf.toString("base64"),
+      };
+    });
+
+    ipcMain.handle(
+      "equigen:excel:save",
+      async (
+        _event,
+        req: { filePath?: string | null; defaultName: string; base64: string; saveAs?: boolean },
+      ) => {
+        let targetPath = !req.saveAs && req.filePath ? req.filePath : "";
+        if (!targetPath) {
+          const parent = mainWindow ?? BrowserWindow.getFocusedWindow() ?? undefined;
+          const result = await dialog.showSaveDialog(parent as BrowserWindow, {
+            title: "Save Excel Workbook",
+            defaultPath: req.defaultName || "EquiGen_Model.xlsx",
+            filters: [{ name: "Excel Workbook (*.xlsx)", extensions: ["xlsx"] }],
+          });
+          if (result.canceled || !result.filePath) {
+            return { canceled: true };
+          }
+          targetPath = result.filePath;
+        }
+        const buf = Buffer.from(req.base64, "base64");
+        fs.writeFileSync(targetPath, buf);
+        return {
+          canceled: false,
+          filePath: targetPath,
+          fileName: path.basename(targetPath),
+        };
+      },
+    );
+
+    ipcMain.handle("equigen:excel:reveal", (_event, filePath: string) => {
+      if (filePath && fs.existsSync(filePath)) {
+        shell.showItemInFolder(filePath);
+      }
+    });
+
     try {
       const userDataDir = app.getPath("userData");
       const targetUrl = await startLocalNextServer(userDataDir);

@@ -12,6 +12,9 @@ import {
   ArrowRight,
   Download,
   Upload,
+  FilePlus2,
+  FolderOpen,
+  Save,
   RotateCcw,
   ShieldCheck,
   FileText,
@@ -2123,24 +2126,38 @@ export function WorkbookDiffViewer({
     setEditingCell(null);
   };
 
-  // Real Microsoft Excel (.xlsx) file upload
+  // Linked local desktop .xlsx path (when opened/saved via Electron native file dialog)
+  const [linkedLocalPath, setLinkedLocalPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLinkedLocalPath(null);
+  }, [ticker]);
+
+  const loadExcelFileIntoWorkspace = async (file: File, localPath?: string) => {
+    const { parsedSheets } = await persistUploadedExcelToWorkspace(ticker, file);
+    if (Object.keys(parsedSheets).length > 0) {
+      setSheetsData(parsedSheets);
+      const first = Object.keys(parsedSheets)[0];
+      setActiveSheet(first);
+      if (localPath) {
+        setLinkedLocalPath(localPath);
+      }
+      setCommitSuccessBanner(
+        `Loaded "${file.name}" (${Object.keys(parsedSheets).length} worksheets)${localPath ? ` — linked to ${localPath}` : ""}`,
+      );
+      setTimeout(() => setCommitSuccessBanner(null), 6000);
+    } else {
+      alert("No readable worksheets found in this Excel file.");
+    }
+  };
+
+  // Real Microsoft Excel (.xlsx) file upload (Web <input type="file"> fallback)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     try {
-      const { parsedSheets } = await persistUploadedExcelToWorkspace(ticker, file);
-
-      if (Object.keys(parsedSheets).length > 0) {
-        setSheetsData(parsedSheets);
-        const first = Object.keys(parsedSheets)[0];
-        setActiveSheet(first);
-        setCommitSuccessBanner(
-          `Successfully imported "${file.name}" (${Object.keys(parsedSheets).length} worksheets loaded)`
-        );
-      } else {
-        alert("No readable worksheets found in this Excel file.");
-      }
+      await loadExcelFileIntoWorkspace(file);
     } catch (err) {
       console.error("Excel upload failed:", err);
       alert("Failed to parse Excel file. Please ensure it is a valid .xlsx file.");
@@ -2149,65 +2166,169 @@ export function WorkbookDiffViewer({
     }
   };
 
-  // Real Microsoft Excel (.xlsx) file export with formulas and styling
-  const handleExportExcel = async () => {
-    try {
-      const ExcelJS = (await import("exceljs")).default;
-      const wb = new ExcelJS.Workbook();
-      wb.creator = "EquiGen Research Platform";
-      wb.created = new Date();
-
-      Object.entries(sheetsData).forEach(([sheetName, sheetContent]) => {
-        const ws = wb.addWorksheet(sheetName);
-
-        // Header row
-        ws.addRow(["#", "Cell", "Line Item / Metric", "Baseline (v1)", "Updated (v2)", "Delta"]);
-        ws.getRow(1).font = { bold: true };
-        ws.getRow(1).fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "FFF4F1EA" },
-        };
-
-        sheetContent.rows.forEach((r: SheetRow) => {
-          const row = ws.addRow([
-            r.rowNum,
-            r.cellRef,
-            r.metric,
-            viewType === "formula" ? r.v1Formula : r.v1,
-            viewType === "formula" ? r.v2Formula : r.v2,
-            r.delta || "",
-          ]);
-
-          if (r.isHeader) {
-            row.font = { bold: true };
-            row.fill = {
-              type: "pattern",
-              pattern: "solid",
-              fgColor: { argb: "FFF8F6F0" },
-            };
-          } else if (r.hasChanged) {
-            row.getCell(5).font = { bold: true, color: { argb: "FF3730A3" } };
-          }
+  // Open real .xlsx from local disk (native dialog in Desktop, file picker on Web)
+  const handleOpenLocalExcel = async () => {
+    const desktopExcel = typeof window !== "undefined" ? window.equigenDesktop?.excel : undefined;
+    if (desktopExcel) {
+      try {
+        const res = await desktopExcel.openFile();
+        if (res.canceled || !res.base64 || !res.fileName) return;
+        const binary = atob(res.base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const file = new File([bytes], res.fileName, {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         });
-      });
+        await loadExcelFileIntoWorkspace(file, res.filePath);
+      } catch (err) {
+        console.error("Desktop Excel open failed:", err);
+        alert("Failed to open local Excel file.");
+      }
+      return;
+    }
+    excelInputRef.current?.click();
+  };
 
-      const buffer = await wb.xlsx.writeBuffer();
+  const buildWorkbookBuffer = async (targetSheets: Record<string, SheetData>): Promise<ArrayBuffer> => {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "EquiGen Research Platform";
+    wb.created = new Date();
+
+    Object.entries(targetSheets).forEach(([sheetName, sheetContent]) => {
+      const ws = wb.addWorksheet(sheetName);
+      ws.addRow(["#", "Cell", "Line Item / Metric", "Baseline (v1)", "Updated (v2)", "Delta"]);
+      ws.getRow(1).font = { bold: true };
+      ws.getRow(1).fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFF4F1EA" },
+      };
+
+      sheetContent.rows.forEach((r: SheetRow) => {
+        const row = ws.addRow([
+          r.rowNum,
+          r.cellRef,
+          r.metric,
+          viewType === "formula" ? r.v1Formula : r.v1,
+          viewType === "formula" ? r.v2Formula : r.v2,
+          r.delta || "",
+        ]);
+
+        if (r.isHeader) {
+          row.font = { bold: true };
+          row.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FFF8F6F0" },
+          };
+        } else if (r.hasChanged) {
+          row.getCell(5).font = { bold: true, color: { argb: "FF3730A3" } };
+        }
+      });
+    });
+
+    return wb.xlsx.writeBuffer();
+  };
+
+  const bufferToBase64 = (buffer: ArrayBuffer): string => {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  };
+
+  // Save real .xlsx to local disk (direct save or Save As on Desktop; download on Web)
+  const handleSaveLocalExcel = async (
+    saveAs = false,
+    overrideSheets?: Record<string, SheetData>,
+    defaultFileName?: string,
+  ) => {
+    try {
+      const buffer = await buildWorkbookBuffer(overrideSheets || sheetsData);
+      const fileName = defaultFileName || `${ticker}_Financial_Model.xlsx`;
+      const desktopExcel = typeof window !== "undefined" ? window.equigenDesktop?.excel : undefined;
+
+      if (desktopExcel) {
+        const res = await desktopExcel.saveFile({
+          filePath: saveAs ? null : linkedLocalPath,
+          defaultName: fileName,
+          base64: bufferToBase64(buffer),
+          saveAs,
+        });
+        if (res.canceled) return;
+        if (res.filePath) {
+          setLinkedLocalPath(res.filePath);
+        }
+        setCommitSuccessBanner(`Saved Excel workbook to ${res.filePath || res.fileName}`);
+        setTimeout(() => setCommitSuccessBanner(null), 6000);
+        return;
+      }
+
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${ticker}_Financial_Model_v2.xlsx`;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err) {
-      console.error("Excel export error:", err);
-      alert("Failed to export Excel workbook. Check console for details.");
+      console.error("Excel save/export error:", err);
+      alert("Failed to save Excel workbook. Check console for details.");
     }
+  };
+
+  // Create a fresh 3-statement starter workbook and save it to local desktop
+  const handleCreateNewExcel = async () => {
+    const cleanSheets: Record<string, SheetData> = {
+      "P&L": {
+        modifiedCount: 0,
+        rows: [
+          { rowNum: 1, cellRef: "B1", metric: "Income Statement (INR Cr)", v1: "FY26E", v2: "FY27E", v1Formula: "FY26E", v2Formula: "FY27E", hasChanged: false, isHeader: true },
+          { rowNum: 2, cellRef: "B2", metric: "Revenue from Operations", v1: "0", v2: "0", v1Formula: "0", v2Formula: "=B2*(1+Assumptions!B2)", hasChanged: false },
+          { rowNum: 3, cellRef: "B3", metric: "EBITDA", v1: "0", v2: "0", v1Formula: "=B2*Assumptions!B3", v2Formula: "=C2*Assumptions!B3", hasChanged: false },
+          { rowNum: 4, cellRef: "B4", metric: "PAT (Net Profit)", v1: "0", v2: "0", v1Formula: "=B3*0.65", v2Formula: "=C3*0.65", hasChanged: false },
+        ],
+      },
+      "Balance Sheet": {
+        modifiedCount: 0,
+        rows: [
+          { rowNum: 1, cellRef: "B1", metric: "Balance Sheet (INR Cr)", v1: "FY26E", v2: "FY27E", v1Formula: "FY26E", v2Formula: "FY27E", hasChanged: false, isHeader: true },
+          { rowNum: 2, cellRef: "B2", metric: "Total Equity", v1: "0", v2: "0", v1Formula: "0", v2Formula: "=B2+'P&L'!C4", hasChanged: false },
+          { rowNum: 3, cellRef: "B3", metric: "Total Debt", v1: "0", v2: "0", v1Formula: "0", v2Formula: "=B3", hasChanged: false },
+          { rowNum: 4, cellRef: "B4", metric: "Cash & Equivalents", v1: "0", v2: "0", v1Formula: "0", v2Formula: "=B4+'Cash Flow'!C4", hasChanged: false },
+        ],
+      },
+      "Cash Flow": {
+        modifiedCount: 0,
+        rows: [
+          { rowNum: 1, cellRef: "B1", metric: "Cash Flow Statement (INR Cr)", v1: "FY26E", v2: "FY27E", v1Formula: "FY26E", v2Formula: "FY27E", hasChanged: false, isHeader: true },
+          { rowNum: 2, cellRef: "B2", metric: "Operating Cash Flow", v1: "0", v2: "0", v1Formula: "0", v2Formula: "='P&L'!C3*0.8", hasChanged: false },
+          { rowNum: 3, cellRef: "B3", metric: "Capex", v1: "0", v2: "0", v1Formula: "0", v2Formula: "0", hasChanged: false },
+          { rowNum: 4, cellRef: "B4", metric: "Free Cash Flow", v1: "0", v2: "0", v1Formula: "=B2-B3", v2Formula: "=C2-C3", hasChanged: false },
+        ],
+      },
+      Assumptions: {
+        modifiedCount: 0,
+        rows: [
+          { rowNum: 1, cellRef: "B1", metric: "Model Drivers", v1: "Base", v2: "Updated", v1Formula: "Base", v2Formula: "Updated", hasChanged: false, isHeader: true },
+          { rowNum: 2, cellRef: "B2", metric: "Revenue Growth %", v1: "10.0%", v2: "10.0%", v1Formula: "0.10", v2Formula: "0.10", hasChanged: false },
+          { rowNum: 3, cellRef: "B3", metric: "EBITDA Margin %", v1: "20.0%", v2: "20.0%", v1Formula: "0.20", v2Formula: "0.20", hasChanged: false },
+        ],
+      },
+    };
+
+    setSheetsData(cleanSheets);
+    setActiveSheet("P&L");
+    setLinkedLocalPath(null);
+    await handleSaveLocalExcel(true, cleanSheets, `${ticker}_New_Model.xlsx`);
   };
 
   const handleProposalDecision = (
@@ -2688,39 +2809,85 @@ export function WorkbookDiffViewer({
                   style={{
                     position: "fixed",
                     top: (fileMenuRef.current.getBoundingClientRect().bottom ?? 0) + 6,
-                    left: Math.max(8, Math.min((fileMenuRef.current.getBoundingClientRect().right ?? 0) - 224, (typeof window !== "undefined" ? window.innerWidth : 1200) - 232)),
+                    left: Math.max(8, Math.min((fileMenuRef.current.getBoundingClientRect().right ?? 0) - 240, (typeof window !== "undefined" ? window.innerWidth : 1200) - 248)),
                     zIndex: 9999,
                   }}
-                  className="w-56 bg-white rounded-xl border border-[#E2DFD6] shadow-2xl p-1.5 animate-fadeIn"
+                  className="w-60 bg-white rounded-xl border border-[#E2DFD6] shadow-2xl p-1.5 animate-fadeIn"
                 >
                   <button
                     type="button"
                     onClick={() => {
                       setIsFileMenuOpen(false);
-                      handleExportExcel();
+                      void handleCreateNewExcel();
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#1A1917] hover:bg-[#FAF8F5] transition-colors text-left cursor-pointer"
                   >
-                    <Download className="w-4 h-4 text-indigo-600" />
+                    <FilePlus2 className="w-4 h-4 text-amber-600 shrink-0" />
                     <div>
-                      <div className="font-bold">Export to Excel (.xlsx)</div>
-                      <div className="text-[10px] text-[#7A7569]">Download active model workbook</div>
+                      <div className="font-bold">New Excel Workbook (.xlsx)</div>
+                      <div className="text-[10px] text-[#7A7569]">Create & save starter model</div>
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setIsFileMenuOpen(false);
-                      excelInputRef.current?.click();
+                      void handleOpenLocalExcel();
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#1A1917] hover:bg-[#FAF8F5] transition-colors text-left cursor-pointer"
                   >
-                    <Upload className="w-4 h-4 text-emerald-600" />
+                    <FolderOpen className="w-4 h-4 text-emerald-600 shrink-0" />
                     <div>
-                      <div className="font-bold">Upload Excel (.xlsx)</div>
-                      <div className="text-[10px] text-[#7A7569]">Load custom model spreadsheet</div>
+                      <div className="font-bold">Open Local Excel (.xlsx)</div>
+                      <div className="text-[10px] text-[#7A7569]">Load .xlsx from your computer</div>
                     </div>
                   </button>
+                  <div className="my-1 border-t border-[#F0EDE6]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFileMenuOpen(false);
+                      void handleSaveLocalExcel(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#1A1917] hover:bg-[#FAF8F5] transition-colors text-left cursor-pointer"
+                  >
+                    <Save className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">
+                        {linkedLocalPath ? "Save to Linked File" : "Save to Desktop (.xlsx)"}
+                      </div>
+                      <div className="text-[10px] text-[#7A7569] truncate">
+                        {linkedLocalPath ? linkedLocalPath.split(/[/\\]/).pop() : "Save active model as .xlsx"}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFileMenuOpen(false);
+                      void handleSaveLocalExcel(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#1A1917] hover:bg-[#FAF8F5] transition-colors text-left cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-[#7A7569] shrink-0" />
+                    <div>
+                      <div className="font-bold">Save As... (.xlsx)</div>
+                      <div className="text-[10px] text-[#7A7569]">Save a copy to another folder</div>
+                    </div>
+                  </button>
+                  {linkedLocalPath && typeof window !== "undefined" && window.equigenDesktop?.excel?.revealInFolder && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsFileMenuOpen(false);
+                        void window.equigenDesktop?.excel?.revealInFolder(linkedLocalPath);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-[#59554A] hover:bg-[#FAF8F5] transition-colors text-left cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#7A7569] shrink-0" />
+                      <span>Reveal File in Folder</span>
+                    </button>
+                  )}
                 </div>
               </>,
               document.body
