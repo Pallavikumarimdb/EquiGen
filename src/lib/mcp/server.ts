@@ -1189,13 +1189,40 @@ export async function handleMcpRequest(req: McpJsonRpcRequest): Promise<McpJsonR
           id,
           result: {
             protocolVersion: "2024-11-05",
-            capabilities: { tools: {} },
+            capabilities: {
+              tools: { listChanged: false },
+              resources: {},
+              prompts: {},
+            },
             serverInfo: {
               name: "equigen-mcp-server",
               version: "1.0.0",
               description: "Institutional Indian Equity Research MCP Tools Server",
             },
           },
+        };
+
+      case "notifications/initialized":
+      case "notifications/cancelled":
+      case "ping":
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: {},
+        };
+
+      case "resources/list":
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: { resources: [] },
+        };
+
+      case "prompts/list":
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: { prompts: [] },
         };
 
       case "tools/list":

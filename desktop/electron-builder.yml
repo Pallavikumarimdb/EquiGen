@@ -1,6 +1,7 @@
 appId: com.equigen.desktop
 productName: EquiGen
 afterPack: after-pack.cjs
+compression: normal
 directories:
   output: release
   buildResources: build

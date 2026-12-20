@@ -607,4 +607,21 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     const deleteRes = JSON.parse((resNotesDelete.result as any).content[0].text);
     expect(deleteRes.success).toBe(true);
   });
+
+  it("handles MCP lifecycle notifications, ping, resources/list, and prompts/list cleanly", async () => {
+    const pingRes = await handleMcpRequest({ jsonrpc: "2.0", id: "p1", method: "ping" });
+    expect(pingRes.error).toBeUndefined();
+    expect(pingRes.result).toEqual({});
+
+    const notifRes = await handleMcpRequest({ jsonrpc: "2.0", method: "notifications/initialized" });
+    expect(notifRes.error).toBeUndefined();
+
+    const resourcesRes = await handleMcpRequest({ jsonrpc: "2.0", id: "r1", method: "resources/list" });
+    expect(resourcesRes.error).toBeUndefined();
+    expect(resourcesRes.result).toEqual({ resources: [] });
+
+    const promptsRes = await handleMcpRequest({ jsonrpc: "2.0", id: "pr1", method: "prompts/list" });
+    expect(promptsRes.error).toBeUndefined();
+    expect(promptsRes.result).toEqual({ prompts: [] });
+  });
 });
