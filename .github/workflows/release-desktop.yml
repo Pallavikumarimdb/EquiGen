@@ -1,0 +1,137 @@
+name: Release Desktop App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v0.1.0) when triggered manually"
+        required: false
+        default: "desktop-latest"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            dist_script: desktop:win
+          - os: macos-latest
+            platform: mac
+            dist_script: desktop:mac
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Approve Electron build script
+        run: |
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.pnpm=p.pnpm||{};p.pnpm.onlyBuiltDependencies=Array.from(new Set([...(p.pnpm.onlyBuiltDependencies||[]),'electron']));fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          pnpm rebuild electron
+
+      - name: Verify no committed secrets
+        run: pnpm audit:secrets
+
+      - name: Build Next.js for Desktop (BYOK-only, no API keys)
+        env:
+          NEXT_PUBLIC_EQUIGEN_RUNTIME: desktop
+        run: pnpm run build
+
+      - name: Prepare Desktop bundle
+        run: pnpm desktop:bundle
+
+      - name: Verify no .env files in Desktop bundle
+        shell: bash
+        run: |
+          if find desktop/app-bundle -maxdepth 3 -name ".env*" ! -name ".env.example" | grep -q .; then
+            echo "ERROR: .env file found in desktop/app-bundle!"
+            exit 1
+          fi
+          echo "Verified: desktop/app-bundle contains zero .env files or API keys."
+
+      - name: Build Desktop installer (${{ matrix.platform }})
+        env:
+          # Optional code-signing secrets (safe if unset for unsigned beta builds)
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: pnpm ${{ matrix.dist_script }}
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: equigen-desktop-${{ matrix.platform }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.blockmap
+            desktop/release/latest*.yml
+          if-no-files-found: error
+
+  publish-release:
+    needs: build-desktop
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: equigen-desktop-win
+          path: release-assets
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: equigen-desktop-mac
+          path: release-assets
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${{ github.event.inputs.release_tag || 'desktop-latest' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: "EquiGen Desktop ${{ steps.tag.outputs.name }}"
+          generate_release_notes: true
+          prerelease: ${{ steps.tag.outputs.name == 'desktop-latest' }}
+          files: |
+            release-assets/*.exe
+            release-assets/*.dmg
+            release-assets/*.blockmap
+            release-assets/latest*.yml

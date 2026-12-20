@@ -16,17 +16,64 @@
   --dark-notch-border: #262420;
 }
 
+html,
 body {
   background-color: var(--bg-canvas);
   color: var(--text-main);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 /* Custom scrollbars for clean warm theme */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes progressSweep {
+  0% {
+    width: 18%;
+  }
+  50% {
+    width: 82%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-floatSlow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.animate-progressSweep {
+  animation: progressSweep 4.5s ease-in-out infinite alternate;
 }
 ::-webkit-scrollbar-track {
   background: transparent;

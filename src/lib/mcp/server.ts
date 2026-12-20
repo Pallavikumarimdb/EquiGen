@@ -1043,7 +1043,7 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
             filteredData = {
               sebiCompliance: true,
               regulation: "SEBI (Research Analysts) Regulations, 2014",
-              leadAnalyst: "Vikram Malhotra",
+              leadAnalyst: "Research Analyst",
               sebiRegNo: "INH000084321",
             };
             break;

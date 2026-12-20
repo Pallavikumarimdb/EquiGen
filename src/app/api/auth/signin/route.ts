@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { ensureDesktopDatabaseReady, prisma } from "@/lib/db";
 import { signJWT } from "@/lib/utils/jwt";
 import { comparePassword } from "@/lib/utils/password";
 import { rateLimit } from "@/lib/utils/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureDesktopDatabaseReady();
     const { email, password } = await req.json();
 
     if (!email || !password) {

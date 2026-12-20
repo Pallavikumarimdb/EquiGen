@@ -19,10 +19,15 @@ import {
   Hash,
   Check,
   X,
+  RotateCcw,
+  History,
+  ChevronsDownUp,
+  ChevronsUpDown,
 } from "lucide-react";
 import {
   ROOT_FOLDER_TARGET,
   wouldCreateFolderCycle,
+  type DeletedWorkspaceSnapshot,
 } from "@/lib/workspace/workspaceManager";
 
 // ─── Data model ──────────────────────────────────────────────────────────────
@@ -72,6 +77,8 @@ export interface WorkspaceSidebarProps {
   onDeleteNode?: (nodeId: string) => void;
   onMoveNode?: (sourceNodeId: string, targetFolderId: string) => void;
   onDropExternalFiles?: (targetFolderId: string, files: FileList | File[]) => void;
+  deletedSnapshots?: DeletedWorkspaceSnapshot[];
+  onRestoreNode?: (snapshotId: string) => void;
 }
 
 // ─── Icons per node kind ─────────────────────────────────────────────────────
@@ -196,6 +203,7 @@ function TreeRow({
   onDeleteNode,
   onMoveNode,
   onDropExternalFiles,
+  treeControlSignal,
 }: {
   node: FileTreeNode;
   depth: number;
@@ -211,12 +219,20 @@ function TreeRow({
   onDeleteNode?: (nodeId: string) => void;
   onMoveNode?: (sourceNodeId: string, targetFolderId: string) => void;
   onDropExternalFiles?: (targetFolderId: string, files: FileList | File[]) => void;
+  treeControlSignal?: { action: "expand" | "collapse"; nonce: number } | null;
 }) {
   const hasChildren = (node.children?.length ?? 0) > 0;
   const [expanded, setExpanded] = useState(
     // auto-expand top-level folders and modified workbooks
     node.kind === "folder" || (node.kind === "workbook" && !!node.modified)
   );
+
+  useEffect(() => {
+    if (!treeControlSignal) return;
+    if (node.kind === "folder" || hasChildren) {
+      setExpanded(treeControlSignal.action === "expand");
+    }
+  }, [treeControlSignal, node.kind, hasChildren]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(node.name);
@@ -510,6 +526,7 @@ function TreeRow({
               onDeleteNode={onDeleteNode}
               onMoveNode={onMoveNode}
               onDropExternalFiles={onDropExternalFiles}
+              treeControlSignal={treeControlSignal}
             />
           ))}
         </div>
@@ -519,8 +536,12 @@ function TreeRow({
       {contextMenu && (
         <div
           onClick={(e) => e.stopPropagation()}
-          style={{ position: "fixed", left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
-          className="z-50 w-48 bg-[#25221E] border border-[#3A3532] rounded-xl shadow-2xl py-1 text-xs text-[#E5DFD7] select-none"
+          style={{
+            position: "fixed",
+            left: `${typeof window !== "undefined" ? Math.max(8, Math.min(contextMenu.x, window.innerWidth - 208)) : contextMenu.x}px`,
+            top: `${typeof window !== "undefined" ? Math.max(8, Math.min(contextMenu.y, window.innerHeight - (contextMenu.showMoveList ? 340 : 220))) : contextMenu.y}px`,
+          }}
+          className="z-[9999] w-48 max-h-[calc(100vh-16px)] overflow-y-auto bg-[#25221E] border border-[#3A3532] rounded-xl shadow-2xl py-1 text-xs text-[#E5DFD7] select-none"
         >
           <button
             type="button"
@@ -653,7 +674,11 @@ export function WorkspaceFileSidebar({
   onDeleteNode,
   onMoveNode,
   onDropExternalFiles,
+  deletedSnapshots = [],
+  onRestoreNode,
 }: WorkspaceSidebarProps) {
+  const [treeControlSignal, setTreeControlSignal] = useState<{ action: "expand" | "collapse"; nonce: number } | null>(null);
+  const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -747,6 +772,31 @@ export function WorkspaceFileSidebar({
           <GitCompare className="w-3 h-3 text-violet-400" />
           Compare versions
         </button>
+
+        {/* VS Code-style Explorer bar: Expand All / Collapse All */}
+        <div className="mt-2.5 pt-2 border-t border-[#282522] flex items-center justify-between">
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#8C877D]">
+            Explorer
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setTreeControlSignal((s) => ({ action: "expand", nonce: (s?.nonce ?? 0) + 1 }))}
+              className="p-1 rounded text-[#8C877D] hover:text-white hover:bg-[#2A2724] transition-colors cursor-pointer"
+              title="Expand All Folders"
+            >
+              <ChevronsUpDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTreeControlSignal((s) => ({ action: "collapse", nonce: (s?.nonce ?? 0) + 1 }))}
+              className="p-1 rounded text-[#8C877D] hover:text-white hover:bg-[#2A2724] transition-colors cursor-pointer"
+              title="Collapse All Folders"
+            >
+              <ChevronsDownUp className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* ── File Tree ────────────────────────────────────────────────────── */}
@@ -863,6 +913,7 @@ export function WorkspaceFileSidebar({
             onDeleteNode={onDeleteNode}
             onMoveNode={onMoveNode}
             onDropExternalFiles={onDropExternalFiles}
+            treeControlSignal={treeControlSignal}
           />
         ))}
 
@@ -898,6 +949,52 @@ export function WorkspaceFileSidebar({
           </div>
         )}
       </div>
+
+      {/* Git History / Recoverable Deleted Files & Folders */}
+      {deletedSnapshots.length > 0 && (
+        <div className="shrink-0 border-t border-[#2E2B27] bg-[#181614]">
+          <button
+            type="button"
+            onClick={() => setIsTrashOpen((v) => !v)}
+            className="w-full px-3 py-1.5 flex items-center justify-between text-[10px] font-bold text-[#9C978B] hover:text-white cursor-pointer"
+            title="View & restore deleted files or folders from immutable history"
+          >
+            <span className="flex items-center gap-1.5">
+              <History className="w-3 h-3 text-amber-400" />
+              <span>Deleted History ({deletedSnapshots.length})</span>
+            </span>
+            {isTrashOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          </button>
+          {isTrashOpen && (
+            <div className="max-h-32 overflow-y-auto px-2 pb-2 space-y-1">
+              {deletedSnapshots.map((snap) => (
+                <div
+                  key={snap.id}
+                  className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#221F1C] border border-[#322E2A] text-[10px]"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[#E8E4DA] font-semibold truncate">{snap.name}</div>
+                    <div className="text-[9px] text-[#7A7569] font-mono">
+                      {snap.recordHash.slice(0, 8)} · {new Date(snap.deletedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </div>
+                  </div>
+                  {onRestoreNode && (
+                    <button
+                      type="button"
+                      onClick={() => onRestoreNode(snap.id)}
+                      className="px-1.5 py-0.5 rounded bg-emerald-900/60 hover:bg-emerald-800 text-emerald-300 font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                      title="Restore file/folder to workspace"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      <span>Restore</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Hint */}
       <div className="px-2 py-1 text-[9px] text-[#6B6560] text-center font-sans border-t border-[#25221E]">

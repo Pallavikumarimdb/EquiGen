@@ -57,4 +57,7 @@ next-env.d.ts
 *.traineddata
 # Build outputs
 dist/
-**/dist/
+**/dist/
+desktop/app-bundle/
+desktop/release/
+.desktop-dev-data/

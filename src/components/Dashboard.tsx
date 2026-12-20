@@ -1330,7 +1330,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   }, [activeReportId, syncUrl]);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#F6F4EE] text-[#1A1917] antialiased font-sans overflow-hidden">
+    <div className="flex-1 min-h-0 w-full max-w-full min-w-0 flex flex-col bg-[#F6F4EE] text-[#1A1917] antialiased font-sans overflow-hidden">
       {/* ── Top Command Bar ─────────────────────────────────────────────── */}
       <HeaderNav
         activeViewMode={activeViewMode}

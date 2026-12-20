@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BarChart3, ShieldCheck, Scale, Lock, AlertTriangle } from "lucide-react";
+import { ShieldCheck, Scale, Lock, AlertTriangle } from "lucide-react";
+import { EquiGenLogo } from "@/components/EquiGenLogo";
 
 const COLUMNS = [
   {
@@ -44,9 +45,7 @@ export default function MarketingFooter() {
           {/* Brand */}
           <div>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-xl bg-[#1A1917] flex items-center justify-center shadow-xs">
-                <BarChart3 className="w-5 h-5 text-white stroke-[2.5]" />
-              </div>
+              <EquiGenLogo className="w-9 h-9 rounded-xl shadow-xs" size={36} />
               <div className="flex items-center gap-1.5">
                 <span className="text-base font-extrabold tracking-tight text-[#1A1917]">
                   EquiGen

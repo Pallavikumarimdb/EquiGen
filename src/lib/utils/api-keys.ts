@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { prisma } from "@/lib/db";
+import { ensureDesktopDatabaseReady, prisma } from "@/lib/db";
+import { isDesktopRuntime } from "@/lib/runtime";
 
 /**
  * Server-side master key for AES-256-GCM encryption of tenant provider keys.
@@ -97,7 +98,10 @@ export async function saveEncryptedApiKey(
   provider: string,
   keyText: string,
 ): Promise<void> {
-  if (!process.env.DATABASE_URL) return;
+  if (!process.env.DATABASE_URL && !isDesktopRuntime()) return;
+  if (isDesktopRuntime()) {
+    await ensureDesktopDatabaseReady();
+  }
 
   if (!keyText || keyText.trim() === "") {
     try {
@@ -136,7 +140,10 @@ export async function getDecryptedApiKey(
   orgId: string,
   provider: string,
 ): Promise<string | null> {
-  if (!process.env.DATABASE_URL) return null;
+  if (!process.env.DATABASE_URL && !isDesktopRuntime()) return null;
+  if (isDesktopRuntime()) {
+    await ensureDesktopDatabaseReady();
+  }
 
   const keyRecord = await prisma.apiKey.findUnique({
     where: {

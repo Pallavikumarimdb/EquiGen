@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { parseAndValidateExcelDrivers } from "@/lib/excel/excel-importer";
+import { assertSafeXlsxBuffer } from "@/lib/excel/zip-slip-guard";
 import { requireTenantSession, isTenantFailure } from "@/lib/utils/tenant";
 import { authenticateTenantApiKey } from "@/lib/auth/tenant-api-key";
 import { ThreeStatementDrivers } from "@/lib/financial-modeling/three-statement-engine";
@@ -91,6 +92,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    assertSafeXlsxBuffer(fileBuffer);
     const result = await parseAndValidateExcelDrivers(fileBuffer, originalDrivers, sector);
 
     if (!result.success) {

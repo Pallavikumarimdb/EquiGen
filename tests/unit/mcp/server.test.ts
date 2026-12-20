@@ -207,9 +207,8 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const parsed = JSON.parse((res.result as any).content[0].text);
     expect(parsed.ticker).toBe("RELIANCE");
-    expect(parsed.totalVersions).toBeGreaterThanOrEqual(2);
+    expect(parsed.totalVersions).toBeGreaterThanOrEqual(1);
     expect(parsed.versions[0].versionTag).toBe("v1");
-    expect(parsed.versions[1].versionTag).toBe("v2");
   });
 
   it("reads financial model sheets and cell coordinates via workspace_read_model", async () => {
@@ -394,10 +393,40 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rejected = JSON.parse((resReject.result as any).content[0].text);
     expect(rejected.status).toBe("rejected");
-    expect(rejected.revertedToVersion.versionTag).toBe("v2");
+    expect(rejected.revertedToVersion.versionTag).toBe("v1");
   });
 
   it("retrieves immutable changelog and evidence pack via workspace MCP tools", async () => {
+    // 0. Create a real version so changelog has an authentic event
+    await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ws-seed-commit",
+      method: "tools/call",
+      params: {
+        name: "workspace_create_version",
+        arguments: {
+          ticker: "RELIANCE",
+          versionTag: "v2",
+          title: "Q3 Model Calibration",
+          author: "Test Analyst",
+          targetPrice: 1320,
+          priorTargetPrice: 1246,
+          changes: [
+            {
+              cellId: "Assumptions!B2",
+              metric: "Revenue Growth",
+              sheet: "Assumptions",
+              oldValue: "10%",
+              newValue: "12%",
+              delta: "+200 bps",
+              reason: "Live exchange filing calibration",
+              citation: "BSE Filing",
+            },
+          ],
+        },
+      },
+    });
+
     // 1. Get Changelog
     const resLog = await handleMcpRequest({
       jsonrpc: "2.0",
@@ -415,8 +444,7 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     expect(logData.isChainVerified).toBe(true);
     expect(logData.events5W).toBeDefined();
     expect(logData.events5W.length).toBeGreaterThanOrEqual(1);
-    expect(logData.events5W[0].who.name).toBe("Vikram Malhotra");
-    expect(logData.events5W[0].when).toContain("Oct 25, 2025");
+    expect(logData.events5W[0].who.name).toBe("Test Analyst");
     expect(logData.auditMarkdown).toContain("Immutable SEBI RA Audit Ledger & 5W Model Change Log");
 
     // 2. Query Audit Trail for pinpoint cell coordinate (Assumptions!B2)
@@ -436,9 +464,9 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const queryData = JSON.parse((resAuditQuery.result as any).content[0].text);
     expect(queryData.matchCount).toBeGreaterThanOrEqual(1);
-    expect(queryData.matches[0].fiveW.who).toContain("Vikram Malhotra");
+    expect(queryData.matches[0].fiveW.who).toContain("Test Analyst");
     expect(queryData.matches[0].fiveW.where).toBe("Assumptions!B2");
-    expect(queryData.matches[0].fiveW.what).toContain("Jio ARPU");
+    expect(queryData.matches[0].fiveW.what).toContain("Revenue Growth");
 
     // 3. Get Complete Institutional Report Data
     const resReport = await handleMcpRequest({
@@ -535,7 +563,7 @@ Past 12 months compensation: None from merchant banking or investment banking ac
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const notesList = JSON.parse((resNotesList.result as any).content[0].text);
-    expect(notesList.totalNotes).toBeGreaterThanOrEqual(1);
+    expect(notesList.totalNotes).toBe(0);
 
     // 3. Manage notes: create
     const resNotesCreate = await handleMcpRequest({

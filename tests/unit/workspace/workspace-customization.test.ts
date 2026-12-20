@@ -135,6 +135,26 @@ describe("Workspace Customization & Real-World Equity Research Preferences", () 
   });
 
   it("supports dragging and moving files & folders across folders and back to root with cycle protection", () => {
+    // Add a real filing node first (workspace Filings folder starts empty with no synthetic files)
+    const customState = getWorkspaceTreeCustomization("RELIANCE");
+    saveWorkspaceTreeCustomization("RELIANCE", {
+      ...customState,
+      customFiles: [
+        ...customState.customFiles,
+        {
+          id: "RELIANCE-f1",
+          name: "RELIANCE_Filing.pdf",
+          kind: "filing",
+          isCustom: true,
+          added: true,
+        },
+      ],
+      movedNodeMap: {
+        ...customState.movedNodeMap,
+        "RELIANCE-f1": "RELIANCE-filings",
+      },
+    });
+
     // Move a filing PDF from Filings into Research Docs
     moveWorkspaceNode("RELIANCE", "RELIANCE-f1", "RELIANCE-docs");
     let tree = getWorkspaceFileTree("RELIANCE");
@@ -142,6 +162,9 @@ describe("Workspace Customization & Real-World Equity Research Preferences", () 
     const docsAfterFileMove = tree.find((f) => f.id === "RELIANCE-docs");
     expect(filingsAfterFileMove?.children?.some((c) => c.id === "RELIANCE-f1")).toBe(false);
     expect(docsAfterFileMove?.children?.some((c) => c.id === "RELIANCE-f1")).toBe(true);
+
+    // Create a note so the Notes folder has a child node before moving it
+    createWorkspaceNote("RELIANCE", "Q3 Thesis Update", "Margin expansion note", ["#thesis"]);
 
     // Move an entire folder (Notes) into Research Docs (keeping its child notes)
     moveWorkspaceNode("RELIANCE", "RELIANCE-notes", "RELIANCE-docs");

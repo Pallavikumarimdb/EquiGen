@@ -262,6 +262,37 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (session.orgId) {
+      const hasInlineKey = Boolean(validatedApiKey) || validatedProvider === "ollama";
+      if (!hasInlineKey) {
+        const anyDbKey = await Promise.all(
+          ["groq", "openai", "anthropic", "gemini", "openrouter", "ollama"].map((p) =>
+            getDecryptedApiKey(session.orgId, p).catch(() => null),
+          ),
+        );
+        const hasEnvKey = Boolean(
+          process.env.GROQ_API_KEY ||
+            process.env.OPENAI_API_KEY ||
+            process.env.ANTHROPIC_API_KEY ||
+            process.env.OPENROUTER_API_KEY ||
+            process.env.GEMINI_API_KEY ||
+            process.env.GOOGLE_API_KEY ||
+            process.env.OLLAMA_BASE_URL,
+        );
+        if (!anyDbKey.some(Boolean) && !hasEnvKey) {
+          return NextResponse.json(
+            {
+              code: "MISSING_BYOK_KEY",
+              category: "llm",
+              message:
+                "No LLM API key is configured. Please add your LLM key in Organization Settings -> API Keys.",
+            },
+            { status: 428 },
+          );
+        }
+      }
+    }
+
     // Hydrate durable 3-tier AgentMemory
     const activeMemories = session.orgId
       ? await listAgentMemories({

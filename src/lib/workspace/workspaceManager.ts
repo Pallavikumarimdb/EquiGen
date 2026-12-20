@@ -113,284 +113,6 @@ export interface ChangeEventItem extends ChangelogChainItem {
   evidencePackMarkdown?: string;
 }
 
-// ─── Default Seed Changelogs per Ticker ────────────────────────────────────────
-
-const SEED_CHANGELOGS: Record<string, ChangeEventItem[]> = {
-  RELIANCE: [
-    {
-      id: "cl-reliance-v2",
-      versionTag: "v2.0",
-      date: "Oct 25, 2025 · 16:42 IST",
-      title: "Q2FY26 Financial Results Model Recalibration",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q2FY26 Financial Results & Management Commentary",
-        filingRef: "BSE-500325-Q2FY26-A",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "f7d9a1c438be29d10842bfd210543e8a71926c4598072134e6b52a10df81e954",
-      previousHash: "a1c4f8092be543918a2094cbe8719265438be29d10842bfd210543e8a71926c4",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B2",
-          metric: "Jio ARPU (₹/subscriber/month)",
-          sheet: "Assumptions",
-          oldValue: "₹181.70",
-          newValue: "₹195.10",
-          delta: "+7.37%",
-          isNegative: false,
-          reason: "Headline tariff hikes taken across uncapped 5G tiers flowing through to blended revenue.",
-          citation: "RELIANCE_Q2FY26_Results.pdf, Page 4, Table 1.3",
-        },
-        {
-          cellId: "Assumptions!B3",
-          metric: "Jio Active Subscriber Base (Mn)",
-          sheet: "Assumptions",
-          oldValue: "482.0",
-          newValue: "498.5",
-          delta: "+16.5 Mn",
-          isNegative: false,
-          reason: "Net subscriber additions accelerated post festive bundle campaigns and 5G FWA JioAirFiber ramp.",
-          citation: "RELIANCE_Q2FY26_Results.pdf, Page 5, Operating Metrics",
-        },
-        {
-          cellId: "Assumptions!B4",
-          metric: "Retail Store Footprint Growth (YoY)",
-          sheet: "Assumptions",
-          oldValue: "12.0%",
-          newValue: "14.5%",
-          delta: "+250 bps",
-          isNegative: false,
-          reason: "Store additions across Tier 2-4 markets with grocery and fashion square footage expansion.",
-          citation: "RELIANCE_Q2FY26_Results.pdf, Page 9",
-        },
-        {
-          cellId: "DCF Valuation!B8",
-          metric: "Blended Cost of Capital (WACC)",
-          sheet: "DCF Valuation",
-          oldValue: "11.2%",
-          newValue: "11.2%",
-          delta: "0 bps",
-          isNegative: false,
-          reason: "Benchmark yield curve stable at 7.05%; Beta maintained at 1.05.",
-          citation: "RBI Monetary Policy Review / Bloomberg Terminal",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹1,077",
-        newTP: "₹1,140",
-        deltaPct: "+5.85%",
-      },
-      evidencePackMarkdown: `# INSTITUTIONAL EVIDENCE PACK: RELIANCE INDUSTRIES LIMITED (RELIANCE)
-**Filing Event:** Q2 FY26 Results & Concall Commentary | **Exchange Ref:** BSE-500325-Q2FY26-A
-**Model Version:** v2.0 (Committed) | **Timestamp:** 2025-10-25T16:42:00Z
-**Attestation:** Vikram Malhotra (SEBI Reg No: INH000084321)
-**Chain Hash:** f7d9a1c438be29d10842bfd210543e8a71926c4598072134e6b52a10df81e954
-**Parent Hash:** a1c4f8092be543918a2094cbe8719265438be29d10842bfd210543e8a71926c4
-
-## 1. Executive Model Recalibration
-- Jio ARPU revised upward from ₹181.70 to ₹195.10 (+7.37%) based on official tariff realization.
-- Active subscriber base reached 498.5 Mn (+16.5 Mn QoQ).
-- DCF Intrinsic Fair Value revised to ₹1,140 (+5.85%).`,
-    },
-    {
-      id: "cl-reliance-v1",
-      versionTag: "v1.0",
-      date: "Jul 15, 2025 · 11:15 IST",
-      title: "Q1FY26 Results Ingestion & Base Forecast Setup",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q1FY26 Audited Financials",
-        filingRef: "BSE-500325-Q1FY26-A",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "a1c4f8092be543918a2094cbe8719265438be29d10842bfd210543e8a71926c4",
-      previousHash: "0000000000000000000000000000000000000000000000000000000000000000",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B2",
-          metric: "Jio ARPU (₹/subscriber/month)",
-          sheet: "Assumptions",
-          oldValue: "₹178.50",
-          newValue: "₹181.70",
-          delta: "+₹3.20 (+1.8%)",
-          isNegative: false,
-          reason: "Base year subscriber mix improvement and pre-hike baseline calibration.",
-          citation: "Q1FY26_Audited_Results.pdf, Page 3",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹1,020",
-        newTP: "₹1,077",
-        deltaPct: "+5.59%",
-      },
-    },
-  ],
-  INFY: [
-    {
-      id: "cl-infy-v2",
-      versionTag: "v2.0",
-      date: "Oct 25, 2025 · 16:42 IST",
-      title: "Q2FY26 Financial Results Model Recalibration",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q2FY26 Financial Results & Management Commentary",
-        filingRef: "BSE-500209-Q2FY26-A",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      previousHash: "8f4810061e5bb8be53556488d927d3b5b5c904fa4b0cb901618f3a38cb5d6e32",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B5",
-          metric: "FY26E Constant Currency Rev Growth",
-          sheet: "Assumptions",
-          oldValue: "6.2%",
-          newValue: "4.1%",
-          delta: "-210 bps",
-          isNegative: true,
-          reason: "Management lower bound revision post discretionary spending pause in BFSI.",
-          citation: "Q2FY26_Results.pdf, Page 4, Table 1.2",
-        },
-        {
-          cellId: "Assumptions!B6",
-          metric: "Target Operating Margin %",
-          sheet: "Assumptions",
-          oldValue: "21.5%",
-          newValue: "20.8%",
-          delta: "-70 bps",
-          isNegative: true,
-          reason: "Impact of staggered offshore compensation revision and subcontractor retention cost.",
-          citation: "Q2FY26_Results.pdf, Page 7, Table 2.4",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹1,840",
-        newTP: "₹1,680",
-        deltaPct: "-8.7%",
-      },
-    },
-    {
-      id: "cl-infy-v1",
-      versionTag: "v1.0",
-      date: "Jul 15, 2025 · 11:15 IST",
-      title: "Q1FY26 Results Ingestion & Base Forecast Setup",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q1FY26 Audited Financials",
-        filingRef: "BSE-500209-Q1FY26-A",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "8f4810061e5bb8be53556488d927d3b5b5c904fa4b0cb901618f3a38cb5d6e32",
-      previousHash: "0000000000000000000000000000000000000000000000000000000000000000",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B5",
-          metric: "FY26E Constant Currency Rev Growth",
-          sheet: "Assumptions",
-          oldValue: "5.5%",
-          newValue: "6.2%",
-          delta: "+70 bps",
-          isNegative: false,
-          reason: "Slight beat on Q1 deal momentum in cloud transformation.",
-          citation: "Q1FY26_Results.pdf, Page 2",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹1,780",
-        newTP: "₹1,840",
-        deltaPct: "+3.4%",
-      },
-    },
-  ],
-  NESTLEIND: [
-    {
-      id: "cl-nestleind-v2",
-      versionTag: "v2.0",
-      date: "Oct 25, 2025 · 16:42 IST",
-      title: "Q2FY26 Financial Results Model Recalibration",
-      trigger: {
-        type: "filing",
-        source: "BSE Filing: Q2FY26 Financial Results & Management Commentary",
-        filingRef: "BSE-500790-Q2FY26-A",
-        exchange: "BSE/NSE",
-      },
-      actor: {
-        name: "Vikram Malhotra",
-        role: "Lead Equity Research Analyst",
-        sebiRegNo: "INH000084321",
-      },
-      recordHash: "c4f8092be543918a2094cbe8719265438be29d10842bfd210543e8a71926c4f7",
-      previousHash: "8f4810061e5bb8be53556488d927d3b5b5c904fa4b0cb901618f3a38cb5d6e32",
-      isVerifiedChain: true,
-      changes: [
-        {
-          cellId: "Assumptions!B2",
-          metric: "Domestic Sales Growth (YoY)",
-          sheet: "Assumptions",
-          oldValue: "3.2%",
-          newValue: "4.5%",
-          delta: "+130 bps",
-          isNegative: false,
-          reason: "Volume recovery in prepared dishes and sustained outperformance of out-of-home beverage vending solutions.",
-          citation: "NESTLEIND_Q2FY26_Results.pdf, Page 3",
-        },
-        {
-          cellId: "Assumptions!B3",
-          metric: "Cocoa & Coffee Input Cost Pressure (% Margin Impact)",
-          sheet: "Assumptions",
-          oldValue: "-180 bps",
-          newValue: "-130 bps",
-          delta: "+50 bps",
-          isNegative: false,
-          reason: "Forward hedging contracts and packaging material deflation offset elevated global commodity prices.",
-          citation: "NESTLEIND_Q2FY26_Results.pdf, Page 4",
-        },
-        {
-          cellId: "Assumptions!B4",
-          metric: "RURBAN Village Direct Coverage",
-          sheet: "Assumptions",
-          oldValue: "190,000",
-          newValue: "205,000",
-          delta: "+15,000 villages",
-          isNegative: false,
-          reason: "Aggressive rural distribution expansion unlocking incremental market penetration for core packs.",
-          citation: "NESTLEIND_Q2FY26_Results.pdf, Page 6",
-        },
-      ],
-      valuationImpact: {
-        priorTP: "₹2,240",
-        newTP: "₹2,580",
-        deltaPct: "+15.18%",
-      },
-    },
-  ],
-};
-
 // ─── Version Retrieval & Creation ─────────────────────────────────────────────
 
 export type SectorTemplateId =
@@ -417,6 +139,19 @@ export interface WorkspaceConfig {
   researchTags: string[];
 }
 
+export interface DeletedWorkspaceSnapshot {
+  id: string;
+  name: string;
+  kind: WorkspaceFileNode["kind"];
+  parentId: string | null;
+  deletedAt: string;
+  recordHash: string;
+  customFile?: WorkspaceFileNode;
+  customFolder?: WorkspaceFileNode;
+  docContent?: string;
+  childSnapshots?: DeletedWorkspaceSnapshot[];
+}
+
 export interface WorkspaceTreeCustomization {
   customFiles: WorkspaceFileNode[];
   customFolders: WorkspaceFileNode[];
@@ -425,6 +160,7 @@ export interface WorkspaceTreeCustomization {
   movedNodeMap: Record<string, string>;
   renamedNodes: Record<string, string>;
   customDocContents: Record<string, string>;
+  deletedSnapshots?: DeletedWorkspaceSnapshot[];
 }
 
 export const SECTOR_TEMPLATE_DEFINITIONS: Record<
@@ -543,20 +279,10 @@ export function getWorkspaceVersions(ticker: string): WorkspaceVersion[] {
         versionTag: "v1",
         versionNumber: 1,
         fileName: `${cleanTicker}_3Statement_DCF.xlsx`,
-        title: "Initial Forecast & Base DCF Model",
-        createdAt: "2025-07-15T11:15:00Z",
-        author: "Vikram Malhotra (SEBI RA)",
+        title: "Initial 3-Statement DCF Baseline",
+        createdAt: new Date().toISOString(),
+        author: "EquiGen Engine",
         status: "baseline",
-      },
-      {
-        id: `${cleanTicker}-v2`,
-        versionTag: "v2",
-        versionNumber: 2,
-        fileName: `${cleanTicker}_Model_v2.xlsx`,
-        title: "Q2FY26 Filing Ingestion & Recalibration",
-        createdAt: "2025-10-25T16:42:00Z",
-        author: "Vikram Malhotra (SEBI RA)",
-        status: "committed",
       },
     ];
     memoryVersionStore[cleanTicker] = defaultVersions;
@@ -573,27 +299,16 @@ export function getWorkspaceVersions(ticker: string): WorkspaceVersion[] {
     }
   } catch (_e) {}
 
-  // Initial default baseline v1 and v2
   const initialVersions: WorkspaceVersion[] = [
     {
       id: `${cleanTicker}-v1`,
       versionTag: "v1",
       versionNumber: 1,
       fileName: `${cleanTicker}_3Statement_DCF.xlsx`,
-      title: "Initial Forecast & Base DCF Model",
-      createdAt: "2025-07-15T11:15:00Z",
-      author: "Vikram Malhotra (SEBI RA)",
+      title: "Initial 3-Statement DCF Baseline",
+      createdAt: new Date().toISOString(),
+      author: "EquiGen Engine",
       status: "baseline",
-    },
-    {
-      id: `${cleanTicker}-v2`,
-      versionTag: "v2",
-      versionNumber: 2,
-      fileName: `${cleanTicker}_Model_v2.xlsx`,
-      title: "Q2FY26 Filing Ingestion & Recalibration",
-      createdAt: "2025-10-25T16:42:00Z",
-      author: "Vikram Malhotra (SEBI RA)",
-      status: "committed",
     },
   ];
 
@@ -834,27 +549,25 @@ ${params.changes.map((c) => `- **${c.metric}** (${c.sheet}): ${c.oldValue} → $
  */
 export function getWorkspaceChangelog(ticker: string): ChangeEventItem[] {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
-  const defaultList = SEED_CHANGELOGS[cleanTicker] || SEED_CHANGELOGS.INFY;
 
   if (typeof window === "undefined") {
     if (memoryChangelogStore[cleanTicker]) {
       return memoryChangelogStore[cleanTicker];
     }
-    memoryChangelogStore[cleanTicker] = defaultList;
-    return defaultList;
+    return [];
   }
 
   try {
     const saved = localStorage.getItem(`equigen_changelog_${cleanTicker}`);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
   } catch (_e) {}
 
-  return defaultList;
+  return [];
 }
 
 export interface AppendChangelogEventParams {
@@ -1944,45 +1657,6 @@ export interface WorkspaceNote {
   tags: string[];
 }
 
-const SEED_NOTES: Record<string, WorkspaceNote[]> = {
-  RELIANCE: [
-    {
-      id: "note-ril-1",
-      title: "Jio 5G Monetization & ARPU Trajectory",
-      date: "Oct 25, 2025",
-      content:
-        "Jio tariff hike flowing into blended ARPU. 5G uncapped data plan monetization expected to drive 7-8% ARPU growth over FY26-27E. Retail footprint expansion steady at 14.5% YoY. Refer to @Assumptions!B2.",
-      tags: ["#telecom", "#jio", "#arpu", "#valuation"],
-    },
-    {
-      id: "note-ril-2",
-      title: "Deleveraging & Capital Allocation Post-IPO",
-      date: "Oct 20, 2025",
-      content:
-        "Post-IPO OFS proceeds expected to significantly de-lever parent balance sheet. Net debt paydown compresses blended WACC towards 10.8%.",
-      tags: ["#balance-sheet", "#ipo", "#wacc"],
-    },
-  ],
-  INFY: [
-    {
-      id: "note-infy-1",
-      title: "Q2 Concall Notes",
-      date: "Oct 15, 2025",
-      content:
-        "Management guided for cautious recovery in H2FY26. Attrition stable at 12.9%. Deal wins at $2.4B TCV for the quarter — sequential improvement. Large deal pipeline robust. Margin headwinds from wage hike cycle expected to ease by Q4FY26.",
-      tags: ["#concall", "#q2fy26", "#margins"],
-    },
-    {
-      id: "note-infy-2",
-      title: "Mgmt Meeting Oct '25",
-      date: "Oct 20, 2025",
-      content:
-        "CFO confident on medium-term margin trajectory. AI-led productivity gains being monetised from FY27E. Cloud migration wave still significant backlog. Refer to @Assumptions!B6 for calibrated margin assumption.",
-      tags: ["#mgmt-meet", "#margins", "#ai"],
-    },
-  ],
-};
-
 function notifyWorkspaceUpdated(ticker: string) {
   if (typeof window !== "undefined") {
     try {
@@ -2111,6 +1785,7 @@ const EMPTY_TREE_CUSTOMIZATION: WorkspaceTreeCustomization = {
   movedNodeMap: {},
   renamedNodes: {},
   customDocContents: {},
+  deletedSnapshots: [],
 };
 
 export function getWorkspaceTreeCustomization(ticker: string): WorkspaceTreeCustomization {
@@ -2130,6 +1805,7 @@ export function getWorkspaceTreeCustomization(ticker: string): WorkspaceTreeCust
           movedNodeMap: parsed.movedNodeMap || {},
           renamedNodes: parsed.renamedNodes || {},
           customDocContents: parsed.customDocContents || {},
+          deletedSnapshots: Array.isArray(parsed.deletedSnapshots) ? parsed.deletedSnapshots : [],
         };
       }
     } catch (_e) {}
@@ -2200,17 +1876,7 @@ export function getWorkspaceNotes(ticker: string): WorkspaceNote[] {
     return memoryNotesStore[cleanTicker];
   }
 
-  const initial = SEED_NOTES[cleanTicker] || [
-    {
-      id: `note-${cleanTicker.toLowerCase()}-init`,
-      title: `${cleanTicker} Initial Research Thesis`,
-      date: "Oct 2025",
-      content: `Core research thesis for ${cleanTicker}. Multi-quarter return on equity compounding and balance sheet resilience.`,
-      tags: ["#thesis", "#fundamentals"],
-    },
-  ];
-  memoryNotesStore[cleanTicker] = initial;
-  return initial;
+  return [];
 }
 
 export function createWorkspaceNote(
@@ -2382,6 +2048,208 @@ export function moveWorkspaceNode(
   });
 }
 
+function findNodeAndParentInTree(
+  nodes: WorkspaceFileNode[],
+  targetId: string,
+  parentId: string | null = null,
+): { node: WorkspaceFileNode; parentId: string | null } | null {
+  for (const n of nodes) {
+    if (n.id === targetId) return { node: n, parentId };
+    if (n.children) {
+      const found = findNodeAndParentInTree(n.children, targetId, n.id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * Records a Git-style SHA-256 Change Log entry for workspace file/folder mutations.
+ */
+export function recordWorkspaceTreeMutation(
+  ticker: string,
+  actionTitle: string,
+  nodeName: string,
+  reason: string,
+  actorName = "Research Analyst",
+): void {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  appendWorkspaceChangelogEvent(cleanTicker, {
+    eventType: "manual_edit",
+    title: actionTitle,
+    triggerType: "manual",
+    triggerSource: `Workspace Explorer · ${nodeName}`,
+    actorName,
+    changes: [
+      {
+        cellId: `Explorer/${nodeName}`,
+        metric: nodeName,
+        sheet: "Workspace",
+        oldValue: actionTitle.startsWith("Deleted") ? "Present" : "—",
+        newValue: actionTitle.startsWith("Deleted") ? "Archived Snapshot" : "Active",
+        delta: actionTitle,
+        reason,
+      },
+    ],
+  });
+}
+
+/**
+ * Deletes a file or folder from the active workspace tree while preserving a
+ * full recoverable snapshot + immutable SHA-256 Change Log trace (Git-style).
+ */
+export function deleteWorkspaceNodeWithHistory(
+  ticker: string,
+  nodeId: string,
+  actorName = "Research Analyst",
+): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceTreeCustomization(cleanTicker);
+  const tree = getWorkspaceFileTree(cleanTicker);
+  const found = findNodeAndParentInTree(tree, nodeId);
+  const deletedAt = new Date().toISOString();
+
+  const buildSnapshot = (
+    node: WorkspaceFileNode,
+    parentId: string | null,
+  ): DeletedWorkspaceSnapshot => {
+    const customFile = current.customFiles.find((f) => f.id === node.id);
+    const customFolder = current.customFolders.find((f) => f.id === node.id);
+    const docContent = current.customDocContents[node.id];
+    const childSnapshots = (node.children || []).map((child) =>
+      buildSnapshot(child, node.id),
+    );
+    const recordHash = computeChangelogRecordHash({
+      previousHash: GENESIS_CHAIN_HASH,
+      ticker: cleanTicker,
+      versionTag: "tree",
+      eventType: "manual_edit",
+      title: `Snapshot ${node.name}`,
+      actorName,
+      triggerSource: `Workspace Explorer · ${node.name}`,
+      isoTimestamp: deletedAt,
+      changes: [
+        {
+          cellId: node.id,
+          metric: node.name,
+          sheet: "Workspace",
+          oldValue: node.name,
+          newValue: "deleted",
+          delta: "Deleted",
+          reason: "Workspace snapshot",
+        },
+      ],
+    });
+    return {
+      id: node.id,
+      name: node.name,
+      kind: node.kind,
+      parentId,
+      deletedAt,
+      recordHash,
+      customFile,
+      customFolder,
+      docContent,
+      childSnapshots: childSnapshots.length > 0 ? childSnapshots : undefined,
+    };
+  };
+
+  const removedIds = new Set<string>([nodeId]);
+  let snapshot: DeletedWorkspaceSnapshot | null = null;
+  if (found) {
+    snapshot = buildSnapshot(found.node, found.parentId);
+    const collectIds = (snap: DeletedWorkspaceSnapshot) => {
+      removedIds.add(snap.id);
+      snap.childSnapshots?.forEach(collectIds);
+    };
+    collectIds(snapshot);
+  }
+
+  const prevSnapshots = (current.deletedSnapshots || []).filter(
+    (s) => s.id !== nodeId,
+  );
+  const nextSnapshots = snapshot ? [snapshot, ...prevSnapshots].slice(0, 50) : prevSnapshots;
+
+  const next = saveWorkspaceTreeCustomization(cleanTicker, {
+    deletedNodeIds: Array.from(new Set([...current.deletedNodeIds, ...removedIds])),
+    customFiles: current.customFiles.filter((f) => !removedIds.has(f.id)),
+    customFolders: current.customFolders.filter((f) => !removedIds.has(f.id)),
+    deletedSnapshots: nextSnapshots,
+  });
+
+  if (found) {
+    recordWorkspaceTreeMutation(
+      cleanTicker,
+      `Deleted ${found.node.kind} '${found.node.name}'`,
+      found.node.name,
+      `Removed from workspace; recoverable snapshot (${snapshot?.recordHash.slice(0, 10)}) retained in history.`,
+      actorName,
+    );
+  }
+
+  return next;
+}
+
+/**
+ * Restores a previously deleted file or folder (including all nested children
+ * and document contents) from its Git-style snapshot and logs the restore.
+ */
+export function restoreWorkspaceNode(
+  ticker: string,
+  snapshotId: string,
+  actorName = "Research Analyst",
+): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceTreeCustomization(cleanTicker);
+  const snapshots = current.deletedSnapshots || [];
+  const target = snapshots.find((s) => s.id === snapshotId);
+  if (!target) return current;
+
+  const restoredIds = new Set<string>();
+  const restoredFiles = [...current.customFiles];
+  const restoredFolders = [...current.customFolders];
+  const restoredContents = { ...current.customDocContents };
+  const restoredMoved = { ...current.movedNodeMap };
+
+  const restoreRecursive = (snap: DeletedWorkspaceSnapshot) => {
+    restoredIds.add(snap.id);
+    if (snap.customFile && !restoredFiles.some((f) => f.id === snap.id)) {
+      restoredFiles.push(snap.customFile);
+    }
+    if (snap.customFolder && !restoredFolders.some((f) => f.id === snap.id)) {
+      restoredFolders.push(snap.customFolder);
+    }
+    if (snap.docContent !== undefined) {
+      restoredContents[snap.id] = snap.docContent;
+    }
+    if (snap.parentId && !restoredMoved[snap.id]) {
+      restoredMoved[snap.id] = snap.parentId;
+    }
+    snap.childSnapshots?.forEach(restoreRecursive);
+  };
+
+  restoreRecursive(target);
+
+  const next = saveWorkspaceTreeCustomization(cleanTicker, {
+    deletedNodeIds: current.deletedNodeIds.filter((id) => !restoredIds.has(id)),
+    customFiles: restoredFiles,
+    customFolders: restoredFolders,
+    customDocContents: restoredContents,
+    movedNodeMap: restoredMoved,
+    deletedSnapshots: snapshots.filter((s) => s.id !== snapshotId),
+  });
+
+  recordWorkspaceTreeMutation(
+    cleanTicker,
+    `Restored ${target.kind} '${target.name}'`,
+    target.name,
+    `Restored from archived snapshot (${target.recordHash.slice(0, 10)}).`,
+    actorName,
+  );
+
+  return next;
+}
+
 export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
   const versions = getWorkspaceVersions(cleanTicker);
@@ -2442,19 +2310,13 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
       id: `${cleanTicker}-filings`,
       name: "Filings",
       kind: "folder",
-      children: [
-        { id: `${cleanTicker}-f1`, name: "Q2FY26_Results.pdf", kind: "filing", updatedAt: "2025-10-15" },
-        { id: `${cleanTicker}-f2`, name: "Annual_Report_FY25.pdf", kind: "filing", updatedAt: "2025-06-01" },
-      ],
+      children: [],
     },
     {
       id: `${cleanTicker}-docs`,
       name: "Research Docs",
       kind: "folder",
-      children: [
-        { id: `${cleanTicker}-d1`, name: `${cleanTicker}_Thesis_Draft.docx`, kind: "doc" },
-        { id: `${cleanTicker}-d2`, name: "Evidence_Pack.pdf", kind: "filing" },
-      ],
+      children: [],
     },
     {
       id: `${cleanTicker}-notes`,

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { masterOrchestrator } from "@/lib/ai/orchestrator/master-orchestrator";
 import { getDecryptedApiKey } from "@/lib/utils/api-keys";
 import { assertPlanOwnership, isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
+import { orchestrationLimiter } from "@/lib/queue/concurrency-guard";
+import { rateLimit } from "@/lib/utils/rate-limit";
 
 /**
  * POST /api/agent/execute
@@ -15,6 +17,21 @@ export async function POST(req: NextRequest) {
   try {
     // The tenant guard guarantees a concrete orgId; tenancy fails closed rather than defaulting.
     const orgId = session.orgId;
+    const rate = rateLimit(`agent:execute:${orgId}`, 20, 5 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { message: "Too many research runs triggered. Please wait a moment." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil(rate.retryAfterMs / 1000)) } },
+      );
+    }
+
+    if (!orchestrationLimiter.hasCapacity()) {
+      return NextResponse.json(
+        { message: "Research orchestrator is at capacity. Please retry shortly." },
+        { status: 503, headers: { "Retry-After": "15" } },
+      );
+    }
+
     const body = await req.json();
     const { planId } = body;
 
@@ -42,10 +59,41 @@ export async function POST(req: NextRequest) {
       apiKey = process.env.GROQ_API_KEY || null;
     }
 
-    // Trigger execution asynchronously so client receives immediate 200 response
-    masterOrchestrator.executePlan(planId, apiKey ?? undefined).catch((err) => {
-      console.error("[/api/agent/execute] MasterOrchestrator background execution error:", err);
-    });
+    if (!apiKey) {
+      const anyDbKey = await Promise.all(
+        ["openai", "anthropic", "gemini", "openrouter", "ollama"].map((p) =>
+          getDecryptedApiKey(orgId, p).catch(() => null),
+        ),
+      );
+      const hasOtherKey =
+        anyDbKey.some(Boolean) ||
+        Boolean(
+          process.env.OPENAI_API_KEY ||
+            process.env.ANTHROPIC_API_KEY ||
+            process.env.OPENROUTER_API_KEY ||
+            process.env.GEMINI_API_KEY ||
+            process.env.GOOGLE_API_KEY ||
+            process.env.OLLAMA_BASE_URL,
+        );
+      if (!hasOtherKey) {
+        return NextResponse.json(
+          {
+            code: "MISSING_BYOK_KEY",
+            category: "llm",
+            message:
+              "No LLM API key is configured. Please add your LLM key in Organization Settings -> API Keys.",
+          },
+          { status: 428 },
+        );
+      }
+    }
+
+    // Trigger execution asynchronously within bounded concurrency semaphore
+    orchestrationLimiter
+      .run(() => masterOrchestrator.executePlan(planId, apiKey ?? undefined))
+      .catch((err) => {
+        console.error("[/api/agent/execute] MasterOrchestrator background execution error:", err);
+      });
 
     return NextResponse.json({
       success: true,
