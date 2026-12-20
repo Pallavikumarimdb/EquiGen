@@ -448,38 +448,23 @@ ${(activeBranch?.proposals || [])
 
       {/* 1. Header Bar */}
       {embedded ? (
-        /* Slim, non-duplicated embedded context bar */
-        <div className="px-5 py-2.5 border-b border-[#E3DFD5] bg-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
-              <GitPullRequest className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-extrabold text-[#1A1917]">
-                  Model Changes & Driver Proposals
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold border border-emerald-200 flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                  {companyProfile.financials.period} Filing Grounded
-                </span>
-              </div>
-              <p className="text-[11px] text-[#7A7569]">
-                Review suggested forecast driver updates for {companyProfile.name} based on official BSE/NSE filings.
-              </p>
-            </div>
-          </div>
-
-          {/* Quick Bulk Actions */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-[#7A7569] font-medium mr-1 hidden sm:inline">
-              <strong className="text-[#1A1917] font-bold">{pendingCount}</strong> pending,{" "}
+        /* Slim action bar — tab title is already shown in parent WorkspaceView */
+        <div className="px-4 py-2 border-b border-[#E3DFD5] bg-white flex items-center justify-between gap-2 shrink-0 flex-wrap">
+          <div className="flex items-center gap-2 text-xs text-[#7A7569]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200 text-[11px]">
+              <ShieldCheck className="w-3 h-3 text-emerald-600" />
+              {companyProfile.financials.period} Filing Grounded
+            </span>
+            <span>
+              <strong className="text-[#1A1917] font-bold">{pendingCount}</strong> pending ·{" "}
               <strong className="text-emerald-700 font-bold">{acceptedCount}</strong> accepted
             </span>
+          </div>
 
+          <div className="flex items-center gap-1.5">
             <button
               onClick={handleAcceptAll}
-              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer"
+              className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer"
               title="Accept all driver changes"
             >
               Accept All
@@ -487,7 +472,7 @@ ${(activeBranch?.proposals || [])
 
             <button
               onClick={handleRejectAll}
-              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition-colors cursor-pointer"
+              className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition-colors cursor-pointer"
               title="Reject all driver changes"
             >
               Reject All
@@ -495,7 +480,7 @@ ${(activeBranch?.proposals || [])
 
             <button
               onClick={handleResetDecisions}
-              className="text-xs font-semibold px-2 py-1.5 rounded-lg bg-white hover:bg-[#F4F1EA] text-[#7A7569] hover:text-[#1A1917] border border-[#E3DFD5] transition-colors cursor-pointer"
+              className="text-xs font-semibold px-2 py-1 rounded-lg bg-white hover:bg-[#F4F1EA] text-[#7A7569] hover:text-[#1A1917] border border-[#E3DFD5] transition-colors cursor-pointer"
               title="Reset all decisions"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -503,7 +488,7 @@ ${(activeBranch?.proposals || [])
 
             <button
               onClick={handleExportEvidencePack}
-              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F1EA] text-[#1A1917] border border-[#E3DFD5] flex items-center gap-1 transition-colors cursor-pointer"
+              className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white hover:bg-[#F4F1EA] text-[#1A1917] border border-[#E3DFD5] flex items-center gap-1 transition-colors cursor-pointer"
               title="View Grounded Evidence Summary"
             >
               <FileText className="w-3.5 h-3.5 text-amber-600" />
@@ -513,7 +498,7 @@ ${(activeBranch?.proposals || [])
             <button
               onClick={() => setIsCommitModalOpen(true)}
               disabled={acceptedCount === 0}
-              className="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#1A1917] hover:bg-[#2C2A26] disabled:opacity-40 disabled:hover:bg-[#1A1917] text-white flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+              className="text-xs font-bold px-3 py-1 rounded-lg bg-[#1A1917] hover:bg-[#2C2A26] disabled:opacity-40 disabled:hover:bg-[#1A1917] text-white flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
             >
               <Check className="w-3.5 h-3.5 text-emerald-400" />
               <span>Commit ({acceptedCount})</span>
@@ -616,10 +601,11 @@ ${(activeBranch?.proposals || [])
         </header>
       )}
 
-      {/* 2. Main 3-Column Review Environment (Clean Light Theme) */}
+      {/* 2. Main Review Environment (2-column when embedded in WorkspaceView, 3-column standalone) */}
       <div className="flex-1 grid grid-cols-12 overflow-hidden divide-x divide-[#E3DFD5]">
-        
-        {/* COLUMN 1 (Left: Evidence & Filing Grounding - 3 cols) */}
+
+        {/* COLUMN 1 (Standalone only: Left Evidence & Audit; hidden when embedded to avoid clutter/duplication with Change Log tab) */}
+        {!embedded && (
         <aside className="col-span-3 bg-[#FAF8F5] p-4 overflow-y-auto flex flex-col space-y-4">
           <div>
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#7A7569] mb-2.5 flex items-center gap-1.5">
@@ -704,22 +690,25 @@ ${(activeBranch?.proposals || [])
             </div>
           </div>
         </aside>
+        )}
 
-        {/* COLUMN 2 (Center: Diff Review - 6 cols) */}
-        <main className="col-span-6 bg-[#FAF8F5] p-5 overflow-y-auto flex flex-col space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E3DFD5]">
-            <div>
-              <h2 className="text-sm font-extrabold text-[#1A1917] flex items-center gap-2">
-                <span>Proposed Model Driver Changes</span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
-                  {proposals.length} reviewable diffs
-                </span>
-              </h2>
-              <p className="text-xs text-[#7A7569] mt-0.5">
-                Targeting confirmed forecast driver cells only. Historical audited actuals and spreadsheet formulas are preserved.
-              </p>
+        {/* COLUMN 2 (Center/Left: Diff Review) */}
+        <main className={`${embedded ? "col-span-8" : "col-span-6"} bg-[#FAF8F5] p-4 overflow-y-auto flex flex-col space-y-3`}>
+          {!embedded && (
+            <div className="flex items-center justify-between pb-3 border-b border-[#E3DFD5]">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#1A1917] flex items-center gap-2">
+                  <span>Proposed Model Driver Changes</span>
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                    {proposals.length} reviewable diffs
+                  </span>
+                </h2>
+                <p className="text-xs text-[#7A7569] mt-0.5">
+                  Targeting confirmed forecast driver cells only. Historical audited actuals and spreadsheet formulas are preserved.
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {proposals.length === 0 ? (
             <div className="p-12 text-center text-[#7A7569] space-y-2 bg-white rounded-xl border border-[#E3DFD5]">
@@ -893,8 +882,8 @@ ${(activeBranch?.proposals || [])
           )}
         </main>
 
-        {/* COLUMN 3 (Right: Live Valuation Engine & Marginal Impacts - 3 cols) */}
-        <aside className="col-span-3 bg-[#FAF8F5] p-4 overflow-y-auto flex flex-col space-y-4">
+        {/* COLUMN 3 (Right: Live Valuation Impact & Filing Grounding) */}
+        <aside className={`${embedded ? "col-span-4" : "col-span-3"} bg-[#FAF8F5] p-4 overflow-y-auto flex flex-col space-y-4`}>
           <div>
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#7A7569] mb-2.5 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-emerald-600" />
@@ -958,7 +947,55 @@ ${(activeBranch?.proposals || [])
             </div>
           )}
 
-          {/* Version Commit Timeline */}
+          {/* Embedded Filing Grounding & Active Citation (compact, without duplicating Change Log) */}
+          {embedded && reconciliation && (
+            <div className="pt-3 border-t border-[#E3DFD5] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#7A7569] flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Filing Grounding</span>
+                </h3>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 uppercase">
+                  {reconciliation.overallVerdict}
+                </span>
+              </div>
+              <div className="bg-white border border-[#E3DFD5] rounded-xl p-3 space-y-2 text-xs">
+                <div className="text-[11px] text-[#7A7569] font-mono">
+                  {reconciliation.period || companyProfile.financials.period} · {reconciliation.filingRef || companyProfile.financials.filingRef}
+                </div>
+                {Object.values(reconciliation.variances || {}).map((v: ReconciliationVariance) => (
+                  <div key={v.field} className="flex items-center justify-between py-1 border-t border-[#F0EDE6]">
+                    <span className="font-medium text-[#1A1917]">{v.label}</span>
+                    <span className="font-mono text-[11px] text-[#4A453E]">
+                      ₹{v.actual.toLocaleString()} Cr{" "}
+                      <span className={`font-bold ${v.delta >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                        ({v.delta >= 0 ? "+" : ""}{v.variancePct.toFixed(1)}%)
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {selectedCitation && (
+                <div className="bg-white border border-[#E3DFD5] rounded-xl p-3 space-y-1 text-xs">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 flex items-center gap-1">
+                    <FileText className="w-3 h-3 text-amber-600" />
+                    <span>Selected Source</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-[#1A1917] truncate">
+                    {selectedCitation.document}{selectedCitation.page ? ` (p. ${selectedCitation.page})` : ""}
+                  </div>
+                  {selectedCitation.excerpt && (
+                    <p className="text-[11px] text-[#4A453E] italic line-clamp-3">
+                      &ldquo;{selectedCitation.excerpt}&rdquo;
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Version Commit Timeline (standalone only — embedded mode uses the Change Log tab) */}
+          {!embedded && (
           <div className="mt-auto pt-3 border-t border-[#E3DFD5]">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#7A7569] mb-2 flex items-center justify-between">
               <span>Model Version History</span>
@@ -979,6 +1016,7 @@ ${(activeBranch?.proposals || [])
               ))}
             </div>
           </div>
+          )}
         </aside>
 
       </div>
