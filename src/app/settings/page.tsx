@@ -46,6 +46,12 @@ export default function UserSettingsPage() {
   const [userName, setUserName] = useState("");
   const [userSebi, setUserSebi] = useState("");
 
+  // MCP API Keys State (eq_...)
+  const [mcpKeys, setMcpKeys] = useState<Array<{ id: string; name: string; keyPrefix: string; createdAt: string; revokedAt: string | null }>>([]);
+  const [newMcpKeyName, setNewMcpKeyName] = useState("Claude / Cursor MCP");
+  const [creatingMcpKey, setCreatingMcpKey] = useState(false);
+  const [createdMcpKey, setCreatedMcpKey] = useState<string | null>(null);
+
   // AI Provider & Keys State
   const [defaultProvider, setDefaultProvider] = useState("groq");
   const [defaultModel, setDefaultModel] = useState("openai/gpt-oss-120b");
@@ -96,6 +102,11 @@ export default function UserSettingsPage() {
           setUserName(data.user.name || "");
           setUserSebi(data.user.sebiRegNo || "");
         }
+      }
+      const tkRes = await fetch("/api/settings/tenant-keys");
+      if (tkRes.ok) {
+        const tkData = await tkRes.json();
+        setMcpKeys(Array.isArray(tkData.keys) ? tkData.keys : []);
       }
     } catch {
       // Fallback demo user
@@ -674,9 +685,87 @@ export default function UserSettingsPage() {
                 </p>
               </div>
 
+              <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-3">
+                <div className="text-xs font-bold text-[#1A1917]">2. Generate an MCP API Key (`eq_...`)</div>
+                <p className="text-[11px] text-[#59554A] leading-relaxed">
+                  Required for remote web instances like <code className="font-mono text-[#1A1917]">equigen.grepa.xyz/api/mcp</code> or Claude custom connectors. (Optional on local Desktop <code className="font-mono">127.0.0.1</code>.)
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={newMcpKeyName}
+                    onChange={(e) => setNewMcpKeyName(e.target.value)}
+                    placeholder="Key label (e.g. Claude Connector)"
+                    className="flex-1 px-3 py-2 bg-white border border-[#E0DCD3] rounded-lg text-xs text-[#1A1917]"
+                  />
+                  <button
+                    type="button"
+                    disabled={creatingMcpKey || !newMcpKeyName.trim()}
+                    onClick={async () => {
+                      setCreatingMcpKey(true);
+                      setSaveError(null);
+                      try {
+                        const res = await fetch("/api/settings/tenant-keys", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            name: newMcpKeyName.trim(),
+                            scopes: ["read", "valuation", "variance", "reports", "mcp"],
+                          }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || "Failed to generate key");
+                        setCreatedMcpKey(data.apiKey);
+                        setSaveSuccess("MCP API key generated. Copy it now—it will not be shown again.");
+                        const listRes = await fetch("/api/settings/tenant-keys");
+                        if (listRes.ok) {
+                          const listData = await listRes.json();
+                          setMcpKeys(Array.isArray(listData.keys) ? listData.keys : []);
+                        }
+                      } catch (err: unknown) {
+                        setSaveError(err instanceof Error ? err.message : "Failed to generate MCP key");
+                      } finally {
+                        setCreatingMcpKey(false);
+                      }
+                    }}
+                    className="px-4 py-2 bg-[#1A1917] hover:bg-[#2E2C29] disabled:opacity-40 text-white rounded-lg text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    {creatingMcpKey ? "Generating..." : "Generate eq_ Key"}
+                  </button>
+                </div>
+
+                {createdMcpKey && (
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                    <code className="text-[11px] font-mono text-emerald-900 break-all">{createdMcpKey}</code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(createdMcpKey);
+                        setSaveSuccess("Copied eq_ API key.");
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-700 text-white text-[10px] font-bold cursor-pointer shrink-0"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                )}
+
+                {mcpKeys.length > 0 && (
+                  <div className="pt-1 space-y-1">
+                    {mcpKeys.slice(0, 4).map((k) => (
+                      <div key={k.id} className="flex items-center justify-between text-[11px] text-[#59554A] bg-white px-2.5 py-1.5 rounded border border-[#E3DFD5]">
+                        <span className="font-semibold text-[#1A1917]">{k.name}</span>
+                        <span className="font-mono text-[#7A7569]">{k.keyPrefix}...</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="p-4 rounded-xl bg-[#121110] text-[#F6F4EE] border border-[#262420] space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white">2. Claude Desktop / Cursor Config (`mcpServers`)</span>
+                  <span className="text-xs font-bold text-white">3. Claude / Cursor Config (`mcpServers` or Custom Connector)</span>
                   <button
                     type="button"
                     onClick={() => {
