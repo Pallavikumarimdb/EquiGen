@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import Dashboard from "@/components/Dashboard";
 import Landing from "@/components/Landing";
 import { verifyJWT } from "@/lib/utils/jwt";
@@ -35,6 +36,9 @@ export default async function Home() {
   }
 
   if (!session) {
+    if (isDesktopRuntime()) {
+      redirect("/signin");
+    }
     return <Landing />;
   }
 
