@@ -38,7 +38,13 @@ import {
 } from "../workspace/workspaceManager";
 import { getCompanyProfile } from "../companies/companyRegistry";
 import { buildReportContextMarkdown } from "../ai/central-client";
+import { prisma } from "../db";
+import { fetchYahooFinancials } from "../ai/tools/yahoo-financials-tool";
 import { EquityResearchData } from "@/types";
+
+export interface McpExecutionContext {
+  orgId?: string;
+}
 
 export interface McpJsonRpcRequest {
   jsonrpc: "2.0";
@@ -388,6 +394,35 @@ export const MCP_TOOLS_MANIFEST = [
       },
     },
   },
+  {
+    name: "workspace_list_tickers",
+    description:
+      "Lists all companies, tickers, latest research reports, target prices, and ratings available in your EquiGen workspace.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: {
+          type: "number",
+          description: "Maximum number of tickers/reports to return (default 25).",
+        },
+      },
+    },
+  },
+  {
+    name: "market_get_quote",
+    description:
+      "Fetches live Indian stock quote and fundamental snapshot (price, 52W range, market cap, P/E, revenue, EBITDA margin, net debt) using free exchange/Yahoo feeds.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker"],
+      properties: {
+        ticker: {
+          type: "string",
+          description: "NSE/BSE ticker symbol (e.g. RELIANCE, TCS, INFY, HDFCBANK).",
+        },
+      },
+    },
+  },
 ];
 
 /**
@@ -604,7 +639,11 @@ function buildCompanyReportData(
 /**
  * Executes a named MCP tool with given arguments.
  */
-export async function executeMcpTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+export async function executeMcpTool(
+  name: string,
+  args: Record<string, unknown>,
+  context?: McpExecutionContext
+): Promise<unknown> {
   switch (name) {
     case "valuation_engine": {
       const sector = (args.sector as string) || "industrial";
@@ -1080,7 +1119,10 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
 
       return {
         ticker: cleanTicker,
-        activeVersion: versions.find((v) => v.status === "committed" || v.status === "active")?.versionTag || "v2",
+        activeVersion:
+          versions.find((v) => v.status === "committed" || v.status === "active")?.versionTag ||
+          versions[versions.length - 1]?.versionTag ||
+          "v1",
         totalVersions: versions.length,
         versions: versions.map((v) => ({
           tag: v.versionTag,
@@ -1162,6 +1204,89 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
       }
     }
 
+    case "workspace_list_tickers": {
+      const limit = Math.min(100, Math.max(1, Number(args.limit) || 25));
+      let dbReports: Array<{
+        id: string;
+        companyName: string;
+        reportData: unknown;
+        status: string;
+        createdAt: Date;
+      }> = [];
+
+      try {
+        dbReports = await prisma.reportHistory.findMany({
+          where: context?.orgId ? { orgId: context.orgId } : undefined,
+          orderBy: { createdAt: "desc" },
+          take: limit,
+          select: {
+            id: true,
+            companyName: true,
+            reportData: true,
+            status: true,
+            createdAt: true,
+          },
+        });
+      } catch {
+        // Ignore DB lookup errors in unit-test or uninitialized environments
+      }
+
+      const byTicker = new Map<string, Record<string, unknown>>();
+      for (const r of dbReports) {
+        const rd = (r.reportData && typeof r.reportData === "object" ? r.reportData : {}) as {
+          company?: { ticker?: string; name?: string };
+          recommendation?: { rating?: string; targetPrice?: number; currentPrice?: number };
+        };
+        const rawTicker = rd.company?.ticker || r.companyName;
+        const key = String(rawTicker || r.id).trim().toUpperCase();
+        if (!byTicker.has(key)) {
+          byTicker.set(key, {
+            ticker: key,
+            companyName: rd.company?.name || r.companyName,
+            latestReportId: r.id,
+            rating: rd.recommendation?.rating ?? null,
+            targetPrice: rd.recommendation?.targetPrice ?? null,
+            currentPrice: rd.recommendation?.currentPrice ?? null,
+            status: r.status,
+            createdAt: r.createdAt.toISOString(),
+          });
+        }
+      }
+
+      return {
+        count: byTicker.size,
+        tickers: Array.from(byTicker.values()),
+        note:
+          byTicker.size === 0
+            ? "No saved research runs found yet in this workspace. Pass any NSE/BSE ticker (e.g. RELIANCE, TCS, INFY) to workspace_get_overview or market_get_quote."
+            : undefined,
+      };
+    }
+
+    case "market_get_quote": {
+      const ticker = String(args.ticker || "").trim().toUpperCase();
+      if (!ticker) {
+        throw new Error("Parameter 'ticker' is required.");
+      }
+      const fin = await fetchYahooFinancials(ticker);
+      return {
+        ticker: fin.ticker || ticker,
+        source: fin.source,
+        isLive: Boolean(fin.currentPrice && !fin.fetchError),
+        currentPrice: fin.currentPrice,
+        fiftyTwoWeekHigh: fin.fiftyTwoWeekHigh,
+        fiftyTwoWeekLow: fin.fiftyTwoWeekLow,
+        marketCapCr: fin.marketCapCr,
+        trailingPE: fin.trailingPE,
+        revenueCr: fin.revenueCr,
+        ebitdaCr: fin.ebitdaCr,
+        ebitdaMargin: fin.ebitdaMargin,
+        netDebtCr: fin.netDebtCr,
+        sharesOutstandingCr: fin.sharesOutstandingCr,
+        fetchError: fin.fetchError,
+      };
+    }
+
     default:
       throw new Error(`Tool not found: '${name}'`);
   }
@@ -1170,7 +1295,10 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
 /**
  * Main JSON-RPC request dispatcher.
  */
-export async function handleMcpRequest(req: McpJsonRpcRequest): Promise<McpJsonRpcResponse> {
+export async function handleMcpRequest(
+  req: McpJsonRpcRequest,
+  context?: McpExecutionContext
+): Promise<McpJsonRpcResponse> {
   const id = req.id ?? null;
 
   if (req.jsonrpc !== "2.0") {
@@ -1245,7 +1373,7 @@ export async function handleMcpRequest(req: McpJsonRpcRequest): Promise<McpJsonR
           };
         }
 
-        const data = await executeMcpTool(toolName, toolArgs);
+        const data = await executeMcpTool(toolName, toolArgs, context);
         return {
           jsonrpc: "2.0",
           id,

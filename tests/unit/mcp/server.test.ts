@@ -32,7 +32,7 @@ describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
     expect(res.jsonrpc).toBe("2.0");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const tools = (res.result as any).tools;
-    expect(tools).toHaveLength(17);
+    expect(tools).toHaveLength(19);
     const toolNames = tools.map((t: { name: string }) => t.name);
     expect(toolNames).toContain("valuation_engine");
     expect(toolNames).toContain("variance_check");
@@ -51,6 +51,8 @@ describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
     expect(toolNames).toContain("workspace_get_evidence_pack");
     expect(toolNames).toContain("workspace_list_files");
     expect(toolNames).toContain("workspace_manage_notes");
+    expect(toolNames).toContain("workspace_list_tickers");
+    expect(toolNames).toContain("market_get_quote");
   });
 
   it("executes valuation_engine tool deterministically for industrial 3-statement DCF", async () => {
@@ -623,5 +625,22 @@ Past 12 months compensation: None from merchant banking or investment banking ac
     const promptsRes = await handleMcpRequest({ jsonrpc: "2.0", id: "pr1", method: "prompts/list" });
     expect(promptsRes.error).toBeUndefined();
     expect(promptsRes.result).toEqual({ prompts: [] });
+  });
+
+  it("reports consistent activeVersion in workspace_get_overview when only v1 exists", async () => {
+    const overviewRes = await handleMcpRequest({
+      jsonrpc: "2.0",
+      id: "ov-1",
+      method: "tools/call",
+      params: {
+        name: "workspace_get_overview",
+        arguments: { ticker: "RELIANCE" },
+      },
+    });
+
+    expect(overviewRes.error).toBeUndefined();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const parsed = JSON.parse((overviewRes.result as any).content[0].text);
+    expect(parsed.activeVersion).toBe("v1");
   });
 });

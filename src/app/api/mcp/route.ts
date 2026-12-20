@@ -34,11 +34,13 @@ export async function POST(req: NextRequest) {
   // Authenticate via Tenant API Key (x-api-key / Authorization: Bearer), session cookie,
   // or local loopback in Desktop runtime.
   let isAuthorized = isLocalDesktopLoopback(req);
+  let orgId: string | undefined;
 
   if (!isAuthorized) {
     const apiKeyAuth = await authenticateTenantApiKey(req, "mcp");
     if (apiKeyAuth.authenticated) {
       isAuthorized = true;
+      orgId = apiKeyAuth.tenantId;
     } else if (apiKeyAuth.status === 429) {
       return NextResponse.json(
         { jsonrpc: "2.0", id: null, error: { code: -32029, message: apiKeyAuth.error } },
@@ -49,6 +51,7 @@ export async function POST(req: NextRequest) {
       const sessionRes = await requireTenantSession(req);
       if (!isTenantFailure(sessionRes)) {
         isAuthorized = true;
+        orgId = sessionRes.orgId;
       }
     }
   }
@@ -66,7 +69,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as McpJsonRpcRequest;
-    const response = await handleMcpRequest(body);
+    const response = await handleMcpRequest(body, { orgId });
 
     // JSON-RPC notifications (no id or notifications/*) expect 202 Accepted per MCP Streamable HTTP spec.
     if (body.id === undefined || body.method?.startsWith("notifications/")) {
