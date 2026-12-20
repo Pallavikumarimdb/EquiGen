@@ -130,12 +130,16 @@ export default function UserSettingsPage() {
     }
     setKeysConfigured(configuredMap);
 
-    // Also check localStorage for client-side keys
+    // Load non-secret UI preferences and purge any legacy plaintext API keys from localStorage
     try {
-      const localGroq = localStorage.getItem("equigen_groq_api_key");
-      const localOpenai = localStorage.getItem("equigen_openai_api_key");
-      const localOpenrouter = localStorage.getItem("equigen_openrouter_api_key");
-      const localAnthropic = localStorage.getItem("equigen_anthropic_api_key");
+      for (const legacyKey of [
+        "equigen_groq_api_key",
+        "equigen_openai_api_key",
+        "equigen_openrouter_api_key",
+        "equigen_anthropic_api_key",
+      ]) {
+        localStorage.removeItem(legacyKey);
+      }
       const localOllama = localStorage.getItem("equigen_ollama_base_url");
       const localProvider = localStorage.getItem("equigen_ai_provider");
       const localModel = localStorage.getItem("equigen_groq_model");
@@ -145,10 +149,6 @@ export default function UserSettingsPage() {
 
       setKeyInputs((prev) => ({
         ...prev,
-        groq: localGroq || prev.groq,
-        openai: localOpenai || prev.openai,
-        openrouter: localOpenrouter || prev.openrouter,
-        anthropic: localAnthropic || prev.anthropic,
         ollama: localOllama || prev.ollama || "http://localhost:11434",
       }));
     } catch {

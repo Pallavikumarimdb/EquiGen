@@ -50,11 +50,13 @@ function createPrismaClient(): PrismaClient {
 
   let pool = globalForPrisma.pgPool;
   if (!pool) {
+    const parsedMax = Number.parseInt(process.env.PG_POOL_MAX || "10", 10);
+    const poolMax = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : 10;
     pool = new Pool({
       connectionString: databaseUrl(),
-      max: 10,
+      max: poolMax,
       idleTimeoutMillis: 60000,
-      connectionTimeoutMillis: 45000,
+      connectionTimeoutMillis: 10000,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10000,
     });

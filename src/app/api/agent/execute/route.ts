@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { masterOrchestrator } from "@/lib/ai/orchestrator/master-orchestrator";
 import { getDecryptedApiKey } from "@/lib/utils/api-keys";
 import { assertPlanOwnership, isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
+import { orchestrationLimiter } from "@/lib/queue/concurrency-guard";
+import { rateLimit } from "@/lib/utils/rate-limit";
 
 /**
  * POST /api/agent/execute
@@ -15,6 +17,21 @@ export async function POST(req: NextRequest) {
   try {
     // The tenant guard guarantees a concrete orgId; tenancy fails closed rather than defaulting.
     const orgId = session.orgId;
+    const rate = rateLimit(`agent:execute:${orgId}`, 20, 5 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { message: "Too many research runs triggered. Please wait a moment." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil(rate.retryAfterMs / 1000)) } },
+      );
+    }
+
+    if (!orchestrationLimiter.hasCapacity()) {
+      return NextResponse.json(
+        { message: "Research orchestrator is at capacity. Please retry shortly." },
+        { status: 503, headers: { "Retry-After": "15" } },
+      );
+    }
+
     const body = await req.json();
     const { planId } = body;
 
@@ -42,10 +59,12 @@ export async function POST(req: NextRequest) {
       apiKey = process.env.GROQ_API_KEY || null;
     }
 
-    // Trigger execution asynchronously so client receives immediate 200 response
-    masterOrchestrator.executePlan(planId, apiKey ?? undefined).catch((err) => {
-      console.error("[/api/agent/execute] MasterOrchestrator background execution error:", err);
-    });
+    // Trigger execution asynchronously within bounded concurrency semaphore
+    orchestrationLimiter
+      .run(() => masterOrchestrator.executePlan(planId, apiKey ?? undefined))
+      .catch((err) => {
+        console.error("[/api/agent/execute] MasterOrchestrator background execution error:", err);
+      });
 
     return NextResponse.json({
       success: true,

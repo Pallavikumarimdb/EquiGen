@@ -29,17 +29,25 @@ export interface RateLimitResult {
   retryAfterMs: number;
 }
 
+export const MAX_RATE_LIMIT_KEYS = 20_000;
+
 const globalStore = new Map<string, WindowState>();
 
-/** Evict expired windows so the map cannot grow without bound under id churn. */
+/** Evict expired windows and cap total keys so the map cannot grow without bound under id churn. */
 let lastSweep = Date.now();
 const SWEEP_INTERVAL_MS = 60_000;
 
 function sweep(now: number): void {
-  if (now - lastSweep < SWEEP_INTERVAL_MS) return;
-  lastSweep = now;
-  for (const [key, state] of globalStore) {
-    if (state.resetAt <= now) globalStore.delete(key);
+  if (now - lastSweep >= SWEEP_INTERVAL_MS) {
+    lastSweep = now;
+    for (const [key, state] of globalStore) {
+      if (state.resetAt <= now) globalStore.delete(key);
+    }
+  }
+  while (globalStore.size >= MAX_RATE_LIMIT_KEYS) {
+    const oldestKey = globalStore.keys().next().value;
+    if (!oldestKey) break;
+    globalStore.delete(oldestKey);
   }
 }
 
@@ -89,4 +97,8 @@ export function clientKeyFromRequest(
 /** Test seam: clears all counters. */
 export function resetRateLimits(): void {
   globalStore.clear();
+}
+
+export function getRateLimitStoreSize(): number {
+  return globalStore.size;
 }

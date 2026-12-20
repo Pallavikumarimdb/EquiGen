@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db";
 import { computeSHA256 } from "@/lib/utils/hash";
 import { rateLimit } from "@/lib/utils/rate-limit";
 import { isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
+import { ConcurrencyCapacityError, pdfRenderLimiter } from "@/lib/queue/concurrency-guard";
+import { getReportsTempDir } from "@/lib/runtime";
 
 /**
  * POST /api/report
@@ -63,18 +65,17 @@ export async function POST(req: NextRequest) {
     // published artifact, and this route creates no report row to gate.
     const status = "draft";
 
-    // Generate the PDF buffer (mapping + vector charts + PDFKit rendering)
-    const reportBuffer = await pdfGenerationService.generateReportPDF(
-      reportData,
-      status,
+    // Generate the PDF buffer within bounded concurrency semaphore
+    const reportBuffer = await pdfRenderLimiter.run(() =>
+      pdfGenerationService.generateReportPDF(reportData, status),
     );
 
-    // Best-effort persistence for local/Docker deployments (read-only on Vercel).
+    // Best-effort persistence for local/Docker/Desktop deployments (read-only on Vercel).
     // The directory is namespaced by tenant so one org cannot overwrite another's
     // artifact for a colliding ticker.
     try {
       const orgSegment = session.orgId.replace(/[^a-zA-Z0-9_-]/g, "_");
-      const reportsDir = path.join(process.cwd(), "public", "temp", "reports", orgSegment);
+      const reportsDir = path.join(getReportsTempDir(), orgSegment);
       if (!fs.existsSync(reportsDir)) {
         fs.mkdirSync(reportsDir, { recursive: true });
       }
@@ -125,6 +126,12 @@ export async function POST(req: NextRequest) {
       { status: 200 },
     );
   } catch (error: unknown) {
+    if (error instanceof ConcurrencyCapacityError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: 503, headers: { "Retry-After": String(error.retryAfterSeconds) } },
+      );
+    }
     console.error("API Error: /api/report failed:", error);
     // Do not echo the raw error: PDFKit failures can include file paths.
     return NextResponse.json({ message: "Report generation failed." }, { status: 500 });

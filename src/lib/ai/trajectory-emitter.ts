@@ -1,8 +1,10 @@
 /**
- * Trajectory Emitter — Phase 13 (plan4.md)
+ * Trajectory Emitter — Bounded Pub/Sub Event Bus for SSE Streaming.
  *
- * In-memory Pub/Sub Event Emitter for streaming trajectory events
- * (planner thoughts, tool calls, sandbox runs, draft updates) to SSE clients.
+ * Prevents unbounded memory growth under high production load by capping both
+ * per-plan event buffers (MAX_EVENTS_PER_PLAN) and total cached plans
+ * (MAX_CACHED_PLANS) with TTL expiration. Also exposes an external transport
+ * hook for multi-instance pub/sub (e.g. Redis / Postgres LISTEN-NOTIFY).
  */
 
 import { EventEmitter } from "events";
@@ -11,11 +13,47 @@ import { prisma } from "@/lib/db";
 
 class TrajectoryEventEmitter extends EventEmitter {}
 
+export const MAX_EVENTS_PER_PLAN = 300;
+export const MAX_CACHED_PLANS = 500;
+export const PLAN_HISTORY_TTL_MS = 30 * 60_000; // 30 minutes
+
+interface CachedPlanHistory {
+  events: TrajectoryEvent[];
+  updatedAt: number;
+}
+
+export interface ExternalTrajectoryTransport {
+  publish: (planId: string, event: TrajectoryEvent) => Promise<void> | void;
+}
+
 const globalEmitter = new TrajectoryEventEmitter();
-globalEmitter.setMaxListeners(100);
-const eventHistoryCache = new Map<string, TrajectoryEvent[]>();
+globalEmitter.setMaxListeners(200);
+const eventHistoryCache = new Map<string, CachedPlanHistory>();
+let externalTransport: ExternalTrajectoryTransport | null = null;
+let lastSweepAt = Date.now();
+
+function sweepHistoryCache(now: number): void {
+  if (now - lastSweepAt >= 60_000) {
+    lastSweepAt = now;
+    for (const [key, entry] of eventHistoryCache) {
+      if (now - entry.updatedAt > PLAN_HISTORY_TTL_MS) {
+        eventHistoryCache.delete(key);
+      }
+    }
+  }
+
+  while (eventHistoryCache.size > MAX_CACHED_PLANS) {
+    const oldestKey = eventHistoryCache.keys().next().value;
+    if (!oldestKey) break;
+    eventHistoryCache.delete(oldestKey);
+  }
+}
 
 export class TrajectoryBus {
+  setExternalTransport(transport: ExternalTrajectoryTransport | null): void {
+    externalTransport = transport;
+  }
+
   /**
    * Emits a trajectory event to all connected SSE clients for a planId.
    */
@@ -23,27 +61,52 @@ export class TrajectoryBus {
     planId: string,
     eventType: TrajectoryEventType,
     data: Record<string, unknown>,
-    milestoneRef?: string
+    milestoneRef?: string,
   ): TrajectoryEvent {
+    const now = Date.now();
     const event: TrajectoryEvent = {
       eventType,
-      timestamp: new Date().toISOString(),
+      timestamp: new Date(now).toISOString(),
       planId,
       milestoneRef,
       data,
     };
 
-    const history = eventHistoryCache.get(planId) || [];
-    if (history.length >= 300) history.shift();
-    history.push(event);
-    eventHistoryCache.set(planId, history);
+    const existing = eventHistoryCache.get(planId);
+    const events = existing ? existing.events : [];
+    if (events.length >= MAX_EVENTS_PER_PLAN) events.shift();
+    events.push(event);
+
+    // Refresh insertion order for LRU eviction
+    if (existing) eventHistoryCache.delete(planId);
+    eventHistoryCache.set(planId, { events, updatedAt: now });
+    sweepHistoryCache(now);
 
     globalEmitter.emit(`trajectory:${planId}`, event);
+    if (externalTransport) {
+      Promise.resolve(externalTransport.publish(planId, event)).catch((err) => {
+        console.warn("[TrajectoryBus] External transport publish failed:", err);
+      });
+    }
     return event;
   }
 
   getHistory(planId: string): TrajectoryEvent[] {
-    return eventHistoryCache.get(planId) || [];
+    const entry = eventHistoryCache.get(planId);
+    if (!entry) return [];
+    if (Date.now() - entry.updatedAt > PLAN_HISTORY_TTL_MS) {
+      eventHistoryCache.delete(planId);
+      return [];
+    }
+    return entry.events;
+  }
+
+  getCacheSize(): number {
+    return eventHistoryCache.size;
+  }
+
+  clearCache(): void {
+    eventHistoryCache.clear();
   }
 
   /**
@@ -65,9 +128,8 @@ export class TrajectoryBus {
     planId: string,
     eventType: string,
     actorId: string,
-    payload?: Record<string, unknown>
+    payload?: Record<string, unknown>,
   ): Promise<void> {
-    // Always emit event to live SSE subscribers
     this.emitEvent(planId, "steering_applied", {
       eventType,
       actorId,
@@ -79,19 +141,18 @@ export class TrajectoryBus {
         where: { id: planId },
         select: { id: true },
       });
+      if (!planExists) return;
 
-      if (planExists) {
-        await prisma.steeringEvent.create({
-          data: {
-            planId,
-            actorId,
-            eventType,
-            payload: payload as import("@prisma/client").Prisma.JsonObject,
-          },
-        });
-      }
-    } catch {
-      // Non-fatal: steering event is already broadcast via SSE stream
+      await prisma.steeringEvent.create({
+        data: {
+          planId,
+          eventType,
+          actorId,
+          payload: (payload as object) ?? undefined,
+        },
+      });
+    } catch (err) {
+      console.warn("[TrajectoryBus] Could not persist steering event to DB:", err);
     }
   }
 }
