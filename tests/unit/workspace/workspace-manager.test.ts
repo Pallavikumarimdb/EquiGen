@@ -17,12 +17,11 @@ describe("Workspace Versioning & SEBI Audit Manager", () => {
     }
   });
 
-  it("initializes baseline v1 and committed v2 models for RELIANCE", () => {
+  it("initializes clean baseline v1 model for RELIANCE", () => {
     const versions = getWorkspaceVersions("RELIANCE");
-    expect(versions.length).toBeGreaterThanOrEqual(2);
+    expect(versions.length).toBeGreaterThanOrEqual(1);
     expect(versions[0].versionTag).toBe("v1");
-    expect(versions[1].versionTag).toBe("v2");
-    expect(versions[1].fileName).toContain("RELIANCE_Model_v2.xlsx");
+    expect(versions[0].fileName).toContain("RELIANCE_3Statement_DCF.xlsx");
   });
 
   it("creates a new v3 model with today's date, SEBI RA attestation, and SHA-256 hash chaining", () => {
@@ -55,7 +54,7 @@ describe("Workspace Versioning & SEBI Audit Manager", () => {
     });
 
     expect(version.versionTag).toBe("v3");
-    expect(version.versionNumber).toBe(3);
+    expect(version.versionNumber).toBe(2);
     expect(version.targetPrice).toBe(1243);
     expect(version.fileName).toBe("RELIANCE_Model_v3.xlsx");
 
@@ -115,8 +114,8 @@ describe("Workspace Versioning & SEBI Audit Manager", () => {
       "v3",
       "Analyst declined ARPU assumption"
     );
-    expect(revertedToVersion.versionTag).toBe("v2");
-    expect(changelogEvent.title).toContain("Rejected — Reverted to V2");
+    expect(revertedToVersion.versionTag).toBe("v1");
+    expect(changelogEvent.title).toContain("Rejected");
 
     const updated = getWorkspaceVersions("RELIANCE");
     const v3 = updated.find((v) => v.versionTag === "v3");
@@ -145,10 +144,23 @@ describe("Workspace Versioning & SEBI Audit Manager", () => {
     expect(arpuRow?.hasChanged).toBe(true);
   });
 
-  it("retrieves the SEBI RA immutable changelog for RELIANCE with authentic filings", () => {
+  it("starts with an empty changelog until authentic commits are recorded", () => {
+    const initial = getWorkspaceChangelog("RELIANCE");
+    expect(Array.isArray(initial)).toBe(true);
+    expect(initial.length).toBe(0);
+
+    createWorkspaceVersion("RELIANCE", {
+      versionTag: "v3",
+      title: "Update from BSE Q3 filing",
+      targetPrice: 1243,
+      priorTargetPrice: 1077,
+      author: "Test Analyst",
+      triggerSource: "BSE Filing",
+      changes: [],
+    });
     const changelog = getWorkspaceChangelog("RELIANCE");
-    expect(changelog.length).toBeGreaterThanOrEqual(2);
+    expect(changelog.length).toBeGreaterThanOrEqual(1);
     expect(changelog.some((item) => item.trigger.source.includes("BSE"))).toBe(true);
-    expect(changelog.some((item) => item.actor.sebiRegNo === "INH000084321")).toBe(true);
+    expect(changelog.some((item) => item.actor.name === "Test Analyst")).toBe(true);
   });
 });

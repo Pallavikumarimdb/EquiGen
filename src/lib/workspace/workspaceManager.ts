@@ -543,20 +543,10 @@ export function getWorkspaceVersions(ticker: string): WorkspaceVersion[] {
         versionTag: "v1",
         versionNumber: 1,
         fileName: `${cleanTicker}_3Statement_DCF.xlsx`,
-        title: "Initial Forecast & Base DCF Model",
-        createdAt: "2025-07-15T11:15:00Z",
-        author: "Vikram Malhotra (SEBI RA)",
+        title: "Initial 3-Statement DCF Baseline",
+        createdAt: new Date().toISOString(),
+        author: "EquiGen Engine",
         status: "baseline",
-      },
-      {
-        id: `${cleanTicker}-v2`,
-        versionTag: "v2",
-        versionNumber: 2,
-        fileName: `${cleanTicker}_Model_v2.xlsx`,
-        title: "Q2FY26 Filing Ingestion & Recalibration",
-        createdAt: "2025-10-25T16:42:00Z",
-        author: "Vikram Malhotra (SEBI RA)",
-        status: "committed",
       },
     ];
     memoryVersionStore[cleanTicker] = defaultVersions;
@@ -573,27 +563,16 @@ export function getWorkspaceVersions(ticker: string): WorkspaceVersion[] {
     }
   } catch (_e) {}
 
-  // Initial default baseline v1 and v2
   const initialVersions: WorkspaceVersion[] = [
     {
       id: `${cleanTicker}-v1`,
       versionTag: "v1",
       versionNumber: 1,
       fileName: `${cleanTicker}_3Statement_DCF.xlsx`,
-      title: "Initial Forecast & Base DCF Model",
-      createdAt: "2025-07-15T11:15:00Z",
-      author: "Vikram Malhotra (SEBI RA)",
+      title: "Initial 3-Statement DCF Baseline",
+      createdAt: new Date().toISOString(),
+      author: "EquiGen Engine",
       status: "baseline",
-    },
-    {
-      id: `${cleanTicker}-v2`,
-      versionTag: "v2",
-      versionNumber: 2,
-      fileName: `${cleanTicker}_Model_v2.xlsx`,
-      title: "Q2FY26 Filing Ingestion & Recalibration",
-      createdAt: "2025-10-25T16:42:00Z",
-      author: "Vikram Malhotra (SEBI RA)",
-      status: "committed",
     },
   ];
 
@@ -834,27 +813,25 @@ ${params.changes.map((c) => `- **${c.metric}** (${c.sheet}): ${c.oldValue} → $
  */
 export function getWorkspaceChangelog(ticker: string): ChangeEventItem[] {
   const cleanTicker = (ticker || "RELIANCE").toUpperCase();
-  const defaultList = SEED_CHANGELOGS[cleanTicker] || SEED_CHANGELOGS.INFY;
 
   if (typeof window === "undefined") {
     if (memoryChangelogStore[cleanTicker]) {
       return memoryChangelogStore[cleanTicker];
     }
-    memoryChangelogStore[cleanTicker] = defaultList;
-    return defaultList;
+    return [];
   }
 
   try {
     const saved = localStorage.getItem(`equigen_changelog_${cleanTicker}`);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
   } catch (_e) {}
 
-  return defaultList;
+  return [];
 }
 
 export interface AppendChangelogEventParams {
@@ -2200,17 +2177,7 @@ export function getWorkspaceNotes(ticker: string): WorkspaceNote[] {
     return memoryNotesStore[cleanTicker];
   }
 
-  const initial = SEED_NOTES[cleanTicker] || [
-    {
-      id: `note-${cleanTicker.toLowerCase()}-init`,
-      title: `${cleanTicker} Initial Research Thesis`,
-      date: "Oct 2025",
-      content: `Core research thesis for ${cleanTicker}. Multi-quarter return on equity compounding and balance sheet resilience.`,
-      tags: ["#thesis", "#fundamentals"],
-    },
-  ];
-  memoryNotesStore[cleanTicker] = initial;
-  return initial;
+  return [];
 }
 
 export function createWorkspaceNote(
@@ -2442,19 +2409,13 @@ export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
       id: `${cleanTicker}-filings`,
       name: "Filings",
       kind: "folder",
-      children: [
-        { id: `${cleanTicker}-f1`, name: "Q2FY26_Results.pdf", kind: "filing", updatedAt: "2025-10-15" },
-        { id: `${cleanTicker}-f2`, name: "Annual_Report_FY25.pdf", kind: "filing", updatedAt: "2025-06-01" },
-      ],
+      children: [],
     },
     {
       id: `${cleanTicker}-docs`,
       name: "Research Docs",
       kind: "folder",
-      children: [
-        { id: `${cleanTicker}-d1`, name: `${cleanTicker}_Thesis_Draft.docx`, kind: "doc" },
-        { id: `${cleanTicker}-d2`, name: "Evidence_Pack.pdf", kind: "filing" },
-      ],
+      children: [],
     },
     {
       id: `${cleanTicker}-notes`,
