@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, dialog } from "electron";
+import { app, BrowserWindow, Menu, shell, dialog } from "electron";
 import { spawn, type ChildProcess } from "child_process";
 import net from "net";
 import path from "path";
@@ -8,21 +8,27 @@ import { loadOrCreateDesktopSecrets } from "./secrets";
 let mainWindow: BrowserWindow | null = null;
 let nextServerProcess: ChildProcess | null = null;
 
-function getFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
+const PREFERRED_PORT = 41735;
+
+function tryPort(port: number): Promise<number | null> {
+  return new Promise((resolve) => {
     const server = net.createServer();
     server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.on("error", () => resolve(null));
+    server.listen(port, "127.0.0.1", () => {
       const address = server.address();
-      if (address && typeof address === "object") {
-        const { port } = address;
-        server.close(() => resolve(port));
-      } else {
-        server.close(() => reject(new Error("Failed to allocate localhost port")));
-      }
+      const resolvedPort = address && typeof address === "object" ? address.port : null;
+      server.close(() => resolve(resolvedPort));
     });
   });
+}
+
+async function getFreePort(): Promise<number> {
+  const preferred = await tryPort(PREFERRED_PORT);
+  if (preferred) return preferred;
+  const fallback = await tryPort(0);
+  if (!fallback) throw new Error("Failed to allocate localhost port");
+  return fallback;
 }
 
 async function waitForHealth(baseUrl: string, timeoutMs = 60000): Promise<void> {
@@ -102,11 +108,16 @@ async function startLocalNextServer(userDataDir: string): Promise<string> {
 }
 
 function createWindow(targetUrl: string): void {
+  if (process.platform !== "darwin") {
+    Menu.setApplicationMenu(null);
+  }
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 1024,
     minHeight: 700,
+    autoHideMenuBar: true,
     title: "EquiGen — Local Equity Research",
     backgroundColor: "#F6F4EE",
     webPreferences: {
