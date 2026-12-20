@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld("equigenDesktop", {
     electron: process.versions.electron,
     node: process.versions.node,
   },
+  openExternal: (url: string): Promise<void> =>
+    ipcRenderer.invoke("equigen:open-external", url),
   excel: {
     openFile: (): Promise<ExcelOpenResult> =>
       ipcRenderer.invoke("equigen:excel:open"),

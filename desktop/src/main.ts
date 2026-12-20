@@ -229,6 +229,12 @@ if (!gotLock) {
       },
     );
 
+    ipcMain.handle("equigen:open-external", (_event, url: string) => {
+      if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+        return shell.openExternal(url);
+      }
+    });
+
     ipcMain.handle("equigen:excel:reveal", (_event, filePath: string) => {
       if (filePath && fs.existsSync(filePath)) {
         shell.showItemInFolder(filePath);

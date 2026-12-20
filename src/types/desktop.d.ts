@@ -25,6 +25,7 @@ export interface EquigenDesktopBridge {
     electron: string;
     node: string;
   };
+  openExternal?: (url: string) => Promise<void>;
   excel?: EquigenDesktopExcelBridge;
 }
 

@@ -31,12 +31,44 @@ export function GlobalClientListeners() {
       }
     };
 
+    const isDesktop = process.env.NEXT_PUBLIC_EQUIGEN_RUNTIME === "desktop";
+    const webBaseUrl = (
+      process.env.NEXT_PUBLIC_EQUIGEN_WEB_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      "https://equigen.ai"
+    ).replace(/\/+$/, "");
+
+    const handleDesktopWebRedirect = (e: MouseEvent) => {
+      if (!isDesktop) return;
+      const anchor = (e.target as HTMLElement | null)?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!anchor) return;
+
+      const rawHref = anchor.getAttribute("href") || "";
+      const isCompanyOrPlanRoute =
+        rawHref.startsWith("/billing") ||
+        rawHref.startsWith("/contact-sales") ||
+        rawHref.startsWith("/terms") ||
+        rawHref.startsWith("/privacy");
+
+      if (!isCompanyOrPlanRoute) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      const targetUrl = `${webBaseUrl}${rawHref}`;
+      if (window.equigenDesktop?.openExternal) {
+        void window.equigenDesktop.openExternal(targetUrl);
+      } else {
+        window.open(targetUrl, "_blank", "noopener,noreferrer");
+      }
+    };
+
     window.addEventListener("dragenter", preventFileDropNavigation, true);
     window.addEventListener("dragover", preventFileDropNavigation, true);
     window.addEventListener("drop", preventFileDropNavigation, true);
     document.addEventListener("dragenter", preventFileDropNavigation, true);
     document.addEventListener("dragover", preventFileDropNavigation, true);
     document.addEventListener("drop", preventFileDropNavigation, true);
+    document.addEventListener("click", handleDesktopWebRedirect, true);
 
     return () => {
       window.removeEventListener("dragenter", preventFileDropNavigation, true);
@@ -45,6 +77,7 @@ export function GlobalClientListeners() {
       document.removeEventListener("dragenter", preventFileDropNavigation, true);
       document.removeEventListener("dragover", preventFileDropNavigation, true);
       document.removeEventListener("drop", preventFileDropNavigation, true);
+      document.removeEventListener("click", handleDesktopWebRedirect, true);
     };
   }, []);
 

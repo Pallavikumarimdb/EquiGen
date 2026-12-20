@@ -93,9 +93,9 @@ export function HeaderNav({
     : "EQ";
 
   return (
-    <header className="h-[68px] w-full bg-[#FFFFFF] border-b border-[#E3DFD5] px-6 flex items-center justify-between text-[#1A1917] shrink-0 z-30 select-none shadow-2xs">
+    <header className="h-[68px] w-full max-w-full min-w-0 bg-[#FFFFFF] border-b border-[#E3DFD5] px-4 xl:px-6 flex items-center justify-between gap-2 text-[#1A1917] shrink-0 z-30 select-none shadow-2xs">
       {/* ── Left: Brand & Primary Mode / Persona Switchers ──────────────── */}
-      <div className="flex items-center gap-5">
+      <div className="flex items-center gap-3 xl:gap-5 min-w-0">
         {/* Brand */}
         <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
           <EquiGenLogo className="w-9 h-9 rounded-xl shadow-sm" size={36} />
@@ -185,7 +185,7 @@ export function HeaderNav({
       </div>
 
       {/* ── Center: Search Bar ────────────────────────────────────────────── */}
-      <div className="hidden lg:flex items-center max-w-sm w-full mx-4">
+      <div className="hidden lg:flex items-center flex-1 max-w-sm min-w-[160px] mx-2 xl:mx-4">
         <div className="relative w-full">
           <Search className="w-4 h-4 text-[#8C877D] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
