@@ -442,10 +442,10 @@ export function WorkspaceDocumentViewer({
       {/* ─── Main Content: Split Document Canvas & Model Linkage Panel ──────── */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left: Document View / Word Editor Canvas */}
-        <div className="flex-1 overflow-y-auto p-6 flex justify-center bg-[#ECE8DF]">
+        <div className="flex-1 min-w-0 overflow-y-auto p-6 flex justify-center items-start bg-[#ECE8DF]">
           <div
             style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: "top center" }}
-            className="w-full max-w-3xl bg-white rounded-xl shadow-md border border-[#D5D0C5] p-10 min-h-[900px] flex flex-col justify-between transition-transform duration-100"
+            className="w-full max-w-3xl h-fit min-h-[760px] bg-white rounded-xl shadow-md border border-[#D5D0C5] p-8 sm:p-10 flex flex-col justify-between gap-8 transition-transform duration-100"
           >
             {/* Document Header Page Layout */}
             <div>
@@ -513,7 +513,7 @@ export function WorkspaceDocumentViewer({
                 <div
                   onDoubleClick={() => setIsEditingDoc(true)}
                   title="Double-click anywhere to edit document"
-                  className="prose prose-sm max-w-none text-[#1A1917] select-text space-y-3 cursor-text"
+                  className="prose prose-sm max-w-none w-full overflow-x-auto break-words text-[#1A1917] select-text space-y-3 cursor-text"
                 >
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {searchQuery.trim()

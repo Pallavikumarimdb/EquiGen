@@ -15,6 +15,13 @@ import { ByokSetupBanner } from "./ByokSetupBanner";
 export function GlobalClientListeners() {
   useEffect(() => {
     const preventFileDropNavigation = (e: DragEvent) => {
+      // Allow internal HTML5 drag-and-drop (e.g. moving files/folders in Workspace Explorer)
+      const types = Array.from(e.dataTransfer?.types || []);
+      const isExternalFileDrag = types.includes("Files");
+      if (!isExternalFileDrag) {
+        return;
+      }
+
       // Check if event targets an input element or an explicit dropzone
       const target = e.target as HTMLElement | null;
       const isInsideDropzone = target?.closest(

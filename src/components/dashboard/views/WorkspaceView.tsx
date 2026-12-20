@@ -40,6 +40,9 @@ import {
   saveWorkspaceTreeCustomization,
   resetWorkspaceTreeCustomization,
   moveWorkspaceNode,
+  deleteWorkspaceNodeWithHistory,
+  restoreWorkspaceNode,
+  recordWorkspaceTreeMutation,
   getWorkspaceNotes,
   createWorkspaceNote,
   updateWorkspaceNote,
@@ -596,6 +599,12 @@ function CompanyWorkspace({
       customFolders: [...current.customFolders, newFolderNode],
     });
     setTreeCustomization(next);
+    recordWorkspaceTreeMutation(
+      ticker,
+      `Created folder '${folderName}'`,
+      folderName,
+      "New folder created in Workspace Explorer.",
+    );
   };
 
   const handleRenameNode = (nodeId: string, newName: string) => {
@@ -613,6 +622,12 @@ function CompanyWorkspace({
       renamedNodes: { ...current.renamedNodes, [nodeId]: cleanName },
     });
     setTreeCustomization(next);
+    recordWorkspaceTreeMutation(
+      ticker,
+      `Renamed item to '${cleanName}'`,
+      cleanName,
+      "Node renamed in Workspace Explorer.",
+    );
 
     if (activeDocument && activeDocument.id === nodeId) {
       setActiveDocument((prev) => (prev ? { ...prev, name: cleanName } : null));
@@ -625,12 +640,7 @@ function CompanyWorkspace({
       deleteWorkspaceNote(ticker, nodeId);
     }
 
-    const current = getWorkspaceTreeCustomization(ticker);
-    const next = saveWorkspaceTreeCustomization(ticker, {
-      deletedNodeIds: Array.from(new Set([...current.deletedNodeIds, nodeId])),
-      customFiles: current.customFiles.filter((f) => f.id !== nodeId),
-      customFolders: current.customFolders.filter((f) => f.id !== nodeId),
-    });
+    const next = deleteWorkspaceNodeWithHistory(ticker, nodeId);
     setTreeCustomization(next);
 
     if (activeNodeId === nodeId) {
@@ -640,6 +650,11 @@ function CompanyWorkspace({
       setActiveDocument(null);
       setActiveSubTab("workbook");
     }
+  };
+
+  const handleRestoreNode = (snapshotId: string) => {
+    const next = restoreWorkspaceNode(ticker, snapshotId);
+    setTreeCustomization(next);
   };
 
   const handleMoveNode = (sourceNodeId: string, targetFolderId: string) => {
@@ -910,6 +925,8 @@ function CompanyWorkspace({
             onDeleteNode={handleDeleteNode}
             onMoveNode={handleMoveNode}
             onDropExternalFiles={handleDropExternalFiles}
+            deletedSnapshots={treeCustomization.deletedSnapshots || []}
+            onRestoreNode={handleRestoreNode}
           />
           <div
             onMouseDown={(e) => {

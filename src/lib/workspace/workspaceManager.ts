@@ -139,6 +139,19 @@ export interface WorkspaceConfig {
   researchTags: string[];
 }
 
+export interface DeletedWorkspaceSnapshot {
+  id: string;
+  name: string;
+  kind: WorkspaceFileNode["kind"];
+  parentId: string | null;
+  deletedAt: string;
+  recordHash: string;
+  customFile?: WorkspaceFileNode;
+  customFolder?: WorkspaceFileNode;
+  docContent?: string;
+  childSnapshots?: DeletedWorkspaceSnapshot[];
+}
+
 export interface WorkspaceTreeCustomization {
   customFiles: WorkspaceFileNode[];
   customFolders: WorkspaceFileNode[];
@@ -147,6 +160,7 @@ export interface WorkspaceTreeCustomization {
   movedNodeMap: Record<string, string>;
   renamedNodes: Record<string, string>;
   customDocContents: Record<string, string>;
+  deletedSnapshots?: DeletedWorkspaceSnapshot[];
 }
 
 export const SECTOR_TEMPLATE_DEFINITIONS: Record<
@@ -1771,6 +1785,7 @@ const EMPTY_TREE_CUSTOMIZATION: WorkspaceTreeCustomization = {
   movedNodeMap: {},
   renamedNodes: {},
   customDocContents: {},
+  deletedSnapshots: [],
 };
 
 export function getWorkspaceTreeCustomization(ticker: string): WorkspaceTreeCustomization {
@@ -1790,6 +1805,7 @@ export function getWorkspaceTreeCustomization(ticker: string): WorkspaceTreeCust
           movedNodeMap: parsed.movedNodeMap || {},
           renamedNodes: parsed.renamedNodes || {},
           customDocContents: parsed.customDocContents || {},
+          deletedSnapshots: Array.isArray(parsed.deletedSnapshots) ? parsed.deletedSnapshots : [],
         };
       }
     } catch (_e) {}
@@ -2030,6 +2046,208 @@ export function moveWorkspaceNode(
   return saveWorkspaceTreeCustomization(cleanTicker, {
     movedNodeMap: { ...current.movedNodeMap, [sourceNodeId]: targetFolderId },
   });
+}
+
+function findNodeAndParentInTree(
+  nodes: WorkspaceFileNode[],
+  targetId: string,
+  parentId: string | null = null,
+): { node: WorkspaceFileNode; parentId: string | null } | null {
+  for (const n of nodes) {
+    if (n.id === targetId) return { node: n, parentId };
+    if (n.children) {
+      const found = findNodeAndParentInTree(n.children, targetId, n.id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * Records a Git-style SHA-256 Change Log entry for workspace file/folder mutations.
+ */
+export function recordWorkspaceTreeMutation(
+  ticker: string,
+  actionTitle: string,
+  nodeName: string,
+  reason: string,
+  actorName = "Research Analyst",
+): void {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  appendWorkspaceChangelogEvent(cleanTicker, {
+    eventType: "manual_edit",
+    title: actionTitle,
+    triggerType: "manual",
+    triggerSource: `Workspace Explorer · ${nodeName}`,
+    actorName,
+    changes: [
+      {
+        cellId: `Explorer/${nodeName}`,
+        metric: nodeName,
+        sheet: "Workspace",
+        oldValue: actionTitle.startsWith("Deleted") ? "Present" : "—",
+        newValue: actionTitle.startsWith("Deleted") ? "Archived Snapshot" : "Active",
+        delta: actionTitle,
+        reason,
+      },
+    ],
+  });
+}
+
+/**
+ * Deletes a file or folder from the active workspace tree while preserving a
+ * full recoverable snapshot + immutable SHA-256 Change Log trace (Git-style).
+ */
+export function deleteWorkspaceNodeWithHistory(
+  ticker: string,
+  nodeId: string,
+  actorName = "Research Analyst",
+): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceTreeCustomization(cleanTicker);
+  const tree = getWorkspaceFileTree(cleanTicker);
+  const found = findNodeAndParentInTree(tree, nodeId);
+  const deletedAt = new Date().toISOString();
+
+  const buildSnapshot = (
+    node: WorkspaceFileNode,
+    parentId: string | null,
+  ): DeletedWorkspaceSnapshot => {
+    const customFile = current.customFiles.find((f) => f.id === node.id);
+    const customFolder = current.customFolders.find((f) => f.id === node.id);
+    const docContent = current.customDocContents[node.id];
+    const childSnapshots = (node.children || []).map((child) =>
+      buildSnapshot(child, node.id),
+    );
+    const recordHash = computeChangelogRecordHash({
+      previousHash: GENESIS_CHAIN_HASH,
+      ticker: cleanTicker,
+      versionTag: "tree",
+      eventType: "manual_edit",
+      title: `Snapshot ${node.name}`,
+      actorName,
+      triggerSource: `Workspace Explorer · ${node.name}`,
+      isoTimestamp: deletedAt,
+      changes: [
+        {
+          cellId: node.id,
+          metric: node.name,
+          sheet: "Workspace",
+          oldValue: node.name,
+          newValue: "deleted",
+          delta: "Deleted",
+          reason: "Workspace snapshot",
+        },
+      ],
+    });
+    return {
+      id: node.id,
+      name: node.name,
+      kind: node.kind,
+      parentId,
+      deletedAt,
+      recordHash,
+      customFile,
+      customFolder,
+      docContent,
+      childSnapshots: childSnapshots.length > 0 ? childSnapshots : undefined,
+    };
+  };
+
+  const removedIds = new Set<string>([nodeId]);
+  let snapshot: DeletedWorkspaceSnapshot | null = null;
+  if (found) {
+    snapshot = buildSnapshot(found.node, found.parentId);
+    const collectIds = (snap: DeletedWorkspaceSnapshot) => {
+      removedIds.add(snap.id);
+      snap.childSnapshots?.forEach(collectIds);
+    };
+    collectIds(snapshot);
+  }
+
+  const prevSnapshots = (current.deletedSnapshots || []).filter(
+    (s) => s.id !== nodeId,
+  );
+  const nextSnapshots = snapshot ? [snapshot, ...prevSnapshots].slice(0, 50) : prevSnapshots;
+
+  const next = saveWorkspaceTreeCustomization(cleanTicker, {
+    deletedNodeIds: Array.from(new Set([...current.deletedNodeIds, ...removedIds])),
+    customFiles: current.customFiles.filter((f) => !removedIds.has(f.id)),
+    customFolders: current.customFolders.filter((f) => !removedIds.has(f.id)),
+    deletedSnapshots: nextSnapshots,
+  });
+
+  if (found) {
+    recordWorkspaceTreeMutation(
+      cleanTicker,
+      `Deleted ${found.node.kind} '${found.node.name}'`,
+      found.node.name,
+      `Removed from workspace; recoverable snapshot (${snapshot?.recordHash.slice(0, 10)}) retained in history.`,
+      actorName,
+    );
+  }
+
+  return next;
+}
+
+/**
+ * Restores a previously deleted file or folder (including all nested children
+ * and document contents) from its Git-style snapshot and logs the restore.
+ */
+export function restoreWorkspaceNode(
+  ticker: string,
+  snapshotId: string,
+  actorName = "Research Analyst",
+): WorkspaceTreeCustomization {
+  const cleanTicker = (ticker || "RELIANCE").toUpperCase();
+  const current = getWorkspaceTreeCustomization(cleanTicker);
+  const snapshots = current.deletedSnapshots || [];
+  const target = snapshots.find((s) => s.id === snapshotId);
+  if (!target) return current;
+
+  const restoredIds = new Set<string>();
+  const restoredFiles = [...current.customFiles];
+  const restoredFolders = [...current.customFolders];
+  const restoredContents = { ...current.customDocContents };
+  const restoredMoved = { ...current.movedNodeMap };
+
+  const restoreRecursive = (snap: DeletedWorkspaceSnapshot) => {
+    restoredIds.add(snap.id);
+    if (snap.customFile && !restoredFiles.some((f) => f.id === snap.id)) {
+      restoredFiles.push(snap.customFile);
+    }
+    if (snap.customFolder && !restoredFolders.some((f) => f.id === snap.id)) {
+      restoredFolders.push(snap.customFolder);
+    }
+    if (snap.docContent !== undefined) {
+      restoredContents[snap.id] = snap.docContent;
+    }
+    if (snap.parentId && !restoredMoved[snap.id]) {
+      restoredMoved[snap.id] = snap.parentId;
+    }
+    snap.childSnapshots?.forEach(restoreRecursive);
+  };
+
+  restoreRecursive(target);
+
+  const next = saveWorkspaceTreeCustomization(cleanTicker, {
+    deletedNodeIds: current.deletedNodeIds.filter((id) => !restoredIds.has(id)),
+    customFiles: restoredFiles,
+    customFolders: restoredFolders,
+    customDocContents: restoredContents,
+    movedNodeMap: restoredMoved,
+    deletedSnapshots: snapshots.filter((s) => s.id !== snapshotId),
+  });
+
+  recordWorkspaceTreeMutation(
+    cleanTicker,
+    `Restored ${target.kind} '${target.name}'`,
+    target.name,
+    `Restored from archived snapshot (${target.recordHash.slice(0, 10)}).`,
+    actorName,
+  );
+
+  return next;
 }
 
 export function getWorkspaceFileTree(ticker: string): WorkspaceFileNode[] {
