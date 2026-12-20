@@ -76,7 +76,7 @@ export function getAuthSession(req: NextRequest): AuthSession | null {
         orgId: "default-org",
         role: "admin",
         name: "System Test User",
-        sebiRegNo: "INH000000000",
+        sebiRegNo: null,
       };
     }
     return null;

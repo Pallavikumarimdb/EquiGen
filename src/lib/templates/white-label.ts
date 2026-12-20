@@ -13,8 +13,8 @@ export const DEFAULT_WHITE_LABEL: WhiteLabelConfig = {
   primaryColor: "#0f172a",
   accentColor: "#10b981",
   headerText: "EQUITY RESEARCH REPORT",
-  footerText: "SEBI Registered Research Analyst Firm — Confidential & Proprietary",
-  sebiRegNo: "INH000001234",
+  footerText: "EquiGen Research Draft — For Analyst Review Only",
+  sebiRegNo: "",
 };
 
 /**

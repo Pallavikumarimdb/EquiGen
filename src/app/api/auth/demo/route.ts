@@ -52,7 +52,7 @@ export async function POST() {
       where: { email: "demo@equigen.com" },
       update: {
         role: "research_analyst",
-        sebiRegNo: "INH000012345",
+        sebiRegNo: null,
       },
       create: {
         id: "demo-guest-user",
@@ -60,7 +60,7 @@ export async function POST() {
         name: "Demo Guest",
         passwordHash: "demo-guest-hash-unused",
         role: "research_analyst",
-        sebiRegNo: "INH000012345",
+        sebiRegNo: null,
         orgId: "default-org",
       },
     });

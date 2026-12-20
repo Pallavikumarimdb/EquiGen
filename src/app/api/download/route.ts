@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
         reportData: DEFAULT_SAMPLE_REPORT,
         pdfBase64: null,
         reviewerName: session?.name || "Research Analyst",
-        sebiRegNo: session?.sebiRegNo || "INH000012345",
+        sebiRegNo: session?.sebiRegNo || null,
         approvedAt: new Date(),
       };
     }

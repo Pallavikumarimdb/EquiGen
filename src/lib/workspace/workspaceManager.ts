@@ -422,7 +422,7 @@ export function createWorkspaceVersion(
     actor: {
       name: actorName,
       role: "Lead Equity Research Analyst",
-      sebiRegNo: "INH000084321",
+      sebiRegNo: undefined,
     },
     recordHash,
     previousHash: parentHash,
@@ -1001,9 +1001,9 @@ export function acceptWorkspaceVersion(
     triggerSource: "Supervisory Analyst / Research Director Model Acceptance Sign-off",
     filingRef: `SEBI-RA-VER-${versionTag.toUpperCase()}-${now.getFullYear()}`,
     exchange: "SEBI Compliance Ledger",
-    actorName: author || "Vikram Malhotra (SEBI RA)",
+    actorName: author || "Research Analyst",
     actorRole: "Lead Equity Research Analyst",
-    actorSebiRegNo: "INH000084321",
+    actorSebiRegNo: undefined,
     changes: acceptedVer.changes || [],
     valuationImpact:
       acceptedVer.targetPrice && acceptedVer.priorTargetPrice
@@ -1098,9 +1098,9 @@ export function rejectWorkspaceVersion(
     triggerSource: reason || "Reviewer Discretion: Model Recalibration Assumptions Declined",
     filingRef: `REJECTION-AUDIT-${versionTag.toUpperCase()}-${now.getFullYear()}`,
     exchange: "SEBI Compliance Ledger",
-    actorName: author || "Vikram Malhotra (SEBI RA)",
+    actorName: author || "Research Analyst",
     actorRole: "Lead Equity Research Analyst",
-    actorSebiRegNo: "INH000084321",
+    actorSebiRegNo: undefined,
     changes: (rejectedVer.changes || []).map((c) => ({
       ...c,
       delta: "Reverted",
@@ -2509,39 +2509,25 @@ export function getWorkspaceEvidencePack(
         e.versionTag.toLowerCase().replace(".0", "") === targetTag
     ) || events[0];
 
-  let statutoryDocument = "Reliance Industries Limited Q2 FY26 Earnings Transcript";
-  let exchangeFilingRef = "BSE-500325-Q2FY26-A";
-  let verifiedPage = 8;
-  let verbatimExcerpt = '"Jio ARPU increased to ₹195.1 per subscriber per month supported by improved tariff mix."';
-  let variance = "+7.4%";
+  let statutoryDocument =
+    event?.trigger.source || `${cleanTicker} Statutory Exchange Filing`;
+  let exchangeFilingRef = event?.trigger.filingRef || "Pending filing link";
+  let verifiedPage: number | undefined = undefined;
+  let verbatimExcerpt =
+    event?.title || `No verified filing excerpt attached for ${cleanTicker} yet.`;
+  let variance = event?.valuationImpact?.deltaPct || "N/A";
 
   if (cellId) {
     const cleanCell = cellId.toUpperCase().replace("ASSUMPTIONS!", "");
-    if (cleanCell === "B2" || cleanCell === "C2") {
-      statutoryDocument = "Reliance Industries Limited Q2 FY26 Earnings Transcript";
-      exchangeFilingRef = "BSE-500325-Q2FY26-A";
-      verifiedPage = 8;
-      verbatimExcerpt = '"Jio ARPU increased to ₹195.1 per subscriber per month supported by improved tariff mix."';
-      variance = "+7.4%";
-    } else if (cleanCell === "B3" || cleanCell === "C3") {
-      statutoryDocument = "Reliance Industries Limited Q2 FY26 Operating Schedule";
-      exchangeFilingRef = "BSE-500325-Q2FY26-A";
-      verifiedPage = 5;
-      verbatimExcerpt = '"Added 16.5 million net active subscribers during the quarter."';
-      variance = "+16.5 Mn";
-    } else if (cleanCell === "B4" || cleanCell === "C4") {
-      statutoryDocument = "Reliance Industries Limited Q2 FY26 Earnings Transcript";
-      exchangeFilingRef = "BSE-500325-Q2FY26-A";
-      verifiedPage = 8;
-      verbatimExcerpt = '"Added 450 stores during the quarter, taking total footprint to 71.5 million sq. ft."';
-      variance = "+250 bps";
-    } else {
-      const matchChange = event?.changes.find((c) => c.cellId.toUpperCase().includes(cleanCell));
-      if (matchChange) {
-        statutoryDocument = matchChange.citation || `${cleanTicker} Statutory Regulatory Filing`;
-        verbatimExcerpt = matchChange.reason;
-        variance = matchChange.delta;
-      }
+    const matchChange = event?.changes.find(
+      (c) =>
+        c.cellId.toUpperCase().includes(cleanCell) ||
+        c.cellId.toUpperCase() === cellId.toUpperCase()
+    );
+    if (matchChange) {
+      statutoryDocument = matchChange.citation || `${cleanTicker} Statutory Regulatory Filing`;
+      verbatimExcerpt = matchChange.reason || verbatimExcerpt;
+      variance = matchChange.delta || variance;
     }
   }
 
@@ -2692,7 +2678,7 @@ export function formatWorkspaceChangelogMarkdown(ticker: string, events?: Change
 
   for (const event of list) {
     const actorStr = `${event.actor.name} (${event.actor.role})`;
-    const sebiReg = event.actor.sebiRegNo || "INH000084321";
+    const sebiReg = event.actor.sebiRegNo || "Unregistered";
     const shortHash = event.recordHash ? `${event.recordHash.slice(0, 8)}...${event.recordHash.slice(-6)}` : "GENESIS";
 
     if (event.changes && event.changes.length > 0) {
@@ -2716,7 +2702,7 @@ export function formatWorkspaceChangelogMarkdown(ticker: string, events?: Change
 
   for (const event of list) {
     sections.push(`##### Version ${event.versionTag}: ${event.title}`);
-    sections.push(`- **WHO (Attesting Analyst / Reviewer)**: ${event.actor.name}, ${event.actor.role} (SEBI Reg: ${event.actor.sebiRegNo || "INH000084321"})`);
+    sections.push(`- **WHO (Attesting Analyst / Reviewer)**: ${event.actor.name}, ${event.actor.role} (SEBI Reg: ${event.actor.sebiRegNo || "Unregistered"})`);
     sections.push(`- **WHEN (Filing & Recalibration Timestamp)**: ${event.date}`);
     sections.push(`- **WHY (Corporate Trigger & Statutory Filing)**: ${event.trigger.source}${event.trigger.filingRef ? ` [Filing Ref: ${event.trigger.filingRef}]` : ""}`);
     if (event.valuationImpact) {
