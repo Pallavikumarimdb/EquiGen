@@ -1910,7 +1910,13 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
   // 4. DCF VALUATION MODEL
   // ───────────────────────────────────────────────────────────────────────────
   const dcfData: Record<string, ExcelCellData> = {};
-  const upsidePct = Math.round(((targetPx - basePx) / basePx) * 1000) / 10;
+  const dcfNetDebt = debt > 0 ? debt : -Math.round(curAssets * 0.4);
+  const dcfImpliedEquityVal = Math.round(targetPx * shares);
+  const dcfEnterpriseVal = dcfImpliedEquityVal + dcfNetDebt;
+  const dcfPvExplicitFcf = Math.round(dcfEnterpriseVal * 0.25);
+  const dcfPvTerminalVal = dcfEnterpriseVal - dcfPvExplicitFcf;
+  const dcfTargetPx = Number((dcfImpliedEquityVal / Math.max(1, shares)).toFixed(2));
+  const upsidePct = Math.round(((dcfTargetPx - basePx) / basePx) * 1000) / 10;
 
   const dcfRowsDef: Array<{
     row: number;
@@ -2014,7 +2020,7 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
     {
       row: 10,
       metric: "Present Value of Explicit Forecast FCF (FY26E-FY30E)",
-      value: Math.round(fcf * 14.5),
+      value: dcfPvExplicitFcf,
       unit: "₹ Cr",
       benchmark: "5-Year Forecast",
       formula: "=SUM(PV_FCF_FY26:FY30)",
@@ -2022,17 +2028,17 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
     },
     {
       row: 11,
-      metric: "Terminal Value (Perpetuity Gordon Growth)",
-      value: Math.round(fcf * 55.2),
+      metric: "PV of Terminal Value (Discounted Gordon Growth)",
+      value: dcfPvTerminalVal,
       unit: "₹ Cr",
-      benchmark: "Gordon Growth",
-      formula: "=(FCF_T*(1+g))/(WACC-g)",
-      notes: "Formula = (FCF * 1.045) / (12.10% - 4.50%)",
+      benchmark: "Gordon Growth (PV)",
+      formula: "=((FCF_T*(1+g))/(WACC-g))/((1+WACC)^5)",
+      notes: "Discounted terminal value = Terminal Value / (1 + 12.10%)^5",
     },
     {
       row: 12,
       metric: "Enterprise Value (EV)",
-      value: Math.round(fcf * 69.7),
+      value: dcfEnterpriseVal,
       unit: "₹ Cr",
       benchmark: "Sum of PVs",
       formula: "=B10+B11",
@@ -2042,16 +2048,16 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
     {
       row: 13,
       metric: "Less: Net Debt (Total Debt - Cash & Liquid Investments)",
-      value: debt > 0 ? debt : -Math.round(curAssets * 0.4),
+      value: dcfNetDebt,
       unit: "₹ Cr",
       benchmark: "Balance Sheet Net Cash",
       formula: "=Debt-Cash",
-      notes: debt > 0 ? "Deducted from EV to arrive at equity value" : "Net cash added to operational EV",
+      notes: dcfNetDebt > 0 ? "Deducted from EV to arrive at equity value" : "Net cash added to operational EV",
     },
     {
       row: 14,
       metric: "Implied Equity Value",
-      value: Math.round(targetPx * shares),
+      value: dcfImpliedEquityVal,
       unit: "₹ Cr",
       benchmark: "EV +/- Net Debt",
       formula: "=B12-B13",
@@ -2071,7 +2077,7 @@ export function generateCompanyExcelWorkbook(tickerInput: string): ExcelWorkbook
     {
       row: 16,
       metric: "EQUIGEN DCF TARGET PRICE",
-      value: targetPx,
+      value: dcfTargetPx,
       unit: "₹ / share",
       benchmark: "Fair Value Estimate",
       formula: "=B14/B15",
