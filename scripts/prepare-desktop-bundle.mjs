@@ -31,7 +31,7 @@ if (fs.existsSync(path.join(standaloneDir, "server.js"))) {
     "[prepare-desktop-bundle] Using standard .next build + pnpm prod deploy (symlink-free)...",
   );
   execSync(
-    `pnpm --filter equigen-equity-research --prod deploy "${bundleDir}" --legacy`,
+    `pnpm --filter equigen-equity-research --prod deploy "${bundleDir}" --legacy --config.node-linker=hoisted`,
     { stdio: "inherit", cwd: root },
   );
 
@@ -43,6 +43,20 @@ if (fs.existsSync(path.join(standaloneDir, "server.js"))) {
     fs.cpSync(path.join(nextDir, entry), path.join(destNext, entry), {
       recursive: true,
     });
+  }
+
+  // Ensure generated Prisma Client (.prisma) is present in app-bundle/node_modules
+  const rootDotPrisma = path.join(root, "node_modules", ".prisma");
+  if (fs.existsSync(rootDotPrisma)) {
+    fs.cpSync(rootDotPrisma, path.join(bundleDir, "node_modules", ".prisma"), {
+      recursive: true,
+      dereference: true,
+    });
+  }
+
+  // Remove non-runtime repo directories copied by pnpm deploy to keep the installer lean
+  for (const devDir of [".github", ".vscode", "desktop", "tests", "docs", "sample-models", "example-doc"]) {
+    fs.rmSync(path.join(bundleDir, devDir), { recursive: true, force: true });
   }
 }
 

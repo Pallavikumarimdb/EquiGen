@@ -1,5 +1,6 @@
 appId: com.equigen.desktop
 productName: EquiGen
+afterPack: after-pack.cjs
 directories:
   output: release
   buildResources: build
