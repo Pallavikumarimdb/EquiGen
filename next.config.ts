@@ -64,6 +64,16 @@ const nextConfig: NextConfig = {
   },
   // Do not advertise the framework.
   poweredByHeader: false,
+  webpack: (config) => {
+    // unzipper@0.12.5 (used by exceljs) has an optional require('@aws-sdk/client-s3')
+    // for S3 streaming; ignore it so client and server webpack builds succeed.
+    config.resolve = config.resolve || {};
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      "@aws-sdk/client-s3": false,
+    };
+    return config;
+  },
   async headers() {
     return [
       {
