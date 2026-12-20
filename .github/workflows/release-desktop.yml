@@ -78,14 +78,18 @@ jobs:
           echo "Verified: desktop/app-bundle contains zero .env files or API keys."
 
       - name: Build Desktop installer (${{ matrix.platform }})
+        shell: bash
         env:
-          # Optional code-signing secrets (safe if unset for unsigned beta builds)
+          # Optional code-signing secrets (unset below when empty so electron-builder skips signing)
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: pnpm ${{ matrix.dist_script }}
+        run: |
+          [ -z "${CSC_LINK:-}" ] && unset CSC_LINK CSC_KEY_PASSWORD
+          [ -z "${APPLE_ID:-}" ] && unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          pnpm ${{ matrix.dist_script }}
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
