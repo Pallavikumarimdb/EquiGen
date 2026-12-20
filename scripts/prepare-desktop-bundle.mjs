@@ -55,8 +55,25 @@ if (fs.existsSync(path.join(standaloneDir, "server.js"))) {
   }
 
   // Remove non-runtime repo directories copied by pnpm deploy to keep the installer lean
-  for (const devDir of [".github", ".vscode", "desktop", "tests", "docs", "sample-models", "example-doc"]) {
+  for (const devDir of [".github", ".vscode", "desktop", "tests", "docs", "sample-models", "example-doc", "src"]) {
     fs.rmSync(path.join(bundleDir, devDir), { recursive: true, force: true });
+  }
+
+  // Prune build-only / CLI-only / Linux-Lambda-only packages from app-bundle/node_modules
+  // (Desktop uses `next start` with prebuilt `.next` and `pglite-prisma-adapter`).
+  const nmDir = path.join(bundleDir, "node_modules");
+  const pruneDirs = [
+    "@sparticuz",
+    "prisma",
+    "@prisma/engines",
+    "@prisma/studio-core",
+    "@prisma/dev",
+    "lucide-react",
+    "effect",
+    "@types",
+  ];
+  for (const rel of pruneDirs) {
+    fs.rmSync(path.join(nmDir, rel), { recursive: true, force: true });
   }
 }
 
