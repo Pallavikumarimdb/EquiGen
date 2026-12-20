@@ -167,12 +167,52 @@ npm install -g pnpm
 
 ---
 
+## 🖥️ Local Desktop App (Electron + PGlite)
+
+EquiGen also ships as a standalone local desktop application for **Windows** and **macOS** with the exact same workspace UI, an embedded local PostgreSQL engine (`PGlite`), and local `.xlsx` file Create / Open / Save support.
+
+- **Strict BYOK Policy**: Desktop installers contain **zero** `.env` files or pre-configured API keys. Users bring and configure their own LLM keys (Groq, OpenAI, Anthropic, Gemini, OpenRouter, or local Ollama) and optional Financial Dataset keys in **Settings & API Keys**.
+- **Local-First Persistence**: All financial models, research notes, audit trails, and encrypted BYOK credentials stay on the user's machine.
+
+### Run Desktop in Development
+```bash
+# First time only (to approve Electron's native binary download):
+pnpm approve-builds   # select electron
+
+# Start Next.js (desktop mode) + Electron in one command:
+pnpm desktop:start
+```
+
+### Build & Release Installers
+1. **Build & bundle locally**:
+   ```bash
+   # Windows (PowerShell)
+   $env:NEXT_PUBLIC_EQUIGEN_RUNTIME="desktop"
+   pnpm run build
+   pnpm desktop:bundle
+   pnpm desktop:win      # -> desktop/release/EquiGen-Setup-<version>-x64.exe
+   ```
+   ```bash
+   # macOS
+   NEXT_PUBLIC_EQUIGEN_RUNTIME=desktop pnpm run build
+   pnpm desktop:bundle
+   pnpm desktop:mac      # -> desktop/release/EquiGen-<version>-arm64.dmg & x64.dmg
+   ```
+2. **Automated GitHub Releases**: Pushing a tag like `v0.1.0` (or triggering **Actions → Release Desktop App**) automatically builds both Windows and macOS installers and publishes them to GitHub Releases.
+3. **Landing Page Download Links**: Set `NEXT_PUBLIC_DESKTOP_WIN_URL` and `NEXT_PUBLIC_DESKTOP_MAC_URL` in your web deployment to point the landing page download cards directly to your `.exe` and `.dmg` assets (defaults to the repository's latest GitHub Release).
+
+---
+
 ## 💻 Developer Commands
 
 | Command | Description |
 | :--- | :--- |
 | `pnpm run dev` | Starts Next.js development server with hot module reload on port 3000. |
-| `pnpm test:unit` | Runs Vitest unit & integration suite (94 files, 729 tests, 100% pass rate). |
+| `pnpm desktop:start` | Starts Next.js in local desktop mode and launches the Electron shell. |
+| `pnpm desktop:bundle` | Packages the built Next.js app into `desktop/app-bundle` (strips all `.env*` files). |
+| `pnpm desktop:win` | Packages the Windows NSIS `.exe` installer via `electron-builder`. |
+| `pnpm desktop:mac` | Packages the macOS universal `.dmg` installers via `electron-builder`. |
+| `pnpm test:unit` | Runs the Vitest unit & integration test suite. |
 | `pnpm test:e2e` | Runs Playwright end-to-end tests across all browser workflows. |
 | `pnpm typecheck` | Runs TypeScript type checking (`tsc --noEmit`). |
 | `pnpm run build` | Compiles optimized Next.js production build. |
