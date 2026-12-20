@@ -50,7 +50,7 @@ describe("Runtime & BYOK configuration", () => {
   it("instantiates Gemini chat model with BYOK key", () => {
     const model = createLangChainChatModel({
       provider: "gemini",
-      apiKey: "AIzaTestKey123",
+      apiKey: "test-gemini-placeholder",
     });
     expect(model).toBeDefined();
   });

@@ -118,6 +118,11 @@ async function main() {
   });
 
   await waitForServer(devUrl, 90000);
+  console.log("[desktop:start] Warming up initial UI routes...");
+  await Promise.allSettled([
+    fetch(`${devUrl}/`, { redirect: "manual" }),
+    fetch(`${devUrl}/signin`, { redirect: "manual" }),
+  ]);
   console.log("[desktop:start] Server ready. Launching Electron...");
 
   electronProc = spawn(

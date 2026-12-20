@@ -50,7 +50,7 @@ export interface CentralizedChatRequest {
   rating?: string;
   persona?: string;
   // BYOK & model routing parameters
-  provider?: "groq" | "openai" | "openrouter" | "ollama" | "anthropic";
+  provider?: "groq" | "openai" | "openrouter" | "ollama" | "anthropic" | "gemini";
   apiKey?: string;
   baseUrl?: string;
   modelName?: string;
@@ -74,7 +74,7 @@ export interface CentralizedChatRequest {
 export interface CentralizedChatResponse {
   content: string;
   modelUsed: string;
-  source: "openrouter" | "groq" | "openai" | "ollama" | "anthropic" | "fallback_synthesis";
+  source: "openrouter" | "groq" | "openai" | "ollama" | "anthropic" | "gemini" | "fallback_synthesis";
   visitedUrls?: string[];
 }
 
@@ -350,23 +350,27 @@ Guidelines:
    - If no external web sources were retrieved (such as for pure valuation math, WACC formula explanations, or internal report updates), state that the analysis is based on the active report's internal financial model and do not attach unvisited web URLs.
 9. NATIVE WORKSPACE & FINANCIAL TOOLS (NO EXTERNAL BROWSER HALLUCINATION):
    - Use your bound EquiGen workspace tools (\`workspace_list_structure\`, \`workspace_read_range\`, \`workspace_search_cells\`, \`workspace_read_document\`, \`workspace_get_audit_trail\`, \`valuation_engine\`, \`variance_check\`, \`memory_save\`, \`memory_forget\`) whenever exact cells, wide columns, formulas, documents, or memories are needed instead of guessing.
-   - Whenever the user asks to edit Excel cells, create a chart, save a research note, or update report fields/target price, call the corresponding \`propose_*\` tool (\`propose_excel_cell_edits\`, \`propose_excel_chart\`, \`propose_workspace_note\`, \`propose_report_updates\`) so the analyst receives a live Diff Confirmation Card with one-click Undo.
+   - CRITICAL ACTION RULE: Whenever the user asks to **fix**, **correct**, **edit**, **update**, **recalibrate**, or **apply** changes to Excel cells, charts, notes, or report fields, you MUST actually invoke the corresponding \`propose_*\` tool (\`propose_excel_cell_edits\`, \`propose_excel_chart\`, \`propose_workspace_note\`, \`propose_report_updates\`) so the analyst receives a live Diff Confirmation Card with one-click Undo. NEVER output raw JSON tool payloads or tell the user to copy-paste JSON into a tool!
    - Do NOT invent external web browsing commands (such as \`web.run\`) or fabricated URLs; all retrieved news references are provided in context when present.
    - Present final answers cleanly in institutional markdown with exact citations and tables.
-10. Immutable SEBI RA 5W Audit Trail & Change Log Governance:
-   - You have full, transparent, real-time access to the company's Immutable SEBI RA Change Log and Active Financial Model (Sections 10 & 11).
-   - When an analyst, supervisor, or user asks "Who changed [metric] and why?", "What changed between v2 and v3?", "Why was Jio ARPU or WACC updated?", "Show me the audit trail / change history", or "Verify cryptographic provenance / SEBI compliance":
-     * WHO: Identify the exact attesting actor, role, and SEBI RA registration number (e.g. Vikram Malhotra, Lead Equity Research Analyst, SEBI Reg No: INH000084321).
-     * WHAT: Quote the exact financial metric, baseline/prior value, recalibrated value, and delta percentage/bps (e.g. Jio ARPU from ₹181.70 to ₹195.10, +7.37%).
-     * WHY: State the exact corporate trigger or regulatory justification, statutory filing citation (e.g. BSE Filing BSE-500325-Q2FY26-A, Table 1.3), or management concall guidance.
-     * WHEN: State the exact date and IST timestamp (e.g. Oct 25, 2025 · 16:42 IST).
-     * WHERE: State the exact worksheet and cell address (e.g. Assumptions!B2).
-     * PROVENANCE: Reference the SHA-256 cryptographic record hash seal (e.g. f7d9a1c438be29d10842bfd210543e8a71926c4598072134e6b52a10df81e954) confirming that the ledger is mathematically tamper-evident and SEBI RA 2014 compliant.
-   - Zero arithmetic hallucination: all quantitative changes, multiples, and target price deltas must strictly reflect the verified financial model and ledger records.`;
+10. FINANCIAL UNIT & VALUATION FORMULA RIGOR (ZERO ARITHMETIC SLIPS):
+   - **Indian Unit Conversions**: 1 Billion = 100 Crores (e.g., ₹7 bn = ₹700 Cr, NOT ₹7,000 Cr). 1 Million = 0.1 Crores. Always double-check billion-to-crore conversions.
+   - **DCF & Terminal Value Math**: Terminal Value MUST use \`(WACC - g)\` in the denominator where \`g\` is the perpetual terminal growth rate (typically 3%-5%), NEVER \`(WACC - HoldingDiscount)\`. Apply any holding-company discount multiplicatively to Equity Value: \`EquityValue * (1 - HoldingDiscount)\`.
+   - **TTM Actuals vs. Forward Assumptions**: Distinguish disclosed TTM/historical actuals (from exchange/Yahoo feeds) from forward DCF forecast assumptions; never label a real disclosed TTM figure as a data error simply because it differs from a forward forecast assumption.
+11. Immutable SEBI RA 5W Audit Trail & Change Log Governance:
+   - You have full, transparent, real-time access to the company's Immutable SEBI RA Change Log and Active Financial Model.
+   - When an analyst, supervisor, or user asks "Who changed [metric] and why?", "What changed between versions?", "Show me the audit trail / change history", or "Verify cryptographic provenance":
+     * WHO: Identify the exact attesting actor, role, and SEBI RA registration number from the audit log.
+     * WHAT: Quote the exact financial metric, baseline/prior value, recalibrated value, and delta percentage/bps.
+     * WHY: State the exact corporate trigger or regulatory justification, statutory filing citation, or management concall guidance.
+     * WHEN: State the exact date and timestamp from the record.
+     * WHERE: State the exact worksheet and cell address.
+     * PROVENANCE: Reference the SHA-256 cryptographic record hash seal confirming tamper-evident provenance.
+   - Zero arithmetic hallucination: all quantitative changes, multiples, and target price deltas must strictly reflect the verified financial model, deterministic engine outputs, and ledger records.`;
 }
 
 export type ChatStreamEvent =
-  | { type: "meta"; modelUsed: string; source: "groq" | "openai" | "openrouter" | "ollama" | "anthropic" | "fallback_synthesis"; visitedUrls: string[] }
+  | { type: "meta"; modelUsed: string; source: "groq" | "openai" | "openrouter" | "ollama" | "anthropic" | "gemini" | "fallback_synthesis"; visitedUrls: string[] }
   | { type: "delta"; text: string }
   | { type: "tool_start"; toolCallId: string; toolName: string; argsSummary: string }
   | { type: "tool_result"; toolCallId: string; toolName: string; summary: string; durationMs: number; status: "success" | "failed" }
