@@ -86,11 +86,14 @@ const TRUST_POINTS = [
   { icon: FileCheck2, label: "SHA-256 hash-chained audit trail" },
 ];
 
-const GITHUB_RELEASES_LATEST = "https://github.com/Pallavikumarimdb/EquiGen/releases/latest";
+const GITHUB_RELEASES_DOWNLOAD =
+  "https://github.com/Pallavikumarimdb/EquiGen/releases/latest/download";
 const WIN_DOWNLOAD_URL =
-  process.env.NEXT_PUBLIC_DESKTOP_WIN_URL || GITHUB_RELEASES_LATEST;
+  process.env.NEXT_PUBLIC_DESKTOP_WIN_URL ||
+  `${GITHUB_RELEASES_DOWNLOAD}/EquiGen-Setup-0.1.0-x64.exe`;
 const MAC_DOWNLOAD_URL =
-  process.env.NEXT_PUBLIC_DESKTOP_MAC_URL || GITHUB_RELEASES_LATEST;
+  process.env.NEXT_PUBLIC_DESKTOP_MAC_URL ||
+  `${GITHUB_RELEASES_DOWNLOAD}/EquiGen-0.1.0-arm64.dmg`;
 
 export default function Landing() {
   return (
