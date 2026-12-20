@@ -531,23 +531,78 @@ export default function Landing() {
             </div>
           </section>
 
-          {/* ── 6. PRICING ────────────────────────────────────────────────── */}
-          <section id="pricing" className="scroll-mt-24">
+          {/* ── 6. FREE BYOK / MCP & UPCOMING CLOUD PRICING ────────────────── */}
+          <section id="pricing" className="scroll-mt-24 space-y-6">
             <div className="text-center mb-6">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-[#E3DFD5] rounded-full text-[10px] font-bold uppercase tracking-wider text-[#6E695E] shadow-2xs mb-3">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                Pricing
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full text-[10px] font-bold uppercase tracking-wider text-emerald-700 shadow-2xs mb-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Free Forever with BYOK &amp; MCP
               </span>
               <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-[#1A1917]">
-                Institutional Equity Research, <span className="text-amber-600">Priced for Every Desk</span>
+                Use EquiGen <span className="text-emerald-600">100% Free Today</span>
               </h2>
-              <p className="text-xs text-[#7A7569] mt-2 font-medium max-w-lg mx-auto leading-relaxed">
-                From solo analysts to boutique desks and asset managers. All plans include linked 3-statement DCF models,
-                live-formula Excel workbooks, and Copilot chat.
+              <p className="text-xs text-[#7A7569] mt-2 font-medium max-w-xl mx-auto leading-relaxed">
+                No credit card, no hosted LLM markup, and no mandatory paid data subscription. Bring your own LLM key
+                (free Groq / local Ollama / OpenAI / Anthropic), connect Claude Desktop or Cursor via MCP, or run the local Desktop app.
               </p>
             </div>
 
-            <PlanGrid mode="marketing" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-6 rounded-2xl bg-[#121110] text-[#F6F4EE] border border-[#262420] shadow-lg flex flex-col justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-wider mb-3">
+                    Available Now · ₹0 / month
+                  </div>
+                  <h3 className="text-lg font-extrabold text-white">Free BYOK &amp; Local Desktop</h3>
+                  <p className="text-xs text-[#B5B0A5] mt-1.5 leading-relaxed">
+                    Full 3-statement DCF/SOTP models, live-formula Excel workbooks, local PGlite storage, and statutory BSE/NSE/Yahoo feeds—powered by your own keys.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Link
+                    href="/signup"
+                    className="px-4 py-2 rounded-xl bg-white text-[#1A1917] text-xs font-extrabold hover:bg-[#FAF8F5] transition-colors"
+                  >
+                    Start Free on Web
+                  </Link>
+                  <a
+                    href="#desktop-download"
+                    className="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-xs font-bold hover:bg-white/15 transition-colors"
+                  >
+                    Download Desktop App
+                  </a>
+                </div>
+              </div>
+
+              <div className="p-6 rounded-2xl bg-white border border-[#E3DFD5] shadow-xs flex flex-col justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold uppercase tracking-wider mb-3">
+                    Zero LLM Keys Needed · 17 MCP Tools
+                  </div>
+                  <h3 className="text-lg font-extrabold text-[#1A1917]">Connect Claude Desktop, Cursor &amp; Windsurf</h3>
+                  <p className="text-xs text-[#59554A] mt-1.5 leading-relaxed">
+                    Already use Claude or Cursor? Connect EquiGen as an MCP server (<code className="font-mono text-[#1A1917]">/api/mcp</code>) so your existing AI client drives our deterministic valuation, Excel, and SEBI tools directly.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Link
+                    href="/docs/api"
+                    className="px-4 py-2 rounded-xl bg-[#1A1917] text-white text-xs font-bold hover:bg-[#2E2C29] transition-colors"
+                  >
+                    View MCP Setup &amp; API Docs
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4">
+              <div className="text-center mb-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#7A7569]">
+                  Upcoming Managed Cloud Tiers (Hosted LLM + Institutional Financial Datasets — Coming Soon)
+                </span>
+              </div>
+              <PlanGrid mode="marketing" />
+            </div>
           </section>
 
           {/* ── 7. TRUST STRIP & MVP DISCLAIMER ───────────────────────────── */}

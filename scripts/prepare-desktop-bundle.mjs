@@ -26,6 +26,12 @@ if (fs.existsSync(path.join(standaloneDir, "server.js"))) {
   if (fs.existsSync(staticSrc)) {
     fs.cpSync(staticSrc, staticDest, { recursive: true });
   }
+
+  // Prune Linux-Lambda-only or type-only packages if traced into standalone
+  const nmDir = path.join(bundleDir, "node_modules");
+  for (const rel of ["@sparticuz", "@types", "prisma", "@prisma/engines", "@prisma/studio-core", "@prisma/dev"]) {
+    fs.rmSync(path.join(nmDir, rel), { recursive: true, force: true });
+  }
 } else {
   console.log(
     "[prepare-desktop-bundle] Using standard .next build + pnpm prod deploy (symlink-free)...",

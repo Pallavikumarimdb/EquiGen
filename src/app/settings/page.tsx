@@ -18,6 +18,8 @@ import {
   Cpu,
   BarChart3,
   Sparkles,
+  Terminal,
+  Copy,
 } from "lucide-react";
 
 interface UserProfile {
@@ -30,7 +32,7 @@ interface UserProfile {
   orgId?: string;
 }
 
-type SettingsTab = "profile" | "keys" | "compliance";
+type SettingsTab = "profile" | "keys" | "mcp" | "compliance";
 
 export default function UserSettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("keys");
@@ -76,7 +78,7 @@ export default function UserSettingsPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam === "profile" || tabParam === "keys" || tabParam === "compliance") {
+      if (tabParam === "profile" || tabParam === "keys" || tabParam === "mcp" || tabParam === "compliance") {
         setActiveTab(tabParam);
       }
     }
@@ -251,11 +253,11 @@ export default function UserSettingsPage() {
 
   const userInitials = user?.name
     ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2)
     : "AN";
 
   return (
@@ -343,6 +345,7 @@ export default function UserSettingsPage() {
           <div className="space-y-1">
             {[
               { id: "keys" as const, label: "AI Providers & API Keys", desc: "LLMs, Groq, Ollama & BYOK", icon: Key },
+              { id: "mcp" as const, label: "MCP Client Setup", desc: "Claude Desktop, Cursor & Windsurf", icon: Terminal },
               { id: "profile" as const, label: "Profile & SEBI Reg", desc: "Analyst credentials & name", icon: User },
               { id: "compliance" as const, label: "Statutory Disclosures", desc: "SEBI warning & rating scale", icon: Shield },
             ].map((item) => {
@@ -352,11 +355,10 @@ export default function UserSettingsPage() {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-[#1A1917] text-white shadow-xs font-bold"
-                      : "bg-white/60 hover:bg-white text-[#59554A] hover:text-[#1A1917] border border-[#E3DFD5]/70 hover:border-[#E3DFD5]"
-                  }`}
+                  className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition-all cursor-pointer ${isActive
+                    ? "bg-[#1A1917] text-white shadow-xs font-bold"
+                    : "bg-white/60 hover:bg-white text-[#59554A] hover:text-[#1A1917] border border-[#E3DFD5]/70 hover:border-[#E3DFD5]"
+                    }`}
                 >
                   <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-amber-400" : "text-[#7A7569]"}`} />
                   <div className="min-w-0 flex-1">
@@ -628,7 +630,107 @@ export default function UserSettingsPage() {
             </div>
           )}
 
-          {/* TAB 2: User Profile & Credentials */}
+          {/* TAB 2: MCP Client Setup */}
+          {activeTab === "mcp" && (
+            <div className="space-y-6">
+              <div className="border-b border-[#E3DFD5] pb-4">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-2">
+                  <Terminal className="w-3.5 h-3.5" />
+                  <span>17 Deterministic MCP Tools</span>
+                </div>
+                <h2 className="text-lg font-extrabold text-[#1A1917] tracking-tight">
+                  Connect Claude Desktop, Cursor, or Windsurf via MCP
+                </h2>
+                <p className="text-xs text-[#59554A] mt-1 leading-relaxed">
+                  Use EquiGen&apos;s deterministic DCF/SOTP models, workbook diffs, audit trail, and SEBI compliance tools directly inside your AI client—even without configuring LLM keys in EquiGen.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-2">
+                <div className="text-xs font-bold text-[#1A1917]">1. Streamable HTTP MCP Endpoint</div>
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-[#E0DCD3] font-mono text-xs text-[#1A1917]">
+                  <span className="truncate">
+                    {typeof window !== "undefined" ? `${window.location.origin}/api/mcp` : "http://127.0.0.1:3000/api/mcp"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = typeof window !== "undefined" ? `${window.location.origin}/api/mcp` : "http://127.0.0.1:3000/api/mcp";
+                      navigator.clipboard?.writeText(url);
+                      setSaveSuccess("Copied MCP endpoint URL.");
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#1A1917] text-white text-[10px] font-bold cursor-pointer shrink-0"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-[#7A7569]">
+                  On the Desktop app, local loopback requests from <code className="font-mono">127.0.0.1</code> work directly. For remote web instances, create an <code className="font-mono">eq_...</code> key in{" "}
+                  <Link href="/settings/organization" className="underline font-semibold text-[#1A1917]">
+                    Organization API Keys
+                  </Link>
+                  .
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#121110] text-[#F6F4EE] border border-[#262420] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white">2. Claude Desktop / Cursor Config (`mcpServers`)</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const origin = typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:3000";
+                      const snippet = JSON.stringify(
+                        {
+                          mcpServers: {
+                            equigen: {
+                              url: `${origin}/api/mcp`,
+                              headers: {
+                                "x-api-key": "eq_your_org_api_key_optional_on_local_desktop",
+                              },
+                            },
+                          },
+                        },
+                        null,
+                        2,
+                      );
+                      navigator.clipboard?.writeText(snippet);
+                      setSaveSuccess("Copied MCP client JSON configuration.");
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copy JSON</span>
+                  </button>
+                </div>
+                <pre className="text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed">
+                  {`{
+  "mcpServers": {
+    "equigen": {
+      "url": "${typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:3000"}/api/mcp",
+      "headers": {
+        "x-api-key": "eq_your_org_api_key_optional_on_local_desktop"
+      }
+    }
+  }
+}`}
+                </pre>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-1.5">
+                <div className="text-xs font-bold text-[#1A1917]">3. Stdio Bridge (For Stdio-Only MCP Clients)</div>
+                <p className="text-[11px] text-[#59554A] leading-relaxed">
+                  If your client only supports local stdio commands, point it at{" "}
+                  <code className="font-mono text-[#1A1917]">node scripts/equigen-mcp-stdio.mjs</code> with{" "}
+                  <code className="font-mono text-[#1A1917]">EQUIGEN_MCP_URL</code> and optional{" "}
+                  <code className="font-mono text-[#1A1917]">EQUIGEN_API_KEY</code>.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: User Profile & Credentials */}
           {activeTab === "profile" && (
             <div className="space-y-6">
               <div className="border-b border-[#E3DFD5] pb-4">

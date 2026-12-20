@@ -63,6 +63,7 @@ jobs:
       - name: Build Next.js for Desktop (BYOK-only, no API keys)
         env:
           NEXT_PUBLIC_EQUIGEN_RUNTIME: desktop
+          NEXT_STANDALONE: "1"
         run: pnpm run build
 
       - name: Prepare Desktop bundle
