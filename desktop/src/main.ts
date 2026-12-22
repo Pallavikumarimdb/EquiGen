@@ -66,6 +66,43 @@ async function waitForHealth(
   );
 }
 
+async function resolveBundleRoot(userDataDir: string): Promise<string> {
+  const archivePath = path.join(process.resourcesPath, "app-bundle.zip");
+  if (fs.existsSync(archivePath)) {
+    const runtimeBase = path.join(userDataDir, "runtime");
+    const extractedRoot = path.join(runtimeBase, `app-bundle-${app.getVersion()}`);
+    const readyMarker = path.join(extractedRoot, ".ready");
+
+    if (!fs.existsSync(readyMarker)) {
+      fs.rmSync(extractedRoot, { recursive: true, force: true });
+      fs.mkdirSync(extractedRoot, { recursive: true });
+      await new Promise<void>((resolve, reject) => {
+        const cmd = process.platform === "win32" ? "tar" : "unzip";
+        const args =
+          process.platform === "win32"
+            ? ["-xf", archivePath, "-C", extractedRoot]
+            : ["-q", archivePath, "-d", extractedRoot];
+        const proc = spawn(cmd, args, {
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let extractErr = "";
+        proc.stderr?.on("data", (c) => {
+          extractErr += String(c);
+        });
+        proc.on("error", reject);
+        proc.on("exit", (code) => {
+          if (code === 0) resolve();
+          else reject(new Error(`Failed to extract desktop runtime (${cmd} code=${code}): ${extractErr}`));
+        });
+      });
+      fs.writeFileSync(readyMarker, new Date().toISOString());
+    }
+    return extractedRoot;
+  }
+
+  return path.join(process.resourcesPath, "app-bundle");
+}
+
 async function startLocalNextServer(userDataDir: string): Promise<string> {
   if (process.env.EQUIGEN_DESKTOP_DEV === "1") {
     const devUrl = process.env.EQUIGEN_DEV_URL || "http://127.0.0.1:3000";
@@ -73,7 +110,7 @@ async function startLocalNextServer(userDataDir: string): Promise<string> {
     return devUrl;
   }
 
-  const bundleRoot = path.join(process.resourcesPath, "app-bundle");
+  const bundleRoot = await resolveBundleRoot(userDataDir);
   const standaloneEntry = path.join(bundleRoot, "server.js");
   const nextBinEntry = path.join(bundleRoot, "node_modules", "next", "dist", "bin", "next");
 

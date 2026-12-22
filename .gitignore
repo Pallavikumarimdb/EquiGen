@@ -59,5 +59,7 @@ next-env.d.ts
 dist/
 **/dist/
 desktop/app-bundle/
+desktop/app-bundle.zip
+desktop/app-bundle.tar.gz
 desktop/release/
 .desktop-dev-data/

@@ -17,6 +17,21 @@ if (!fs.existsSync(nextDir)) {
 fs.rmSync(bundleDir, { recursive: true, force: true });
 fs.mkdirSync(bundleDir, { recursive: true });
 
+function findRootDotPrisma(rootDir) {
+  const direct = path.join(rootDir, "node_modules", ".prisma");
+  if (fs.existsSync(direct)) return direct;
+  const pnpmDir = path.join(rootDir, "node_modules", ".pnpm");
+  if (fs.existsSync(pnpmDir)) {
+    for (const entry of fs.readdirSync(pnpmDir)) {
+      if (entry.startsWith("@prisma+client")) {
+        const candidate = path.join(pnpmDir, entry, "node_modules", ".prisma");
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    }
+  }
+  return null;
+}
+
 function hoistDotPnpm(nmDir) {
   const dotPnpm = path.join(nmDir, ".pnpm");
   if (!fs.existsSync(dotPnpm)) return;
@@ -96,8 +111,8 @@ if (fs.existsSync(path.join(standaloneDir, "server.js"))) {
   }
 
   // Ensure generated Prisma Client (.prisma) is present in app-bundle/node_modules
-  const rootDotPrisma = path.join(root, "node_modules", ".prisma");
-  if (fs.existsSync(rootDotPrisma)) {
+  const rootDotPrisma = findRootDotPrisma(root);
+  if (rootDotPrisma) {
     fs.cpSync(rootDotPrisma, path.join(bundleDir, "node_modules", ".prisma"), {
       recursive: true,
       dereference: true,
@@ -163,4 +178,25 @@ function stripEnvFiles(dir) {
 }
 stripEnvFiles(bundleDir);
 
+// Also ensure .prisma is present in standalone mode
+const standaloneDotPrisma = findRootDotPrisma(root);
+if (standaloneDotPrisma && !fs.existsSync(path.join(bundleDir, "node_modules", ".prisma"))) {
+  fs.cpSync(standaloneDotPrisma, path.join(bundleDir, "node_modules", ".prisma"), {
+    recursive: true,
+    dereference: true,
+  });
+}
+
 console.log(`[prepare-desktop-bundle] Prepared desktop/app-bundle at ${bundleDir}`);
+
+// Pack app-bundle into a single .zip archive so Windows NSIS installs 1 file (~10s)
+// instead of 40,000+ loose files (~8-10m), and avoids tar hardlink permission errors on Windows.
+const archivePath = path.join(root, "desktop", "app-bundle.zip");
+fs.rmSync(archivePath, { force: true });
+console.log("[prepare-desktop-bundle] Creating desktop/app-bundle.zip...");
+if (process.platform === "win32") {
+  execSync(`tar -a -cf "${archivePath}" -C "${bundleDir}" .`, { stdio: "inherit", cwd: root });
+} else {
+  execSync(`zip -r -q "${archivePath}" .`, { stdio: "inherit", cwd: bundleDir });
+}
+console.log(`[prepare-desktop-bundle] Created ${archivePath}`);

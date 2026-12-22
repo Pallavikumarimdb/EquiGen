@@ -69,11 +69,12 @@ jobs:
       - name: Prepare Desktop bundle
         run: pnpm desktop:bundle
 
-      - name: Verify Desktop bundle Next.js resolution
+      - name: Verify Desktop bundle Next.js & Prisma resolution
         shell: bash
         run: |
           cd desktop/app-bundle
-          node -e "require('next'); require.resolve('styled-jsx/package.json'); console.log('Verified Next.js + styled-jsx resolution in app-bundle');"
+          node -e "require('next'); require.resolve('styled-jsx/package.json'); require.resolve('.prisma/client/default'); console.log('Verified Next.js, styled-jsx, and .prisma/client resolution in app-bundle');"
+          test -f ../app-bundle.zip
 
       - name: Verify no .env files in Desktop bundle
         shell: bash
