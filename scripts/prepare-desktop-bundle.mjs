@@ -19,12 +19,20 @@ fs.mkdirSync(bundleDir, { recursive: true });
 
 if (fs.existsSync(path.join(standaloneDir, "server.js"))) {
   console.log("[prepare-desktop-bundle] Using .next/standalone output...");
-  fs.cpSync(standaloneDir, bundleDir, { recursive: true });
+  fs.cpSync(standaloneDir, bundleDir, { recursive: true, dereference: true });
 
   const staticSrc = path.join(nextDir, "static");
   const staticDest = path.join(bundleDir, ".next", "static");
   if (fs.existsSync(staticSrc)) {
     fs.cpSync(staticSrc, staticDest, { recursive: true });
+  }
+
+  // Ensure PGlite WASM/data assets are present even if standalone output file tracing omitted them
+  const pgliteSrc = path.join(root, "node_modules", "@electric-sql", "pglite", "dist");
+  const pgliteDest = path.join(bundleDir, "node_modules", "@electric-sql", "pglite", "dist");
+  if (fs.existsSync(pgliteSrc) && !fs.existsSync(path.join(pgliteDest, "pglite.data"))) {
+    fs.mkdirSync(pgliteDest, { recursive: true });
+    fs.cpSync(pgliteSrc, pgliteDest, { recursive: true, dereference: true });
   }
 
   // Prune Linux-Lambda-only or type-only packages if traced into standalone

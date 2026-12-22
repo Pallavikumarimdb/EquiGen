@@ -31,24 +31,45 @@ async function getFreePort(): Promise<number> {
   return fallback;
 }
 
-async function waitForHealth(baseUrl: string, timeoutMs = 60000): Promise<void> {
+async function waitForHealth(
+  baseUrl: string,
+  getEarlyExitError: () => string | null,
+  timeoutMs = 60000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
+  let lastHealthError: string | null = null;
   while (Date.now() < deadline) {
+    const earlyExit = getEarlyExitError();
+    if (earlyExit) {
+      throw new Error(earlyExit);
+    }
     try {
       const res = await fetch(`${baseUrl}/api/health`);
       if (res.ok) return;
+      try {
+        const body = (await res.json()) as { error?: string };
+        lastHealthError = body?.error
+          ? `Health returned HTTP ${res.status}: ${body.error}`
+          : `Health returned HTTP ${res.status}`;
+      } catch {
+        lastHealthError = `Health returned HTTP ${res.status}`;
+      }
     } catch {
       // Server still booting
     }
     await new Promise((r) => setTimeout(r, 350));
   }
-  throw new Error(`Timed out waiting for EquiGen local server at ${baseUrl}`);
+  throw new Error(
+    lastHealthError
+      ? `Timed out waiting for EquiGen local server at ${baseUrl} (${lastHealthError})`
+      : `Timed out waiting for EquiGen local server at ${baseUrl}`,
+  );
 }
 
 async function startLocalNextServer(userDataDir: string): Promise<string> {
   if (process.env.EQUIGEN_DESKTOP_DEV === "1") {
     const devUrl = process.env.EQUIGEN_DEV_URL || "http://127.0.0.1:3000";
-    await waitForHealth(devUrl);
+    await waitForHealth(devUrl, () => null);
     return devUrl;
   }
 
@@ -85,6 +106,26 @@ async function startLocalNextServer(userDataDir: string): Promise<string> {
     INTERNAL_API_SECRET: secrets.INTERNAL_API_SECRET,
   };
 
+  const logPath = path.join(userDataDir, "desktop-server.log");
+  const serverLogs: string[] = [];
+  let exitedError: string | null = null;
+
+  const appendLog = (line: string) => {
+    serverLogs.push(line);
+    if (serverLogs.length > 40) serverLogs.shift();
+    try {
+      fs.appendFileSync(logPath, `${line}\n`);
+    } catch {
+      // ignore log write failures
+    }
+  };
+
+  try {
+    fs.writeFileSync(logPath, `[desktop] Starting local server on port ${port}\n`);
+  } catch {
+    // ignore
+  }
+
   nextServerProcess = spawn(process.execPath, spawnArgs, {
     cwd: bundleRoot,
     env,
@@ -92,18 +133,35 @@ async function startLocalNextServer(userDataDir: string): Promise<string> {
   });
 
   nextServerProcess.stdout?.on("data", (chunk) => {
-    console.log(`[next-server] ${String(chunk).trimEnd()}`);
+    const text = String(chunk).trimEnd();
+    console.log(`[next-server] ${text}`);
+    appendLog(`[out] ${text}`);
   });
   nextServerProcess.stderr?.on("data", (chunk) => {
-    console.error(`[next-server] ${String(chunk).trimEnd()}`);
+    const text = String(chunk).trimEnd();
+    console.error(`[next-server] ${text}`);
+    appendLog(`[err] ${text}`);
   });
-  nextServerProcess.on("exit", (code) => {
-    console.log(`[next-server] exited with code ${code}`);
+  nextServerProcess.on("exit", (code, signal) => {
+    console.log(`[next-server] exited with code ${code} signal ${signal}`);
+    appendLog(`[exit] code=${code} signal=${signal}`);
+    const tail = serverLogs.slice(-12).join("\n");
+    exitedError = `Local server exited early (code=${code ?? "null"}).\nLog: ${logPath}\n\n${tail}`;
     nextServerProcess = null;
   });
 
   const baseUrl = `http://127.0.0.1:${port}`;
-  await waitForHealth(baseUrl);
+  try {
+    await waitForHealth(baseUrl, () => exitedError);
+  } catch (err) {
+    const tail = serverLogs.slice(-12).join("\n");
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      tail && !msg.includes(logPath)
+        ? `${msg}\n\nLog: ${logPath}\n${tail}`
+        : msg,
+    );
+  }
   return baseUrl;
 }
 
