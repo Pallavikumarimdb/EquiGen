@@ -17,9 +17,45 @@ if (!fs.existsSync(nextDir)) {
 fs.rmSync(bundleDir, { recursive: true, force: true });
 fs.mkdirSync(bundleDir, { recursive: true });
 
+function hoistDotPnpm(nmDir) {
+  const dotPnpm = path.join(nmDir, ".pnpm");
+  if (!fs.existsSync(dotPnpm)) return;
+  for (const storeEntry of fs.readdirSync(dotPnpm, { withFileTypes: true })) {
+    if (!storeEntry.isDirectory()) continue;
+    const innerNm = path.join(dotPnpm, storeEntry.name, "node_modules");
+    if (!fs.existsSync(innerNm)) continue;
+    for (const pkg of fs.readdirSync(innerNm, { withFileTypes: true })) {
+      if (pkg.name.startsWith("@")) {
+        const scopeSrc = path.join(innerNm, pkg.name);
+        const scopeDest = path.join(nmDir, pkg.name);
+        fs.mkdirSync(scopeDest, { recursive: true });
+        for (const sub of fs.readdirSync(scopeSrc, { withFileTypes: true })) {
+          const destPkg = path.join(scopeDest, sub.name);
+          if (!fs.existsSync(destPkg)) {
+            fs.cpSync(path.join(scopeSrc, sub.name), destPkg, {
+              recursive: true,
+              dereference: true,
+            });
+          }
+        }
+      } else {
+        const destPkg = path.join(nmDir, pkg.name);
+        if (!fs.existsSync(destPkg)) {
+          fs.cpSync(path.join(innerNm, pkg.name), destPkg, {
+            recursive: true,
+            dereference: true,
+          });
+        }
+      }
+    }
+  }
+  fs.rmSync(dotPnpm, { recursive: true, force: true });
+}
+
 if (fs.existsSync(path.join(standaloneDir, "server.js"))) {
   console.log("[prepare-desktop-bundle] Using .next/standalone output...");
   fs.cpSync(standaloneDir, bundleDir, { recursive: true, dereference: true });
+  hoistDotPnpm(path.join(bundleDir, "node_modules"));
 
   const staticSrc = path.join(nextDir, "static");
   const staticDest = path.join(bundleDir, ".next", "static");
