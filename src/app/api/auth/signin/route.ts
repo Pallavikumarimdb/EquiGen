@@ -3,6 +3,8 @@ import { ensureDesktopDatabaseReady, prisma } from "@/lib/db";
 import { signJWT } from "@/lib/utils/jwt";
 import { comparePassword } from "@/lib/utils/password";
 import { rateLimit } from "@/lib/utils/rate-limit";
+import { isDesktopRuntime } from "@/lib/runtime";
+import { authenticateWithCloud, syncCloudIdentityToLocalDb } from "@/lib/auth/cloud-auth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -36,6 +38,55 @@ export async function POST(req: NextRequest) {
         { message: "Too many sign-in attempts for this account. Try again later." },
         { status: 429, headers: { "Retry-After": String(Math.ceil(perAccount.retryAfterMs / 1000)) } }
       );
+    }
+
+    // 0. Desktop runtime: authenticate against centralized cloud DB first so
+    //    accounts work seamlessly across Web & Desktop (financial data stays local).
+    if (isDesktopRuntime()) {
+      const cloudRes = await authenticateWithCloud("/api/auth/signin", {
+        email: cleanEmail,
+        password,
+      });
+
+      if (cloudRes.ok) {
+        const localUser = await syncCloudIdentityToLocalDb(cloudRes.user, password);
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        const token = await signJWT(
+          {
+            userId: localUser.id,
+            orgId: localUser.orgId || cloudRes.user.orgId,
+            email: localUser.email,
+            role: localUser.role,
+            name: localUser.name,
+            sebiRegNo: localUser.sebiRegNo ?? null,
+          },
+          expiresAt
+        );
+        const response = NextResponse.json({
+          message: "Signed in successfully.",
+          user: {
+            id: localUser.id,
+            name: localUser.name,
+            email: localUser.email,
+            role: localUser.role,
+            orgName: localUser.org?.name || cloudRes.user.orgName,
+            sebiRegNo: localUser.sebiRegNo,
+          },
+        });
+        response.cookies.set("session_token", token, {
+          httpOnly: true,
+          secure: false,
+          sameSite: "lax",
+          expires: expiresAt,
+          path: "/",
+        });
+        return response;
+      }
+
+      if (!cloudRes.offline) {
+        return NextResponse.json({ message: cloudRes.message }, { status: cloudRes.status });
+      }
+      // If offline, fall through to cached local PGlite user verification below.
     }
 
     // 1. Fetch user by email

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureDesktopDatabaseReady, prisma } from "@/lib/db";
 import { signJWT } from "@/lib/utils/jwt";
 import { hashPassword } from "@/lib/utils/password";
+import { isDesktopRuntime } from "@/lib/runtime";
+import { authenticateWithCloud, syncCloudIdentityToLocalDb } from "@/lib/auth/cloud-auth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -54,6 +56,57 @@ export async function POST(req: NextRequest) {
         { message: "Invalid role specified. Valid roles: analyst, reviewer." },
         { status: 400 }
       );
+    }
+
+    // 0. Desktop runtime: register account on centralized cloud DB (financial data stays local).
+    if (isDesktopRuntime()) {
+      const cloudRes = await authenticateWithCloud("/api/auth/signup", {
+        name: cleanName,
+        email: cleanEmail,
+        password,
+        role: requestedRole,
+        orgName: cleanOrgName,
+        sebiRegNo,
+      });
+
+      if (!cloudRes.ok) {
+        return NextResponse.json(
+          { message: cloudRes.offline ? "Internet connection required to create an EquiGen account." : cloudRes.message },
+          { status: cloudRes.status },
+        );
+      }
+
+      const localUser = await syncCloudIdentityToLocalDb(cloudRes.user, password);
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const token = await signJWT(
+        {
+          userId: localUser.id,
+          orgId: localUser.orgId || cloudRes.user.orgId,
+          email: localUser.email,
+          role: localUser.role,
+          name: localUser.name,
+          sebiRegNo: localUser.sebiRegNo ?? null,
+        },
+        expiresAt
+      );
+      const response = NextResponse.json({
+        message: "Account created successfully.",
+        user: {
+          id: localUser.id,
+          name: localUser.name,
+          email: localUser.email,
+          role: localUser.role,
+          orgName: localUser.org?.name || cloudRes.user.orgName,
+        },
+      });
+      response.cookies.set("session_token", token, {
+        httpOnly: true,
+        secure: false,
+        sameSite: "lax",
+        expires: expiresAt,
+        path: "/",
+      });
+      return response;
     }
 
     // 1. Verify if user already exists

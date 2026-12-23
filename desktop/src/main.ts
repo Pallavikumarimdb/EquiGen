@@ -136,6 +136,7 @@ async function startLocalNextServer(userDataDir: string): Promise<string> {
     HOSTNAME: "127.0.0.1",
     EQUIGEN_RUNTIME: "desktop",
     NEXT_PUBLIC_EQUIGEN_RUNTIME: "desktop",
+    EQUIGEN_DESKTOP_VERSION: app.getVersion(),
     EQUIGEN_DATA_DIR: userDataDir,
     EQUIGEN_RESOURCES_DIR: bundleRoot,
     ENCRYPTION_KEY: secrets.ENCRYPTION_KEY,

@@ -670,6 +670,59 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       }
     }
 
+    // Check if any LLM provider key is configured before dispatching an autonomous agent run.
+    // Without an LLM key, add the company directly to the Workspace financial model (no stuck 17% agent).
+    let hasConfiguredLlmKey = true;
+    try {
+      const keysRes = await fetch("/api/settings/keys?all=1");
+      if (keysRes.ok) {
+        const keysData = await keysRes.json();
+        const providers = keysData.providers || {};
+        hasConfiguredLlmKey = ["groq", "openrouter", "openai", "anthropic", "gemini", "ollama"].some(
+          (p) => Boolean(providers[p]?.configured)
+        );
+      }
+    } catch {
+      // Ignore check failure and proceed normally
+    }
+
+    if (!hasConfiguredLlmKey) {
+      const workspaceItemId = `ws_${derivedTicker.toLowerCase()}_${Date.now()}`;
+      const workspaceItem: DashboardHistoryItem = {
+        id: workspaceItemId,
+        companyName: compName,
+        fileName: reportFileName,
+        createdAt: new Date().toISOString(),
+        reportData: {
+          company: { name: compName, ticker: derivedTicker, exchange: preferredExchange || "NSE" },
+          sourceType: "manual",
+          fileName: reportFileName,
+          status: "draft",
+        } as unknown as EquityResearchData,
+        reportPdfBase64: null,
+        status: "draft",
+        sourceType: "manual",
+      };
+
+      setHistory((prev) => [workspaceItem, ...prev.filter((h) => h.id !== workspaceItemId)]);
+      setActiveReportId(workspaceItemId);
+      setActiveSessionId(`ws_${derivedTicker.toLowerCase()}`);
+      setCompanyName(compName);
+      setActiveTicker(derivedTicker);
+      setReportData(null);
+      setReportPdfBase64(null);
+      setActiveReportStatus("draft");
+      setActiveViewMode("workspace");
+      syncUrl(workspaceItemId, "workspace");
+
+      fetch(`/api/workspace/${encodeURIComponent(derivedTicker)}`).catch(() => {});
+      showToast(
+        `Added ${compName} to Workspace (no LLM key configured — opened financial model without running agent)`,
+        "info"
+      );
+      return;
+    }
+
     const prevActiveReportId = activeReportId;
     const prevActiveSessionId = activeSessionId;
     const prevCompanyName = companyName;

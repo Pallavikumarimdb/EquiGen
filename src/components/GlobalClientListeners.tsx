@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { ByokSetupBanner } from "./ByokSetupBanner";
+import { DesktopUpdateBanner } from "./DesktopUpdateBanner";
 
 /**
  * Global client listener to prevent default browser behavior for accidental file drops.
@@ -100,6 +101,7 @@ export function GlobalClientListeners() {
           EquiGen
         </div>
       )}
+      <DesktopUpdateBanner />
       <ByokSetupBanner />
     </>
   );
