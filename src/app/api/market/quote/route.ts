@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { fetchNseLiveQuote } from "@/lib/ai/tools/nse-quote-tool";
 import { fetchBseCompanyFinancials } from "@/lib/ai/tools/bse-financial-data-tool";
 import { fetchYahooFinancials } from "@/lib/ai/tools/yahoo-financials-tool";
+import { fetchQuoteWithActiveProvider } from "@/lib/market-data/provider-registry";
 import {
   getCachedOrFetchQuote,
   getMarketTtls,
@@ -16,7 +17,23 @@ export type QuoteItem = CachedQuote;
 /**
  * Resolves a live quote preferring direct official Indian exchange endpoints (NSE & BSE).
  */
-async function resolveLiveQuote(cleanTicker: string, preferredExchange?: "NSE" | "BSE"): Promise<QuoteItem> {
+async function resolveLiveQuote(
+  cleanTicker: string,
+  preferredExchange?: "NSE" | "BSE",
+  orgId?: string | null,
+): Promise<QuoteItem> {
+  // 0. If the tenant configured a BYOK Financial Data Provider, try it first
+  if (orgId) {
+    const byokQuote = await fetchQuoteWithActiveProvider({
+      orgId,
+      ticker: cleanTicker,
+      preferredExchange,
+    });
+    if (byokQuote) {
+      return byokQuote;
+    }
+  }
+
   // 1. Direct Official NSE India API (Primary for Indian Large & Mid-caps)
   if (preferredExchange !== "BSE") {
     try {
@@ -118,6 +135,7 @@ export async function GET(req: NextRequest) {
     const rawExchange = searchParams.get("exchange") || searchParams.get("preferredExchange");
     const exchange = rawExchange === "BSE" || rawExchange === "NSE" ? rawExchange : undefined;
     const forceRefresh = searchParams.get("refresh") === "true";
+    const orgId = req.headers.get("x-org-id");
 
     const { cacheControlHeader } = getMarketTtls();
 
@@ -132,7 +150,7 @@ export async function GET(req: NextRequest) {
     if (tickerList.length === 1 && !searchParams.get("tickers")) {
       const cleanTicker = tickerList[0];
       const quote = await getCachedOrFetchQuote(cleanTicker, exchange, () =>
-        resolveLiveQuote(cleanTicker, exchange)
+        resolveLiveQuote(cleanTicker, exchange, orgId)
       );
 
       return NextResponse.json(quote, {
@@ -146,7 +164,7 @@ export async function GET(req: NextRequest) {
     // Batch tickers path: uses request coalescing and cache for each ticker
     const quoteResults = await Promise.allSettled(
       tickerList.map((t: string) =>
-        getCachedOrFetchQuote(t, exchange, () => resolveLiveQuote(t, exchange))
+        getCachedOrFetchQuote(t, exchange, () => resolveLiveQuote(t, exchange, orgId))
       )
     );
 

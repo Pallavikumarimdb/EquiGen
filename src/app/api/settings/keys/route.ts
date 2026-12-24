@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDecryptedApiKey, saveEncryptedApiKey } from "@/lib/utils/api-keys";
 import { isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
-import { ALLOWED_BYOK_PROVIDERS } from "@/lib/byok/providers";
+import { ALLOWED_BYOK_PROVIDERS, FINANCIAL_DATASET_PROVIDERS } from "@/lib/byok/providers";
+import { ACTIVE_DATA_SOURCE_KEY, getOrgActiveDataSource } from "@/lib/market-data/provider-registry";
 
 /**
  * GET /api/settings/keys?provider=groq
@@ -39,7 +40,8 @@ export async function GET(req: NextRequest) {
         ["groq", "openai", "anthropic", "gemini", "openrouter", "ollama"].some(
           (id) => configured[id],
         );
-      return NextResponse.json({ configured, hasAnyLlm }, { status: 200 });
+      const activeDataSource = await getOrgActiveDataSource(orgId);
+      return NextResponse.json({ configured, hasAnyLlm, activeDataSource }, { status: 200 });
     }
 
     const provider = searchParams.get("provider");
@@ -82,7 +84,22 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { provider, apiKey } = body;
+    const { provider, apiKey, setActive } = body;
+
+    if (provider === ACTIVE_DATA_SOURCE_KEY) {
+      const validIds = new Set(FINANCIAL_DATASET_PROVIDERS.map((p) => p.id));
+      if (!apiKey || !validIds.has(String(apiKey))) {
+        return NextResponse.json(
+          { message: `Invalid data source. Allowed: ${Array.from(validIds).join(", ")}` },
+          { status: 400 },
+        );
+      }
+      await saveEncryptedApiKey(session.orgId, ACTIVE_DATA_SOURCE_KEY, String(apiKey));
+      return NextResponse.json(
+        { message: `Active financial data source set to ${apiKey}.`, activeDataSource: apiKey },
+        { status: 200 },
+      );
+    }
 
     if (!provider || !ALLOWED_BYOK_PROVIDERS.includes(provider)) {
       return NextResponse.json(
@@ -92,6 +109,9 @@ export async function POST(req: NextRequest) {
     }
 
     await saveEncryptedApiKey(session.orgId, provider, apiKey || "");
+    if (setActive && FINANCIAL_DATASET_PROVIDERS.some((p) => p.id === provider)) {
+      await saveEncryptedApiKey(session.orgId, ACTIVE_DATA_SOURCE_KEY, provider);
+    }
 
     return NextResponse.json(
       {

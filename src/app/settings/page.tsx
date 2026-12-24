@@ -20,7 +20,9 @@ import {
   Sparkles,
   Terminal,
   Copy,
+  Database,
 } from "lucide-react";
+import { FINANCIAL_DATASET_PROVIDERS } from "@/lib/byok/providers";
 
 interface UserProfile {
   id: string;
@@ -51,6 +53,12 @@ export default function UserSettingsPage() {
   const [newMcpKeyName, setNewMcpKeyName] = useState("Claude / Cursor MCP");
   const [creatingMcpKey, setCreatingMcpKey] = useState(false);
   const [createdMcpKey, setCreatedMcpKey] = useState<string | null>(null);
+
+  // Financial Data Source Switcher State
+  const [activeDataSource, setActiveDataSource] = useState("gov_official");
+  const [selectedDataSource, setSelectedDataSource] = useState("gov_official");
+  const [datasetKeyInput, setDatasetKeyInput] = useState("");
+  const [savingDataset, setSavingDataset] = useState(false);
 
   // AI Provider & Keys State
   const [defaultProvider, setDefaultProvider] = useState("groq");
@@ -127,19 +135,19 @@ export default function UserSettingsPage() {
   };
 
   const fetchKeysStatus = async () => {
-    const providers = ["groq", "openrouter", "openai", "anthropic", "ollama"];
     const configuredMap: Record<string, boolean> = {};
-
-    for (const p of providers) {
-      try {
-        const res = await fetch(`/api/settings/keys?provider=${p}`);
-        if (res.ok) {
-          const data = await res.json();
-          configuredMap[p] = !!data.configured;
+    try {
+      const res = await fetch("/api/settings/keys?all=1");
+      if (res.ok) {
+        const data = await res.json();
+        Object.assign(configuredMap, data.configured || {});
+        if (typeof data.activeDataSource === "string") {
+          setActiveDataSource(data.activeDataSource);
+          setSelectedDataSource(data.activeDataSource);
         }
-      } catch {
-        configuredMap[p] = false;
       }
+    } catch {
+      // ignore
     }
     setKeysConfigured(configuredMap);
 
@@ -637,6 +645,130 @@ export default function UserSettingsPage() {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* Financial Data Source (1-Click Switcher) */}
+              <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E3DFD5] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Database className="w-4 h-4 text-emerald-600" />
+                    <div>
+                      <div className="text-sm font-extrabold text-[#1A1917]">
+                        Financial Data Source (BYOK)
+                      </div>
+                      <div className="text-[11px] text-[#7A7569]">
+                        Switch between free official BSE/NSE feeds or your own market data API key in one click.
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
+                    Active: {FINANCIAL_DATASET_PROVIDERS.find((p) => p.id === activeDataSource)?.label || activeDataSource}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-[#1A1917] block mb-1.5">
+                      Choose Data Provider
+                    </label>
+                    <select
+                      value={selectedDataSource}
+                      onChange={(e) => {
+                        setSelectedDataSource(e.target.value);
+                        setDatasetKeyInput("");
+                      }}
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs font-semibold text-[#1A1917] focus:outline-none focus:border-[#1A1917]"
+                    >
+                      {FINANCIAL_DATASET_PROVIDERS.map((dp) => (
+                        <option key={dp.id} value={dp.id}>
+                          {dp.label} {keysConfigured[dp.id] ? "✓ (Key saved)" : dp.optionalKey ? "(Free Default)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {(() => {
+                    const meta = FINANCIAL_DATASET_PROVIDERS.find((p) => p.id === selectedDataSource);
+                    if (!meta) return null;
+                    return (
+                      <div className="space-y-2.5">
+                        <p className="text-[11px] text-[#59554A]">{meta.helperText}</p>
+                        {(!meta.optionalKey || selectedDataSource !== "gov_official") && (
+                          <input
+                            type="password"
+                            value={datasetKeyInput}
+                            onChange={(e) => setDatasetKeyInput(e.target.value)}
+                            placeholder={
+                              keysConfigured[selectedDataSource]
+                                ? "•••••••••••••••• (key already saved — paste to replace)"
+                                : meta.placeholder
+                            }
+                            className="w-full px-3.5 py-2.5 bg-white border border-[#E0DCD3] rounded-xl text-xs font-mono text-[#1A1917] placeholder-[#9C978B] focus:outline-none focus:border-[#1A1917]"
+                          />
+                        )}
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <a
+                            href={meta.docsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-semibold text-[#59554A] hover:text-[#1A1917] underline"
+                          >
+                            Get {meta.label} key ↗
+                          </a>
+                          <button
+                            type="button"
+                            disabled={savingDataset}
+                            onClick={async () => {
+                              setSavingDataset(true);
+                              setSaveError(null);
+                              setSaveSuccess(null);
+                              try {
+                                if (datasetKeyInput.trim()) {
+                                  const saveRes = await fetch("/api/settings/keys", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      provider: selectedDataSource,
+                                      apiKey: datasetKeyInput.trim(),
+                                      setActive: true,
+                                    }),
+                                  });
+                                  const saveData = await saveRes.json().catch(() => ({}));
+                                  if (!saveRes.ok) throw new Error(saveData.message || "Failed to save key");
+                                  setKeysConfigured((prev) => ({ ...prev, [selectedDataSource]: true }));
+                                  setDatasetKeyInput("");
+                                } else {
+                                  if (!meta.optionalKey && !keysConfigured[selectedDataSource]) {
+                                    throw new Error(`Please enter your ${meta.label} API key first.`);
+                                  }
+                                  const actRes = await fetch("/api/settings/keys", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      provider: "active_data_source",
+                                      apiKey: selectedDataSource,
+                                    }),
+                                  });
+                                  const actData = await actRes.json().catch(() => ({}));
+                                  if (!actRes.ok) throw new Error(actData.message || "Failed to switch data source");
+                                }
+                                setActiveDataSource(selectedDataSource);
+                                setSaveSuccess(`Active financial data source set to ${meta.label}.`);
+                              } catch (err: unknown) {
+                                setSaveError(err instanceof Error ? err.message : "Failed to update data source");
+                              } finally {
+                                setSavingDataset(false);
+                              }
+                            }}
+                            className="px-4 py-2 bg-[#1A1917] hover:bg-[#2E2C29] disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                          >
+                            {savingDataset ? "Saving..." : "Save & Use as Data Source"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
             </div>
           )}

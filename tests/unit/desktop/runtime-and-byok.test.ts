@@ -11,6 +11,7 @@ import {
   LLM_PROVIDERS,
 } from "@/lib/byok/providers";
 import { createLangChainChatModel } from "@/lib/ai/langchain-service";
+import { DATA_PROVIDER_ADAPTERS } from "@/lib/market-data/provider-registry";
 
 describe("Runtime & BYOK configuration", () => {
   const prevEnv = { ...process.env };
@@ -53,5 +54,13 @@ describe("Runtime & BYOK configuration", () => {
       apiKey: "test-gemini-placeholder",
     });
     expect(model).toBeDefined();
+  });
+
+  it("registers a runtime adapter for every paid Financial Dataset BYOK provider", () => {
+    const paidDatasets = FINANCIAL_DATASET_PROVIDERS.filter((p) => p.id !== "gov_official");
+    for (const provider of paidDatasets) {
+      expect(DATA_PROVIDER_ADAPTERS[provider.id]).toBeDefined();
+      expect(typeof DATA_PROVIDER_ADAPTERS[provider.id].fetchQuote).toBe("function");
+    }
   });
 });
