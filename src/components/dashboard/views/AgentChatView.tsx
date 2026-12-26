@@ -274,8 +274,8 @@ export function AgentChatView({
   // Live polling and SSE connection for running tasks
   useEffect(() => {
     if (status !== "running" || !effectiveJobId) return;
-    // Don't connect SSE to transient unpersisted client IDs (avoids 403 errors and reconnect churn)
-    if (effectiveJobId.startsWith("plan_")) return;
+    // Don't connect SSE to transient unpersisted or workspace-only client IDs
+    if (effectiveJobId.startsWith("plan_") || effectiveJobId.startsWith("ws_")) return;
 
     let isSubscribed = true;
 
@@ -317,7 +317,7 @@ export function AgentChatView({
     });
 
     eventSource.addEventListener("plan_complete", () => {
-      setLiveStepIndex(6);
+      setLiveStepIndex(7);
       onPlanCompleteRef.current?.(effectiveJobId);
     });
 
@@ -348,7 +348,16 @@ export function AgentChatView({
   }, [status, effectiveJobId, cleanPlanId]);
 
   const getMilestoneStatus = (stepNum: number) => {
-    if (status === "completed" || status === "published" || status === "approved") return "completed";
+    if (
+      status === "completed" ||
+      status === "published" ||
+      status === "approved" ||
+      status === "pending_review" ||
+      status === "under_review" ||
+      status === "changes_requested"
+    ) {
+      return "completed";
+    }
     if (liveStepIndex > stepNum) return "completed";
     if (liveStepIndex === stepNum) {
       if (status === "failed") return "failed";

@@ -77,7 +77,7 @@ export function TrajectoryFeed({ planId, altPlanId, autoScroll = true, onPlanCom
       activeCleanPlanIdRef.current = cleanPlanId;
     }
 
-    if (!cleanPlanId || cleanPlanId === "demo-plan-id") {
+    if (!cleanPlanId || cleanPlanId === "demo-plan-id" || cleanPlanId.startsWith("ws_")) {
       return;
     }
 

@@ -677,10 +677,12 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       const keysRes = await fetch("/api/settings/keys?all=1");
       if (keysRes.ok) {
         const keysData = await keysRes.json();
-        const providers = keysData.providers || {};
-        hasConfiguredLlmKey = ["groq", "openrouter", "openai", "anthropic", "gemini", "ollama"].some(
-          (p) => Boolean(providers[p]?.configured)
-        );
+        const configured = keysData.configured || {};
+        hasConfiguredLlmKey =
+          Boolean(keysData.hasAnyLlm) ||
+          ["groq", "openrouter", "openai", "anthropic", "gemini", "ollama"].some(
+            (p) => Boolean(configured[p])
+          );
       }
     } catch {
       // Ignore check failure and proceed normally
@@ -1370,7 +1372,20 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   };
 
   const handlePlanComplete = (completedJobId?: string) => {
-    void completedJobId;
+    setActiveReportStatus("completed");
+    setHistory((prev) =>
+      prev.map((item) => {
+        const cleanItem = item.id.replace(/^rep_/, "");
+        const cleanDone = (completedJobId || "").replace(/^rep_/, "");
+        if (
+          item.id === activeReportId ||
+          (cleanDone && (cleanItem === cleanDone || item.id === completedJobId))
+        ) {
+          return { ...item, status: "completed" };
+        }
+        return item;
+      })
+    );
     fetchHistory(false);
     showToast("Autonomous research completed! Full research note is ready.", "success");
   };
