@@ -32,9 +32,11 @@ describe("Model Context Protocol (MCP) Server (Week 10: W10-2)", () => {
     expect(res.jsonrpc).toBe("2.0");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const tools = (res.result as any).tools;
-    expect(tools).toHaveLength(19);
+    expect(tools).toHaveLength(21);
     const toolNames = tools.map((t: { name: string }) => t.name);
     expect(toolNames).toContain("valuation_engine");
+    expect(toolNames).toContain("report_update_section");
+    expect(toolNames).toContain("workspace_propose_changes");
     expect(toolNames).toContain("variance_check");
     expect(toolNames).toContain("compliance_check");
     expect(toolNames).toContain("workspace_list_versions");

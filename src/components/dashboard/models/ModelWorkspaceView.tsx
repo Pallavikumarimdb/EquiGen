@@ -306,6 +306,56 @@ export function ModelWorkspaceView({
     if (proposals.length > 0 && proposals[0].citations?.[0]) {
       setSelectedCitation(proposals[0].citations[0]);
     }
+
+    // Hydrate live DB WorkspaceProposal records (from MCP, Swarm, or Copilot)
+    const loadLiveProposals = async () => {
+      try {
+        const res = await fetch(`/api/workspace/${encodeURIComponent(initialTicker)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const dbProposals = Array.isArray(data?.proposals) ? data.proposals : [];
+        if (dbProposals.length > 0) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const mapped: ProposalItem[] = dbProposals.map((p: any) => ({
+            id: p.id,
+            metricName: p.metric || p.title || "Model Driver",
+            targetAddress: p.cellId || "Assumptions!B2",
+            baselineValue: p.oldValue ?? "—",
+            newValue: p.newValue ?? "—",
+            oldValue: p.oldValue ?? "—",
+            deltaLabel: p.delta || `${p.oldValue ?? "—"} → ${p.newValue ?? "—"}`,
+            status: p.status === "approved" ? "accepted" : p.status === "rejected" ? "rejected" : "pending",
+            uncertainty: "Low",
+            origin: p.source === "mcp" ? "MCP Agent" : p.source === "swarm" ? "Research Swarm" : "AI Copilot",
+            rationale: p.reason || "Proposed model driver update",
+            citations: p.citation
+              ? [
+                  {
+                    document: p.citation,
+                    row: p.metric,
+                    excerpt: p.reason || undefined,
+                  },
+                ]
+              : undefined,
+          }));
+          setActiveBranch((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  proposals: [...mapped, ...proposals],
+                }
+              : {
+                  id: "branch_q2_update",
+                  proposals: [...mapped, ...proposals],
+                  combinedImpact: { combinedDeltas: impactDeltas },
+                }
+          );
+        }
+      } catch {
+        // Non-fatal in offline/static mode
+      }
+    };
+    loadLiveProposals();
   }, [initialTicker, initialCompanyName]);
 
   // Handle Proposal Decision (Accept, Reject, Edit)
@@ -335,6 +385,18 @@ export function ModelWorkspaceView({
       proposals: updated,
     });
     setEditingPropId(null);
+
+    // Persist decision for DB-backed WorkspaceProposal records (not static prop_ items)
+    if (!proposalId.startsWith("prop_") && (decision === "accept" || decision === "reject")) {
+      fetch(`/api/workspace/${encodeURIComponent(ticker)}/proposal`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proposalId,
+          status: decision === "accept" ? "approved" : "rejected",
+        }),
+      }).catch(() => {});
+    }
   };
 
   // Bulk actions

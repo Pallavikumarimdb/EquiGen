@@ -803,7 +803,7 @@ export function createWorkspaceChatTools(
   );
 
   const proposeReportUpdatesTool = tool(
-    async ({ title, reason, targetPrice, rating, wacc, terminalGrowth, ebitdaMargin, revenueGrowthRate, executiveSummary }) => {
+    async ({ title, reason, targetPrice, rating, wacc, terminalGrowth, ebitdaMargin, revenueGrowthRate, executiveSummary, addInvestmentRisks, addCatalysts, businessDescription, financialAnalysis, valuationAnalysis, swotUpdates, sectionUpdate }) => {
       const activeTicker = (ctx.liveWorkspace?.ticker || ctx.ticker || "RELIANCE")
         .trim()
         .toUpperCase();
@@ -868,6 +868,62 @@ export function createWorkspaceChatTools(
           after: `${executiveSummary.slice(0, 80)}...`,
         });
       }
+      if (Array.isArray(addInvestmentRisks) && addInvestmentRisks.length > 0) {
+        diffs.push({
+          target: "investmentRisks",
+          label: "Add Downside / Investment Risks",
+          before: `${ctx.reportData?.investmentRisks?.length ?? 0} risk(s)`,
+          after: addInvestmentRisks.join(" | "),
+        });
+      }
+      if (Array.isArray(addCatalysts) && addCatalysts.length > 0) {
+        diffs.push({
+          target: "catalysts",
+          label: "Add Investment Catalysts",
+          before: "Current catalysts",
+          after: addCatalysts.join(" | "),
+        });
+      }
+      if (businessDescription) {
+        diffs.push({
+          target: "businessDescription",
+          label: "Business Description",
+          before: "Current business description",
+          after: `${businessDescription.slice(0, 80)}...`,
+        });
+      }
+      if (financialAnalysis) {
+        diffs.push({
+          target: "financialAnalysis",
+          label: "Financial Analysis",
+          before: "Current financial analysis",
+          after: `${financialAnalysis.slice(0, 80)}...`,
+        });
+      }
+      if (valuationAnalysis) {
+        diffs.push({
+          target: "valuationAnalysis",
+          label: "Valuation Analysis",
+          before: "Current valuation analysis",
+          after: `${valuationAnalysis.slice(0, 80)}...`,
+        });
+      }
+      if (swotUpdates) {
+        diffs.push({
+          target: "swotAnalysis",
+          label: "SWOT Analysis",
+          before: "Current SWOT matrix",
+          after: Object.keys(swotUpdates).join(", "),
+        });
+      }
+      if (sectionUpdate?.key && sectionUpdate.content) {
+        diffs.push({
+          target: `sections.${sectionUpdate.key}`,
+          label: sectionUpdate.title || sectionUpdate.key,
+          before: "Current section content",
+          after: `${sectionUpdate.content.slice(0, 80)}...`,
+        });
+      }
 
       if (diffs.length === 0) {
         return JSON.stringify({ proposed: false, error: "No report fields provided." });
@@ -890,6 +946,13 @@ export function createWorkspaceChatTools(
             ebitdaMargin,
             revenueGrowthRate,
             executiveSummary,
+            addInvestmentRisks,
+            addCatalysts,
+            businessDescription,
+            financialAnalysis,
+            valuationAnalysis,
+            swotUpdates,
+            sectionUpdate,
           },
         },
         createdAt: new Date().toISOString(),
@@ -901,7 +964,7 @@ export function createWorkspaceChatTools(
     {
       name: "propose_report_updates",
       description:
-        "Proposes updates to the active Equity Research Report fields (Target Price, Rating, WACC, Terminal Growth, EBITDA Margin, Revenue Growth, Executive Summary) via diff-card confirmation with one-click Undo.",
+        "Proposes updates to any section or field of the active Equity Research Report (Target Price, Rating, WACC, Terminal Growth, EBITDA Margin, Revenue Growth, Executive Summary, Business Description, Financial Analysis, Valuation Analysis, SWOT, Investment/Downside Risks, Catalysts, or named sections) via diff-card confirmation with one-click Undo.",
       schema: z.object({
         title: z.string(),
         reason: z.string(),
@@ -912,6 +975,26 @@ export function createWorkspaceChatTools(
         ebitdaMargin: z.number().optional(),
         revenueGrowthRate: z.number().optional(),
         executiveSummary: z.string().optional(),
+        addInvestmentRisks: z.array(z.string()).optional().describe("List of downside or investment risk factors to append to the report"),
+        addCatalysts: z.array(z.string()).optional().describe("List of investment catalysts to append to the report"),
+        businessDescription: z.string().optional(),
+        financialAnalysis: z.string().optional(),
+        valuationAnalysis: z.string().optional(),
+        swotUpdates: z
+          .object({
+            strengths: z.array(z.string()).optional(),
+            weaknesses: z.array(z.string()).optional(),
+            opportunities: z.array(z.string()).optional(),
+            threats: z.array(z.string()).optional(),
+          })
+          .optional(),
+        sectionUpdate: z
+          .object({
+            key: z.string().describe("Section key e.g. executive_summary, business_description, financial_analysis, valuation, key_risks, management_qa_highlights, disclosures"),
+            title: z.string().optional(),
+            content: z.string(),
+          })
+          .optional(),
       }),
     }
   );

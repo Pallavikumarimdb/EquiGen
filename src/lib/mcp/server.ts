@@ -39,6 +39,7 @@ import {
 import { getCompanyProfile } from "../companies/companyRegistry";
 import { buildReportContextMarkdown } from "../ai/central-client";
 import { prisma } from "../db";
+import { computeSHA256 } from "../utils/hash";
 import { fetchYahooFinancials } from "../ai/tools/yahoo-financials-tool";
 import {
   getDbWorkspaceVersions,
@@ -343,6 +344,74 @@ export const MCP_TOOLS_MANIFEST = [
           type: "string",
           enum: ["all", "summary", "financials", "valuation", "forensic", "concall", "disclosures", "swot"],
           description: "Optional report section filter. Defaults to 'all'.",
+        },
+      },
+    },
+  },
+  {
+    name: "report_update_section",
+    description:
+      "Updates any section or field of a saved Equity Research Report in PostgreSQL (Target Price, Rating, Executive Summary, Business Description, Financial Analysis, Valuation Analysis, Investment/Downside Risks, Catalysts, SWOT, or named sections) and writes an audit trail entry.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "reason"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker symbol (e.g. RELIANCE, KELLTONTEC)" },
+        reason: { type: "string", description: "Why this report update is being made" },
+        targetPrice: { type: "number" },
+        rating: { type: "string", enum: ["BUY", "ACCUMULATE", "HOLD", "REDUCE", "SELL"] },
+        executiveSummary: { type: "string" },
+        businessDescription: { type: "string" },
+        financialAnalysis: { type: "string" },
+        valuationAnalysis: { type: "string" },
+        addInvestmentRisks: { type: "array", items: { type: "string" } },
+        addCatalysts: { type: "array", items: { type: "string" } },
+        swotUpdates: {
+          type: "object",
+          properties: {
+            strengths: { type: "array", items: { type: "string" } },
+            weaknesses: { type: "array", items: { type: "string" } },
+            opportunities: { type: "array", items: { type: "string" } },
+            threats: { type: "array", items: { type: "string" } },
+          },
+        },
+        sectionUpdate: {
+          type: "object",
+          required: ["key", "content"],
+          properties: {
+            key: { type: "string" },
+            title: { type: "string" },
+            content: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+  {
+    name: "workspace_propose_changes",
+    description:
+      "Submits pending model cell/driver proposals to the Workspace Model Changes queue in PostgreSQL so an analyst can review, accept, or reject them in the UI.",
+    inputSchema: {
+      type: "object",
+      required: ["ticker", "proposals"],
+      properties: {
+        ticker: { type: "string", description: "Stock ticker symbol" },
+        proposals: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["cellId", "metric", "oldValue", "newValue"],
+            properties: {
+              cellId: { type: "string" },
+              metric: { type: "string" },
+              sheet: { type: "string" },
+              oldValue: { type: "string" },
+              newValue: { type: "string" },
+              delta: { type: "string" },
+              reason: { type: "string" },
+              citation: { type: "string" },
+            },
+          },
         },
       },
     },
@@ -1264,6 +1333,268 @@ export async function executeMcpTool(
         sectionRequested: section,
         reportData: filteredData,
         reportMarkdown,
+      };
+    }
+
+    case "report_update_section": {
+      if (!context?.orgId) {
+        return {
+          success: false,
+          error: "Unauthorized: organization context is required to update a report.",
+        };
+      }
+      const cleanTicker = String(args.ticker || "").trim().toUpperCase();
+      const reason = String(args.reason || "MCP report update");
+      if (!cleanTicker) {
+        throw new Error("ticker is required");
+      }
+
+      const candidates = await prisma.reportHistory.findMany({
+        where: { orgId: context.orgId },
+        orderBy: { createdAt: "desc" },
+        take: 25,
+        select: {
+          id: true,
+          orgId: true,
+          companyName: true,
+          status: true,
+          versionNo: true,
+          reportData: true,
+        },
+      });
+      const targetRow = candidates.find((c) => {
+        const rd = (c.reportData && typeof c.reportData === "object" ? c.reportData : {}) as {
+          company?: { ticker?: string };
+        };
+        const rowTicker = String(rd.company?.ticker || "").trim().toUpperCase();
+        return rowTicker === cleanTicker || c.companyName.toUpperCase().includes(cleanTicker);
+      });
+
+      if (!targetRow) {
+        return {
+          success: false,
+          error: `No saved research report found in database for ticker ${cleanTicker}. Run an autonomous research plan first.`,
+        };
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const nextReport = JSON.parse(JSON.stringify(targetRow.reportData || {})) as Record<string, any>;
+      const updatedFields: string[] = [];
+
+      if (typeof args.targetPrice === "number" && Number.isFinite(args.targetPrice) && args.targetPrice > 0) {
+        nextReport.recommendation = {
+          ...(nextReport.recommendation || {}),
+          targetPrice: args.targetPrice,
+        };
+        const cmp = nextReport.recommendation.currentPrice;
+        if (typeof cmp === "number" && cmp > 0) {
+          nextReport.recommendation.upsidePotential = parseFloat(
+            (((args.targetPrice - cmp) / cmp) * 100).toFixed(1)
+          );
+        }
+        updatedFields.push("recommendation.targetPrice");
+      }
+      if (typeof args.rating === "string") {
+        nextReport.recommendation = {
+          ...(nextReport.recommendation || {}),
+          rating: args.rating,
+        };
+        updatedFields.push("recommendation.rating");
+      }
+      if (typeof args.executiveSummary === "string" && args.executiveSummary.trim()) {
+        nextReport.executiveSummary = args.executiveSummary.trim();
+        updatedFields.push("executiveSummary");
+      }
+      if (typeof args.businessDescription === "string" && args.businessDescription.trim()) {
+        nextReport.businessDescription = args.businessDescription.trim();
+        updatedFields.push("businessDescription");
+      }
+      if (typeof args.financialAnalysis === "string" && args.financialAnalysis.trim()) {
+        nextReport.financialAnalysis = args.financialAnalysis.trim();
+        updatedFields.push("financialAnalysis");
+      }
+      if (typeof args.valuationAnalysis === "string" && args.valuationAnalysis.trim()) {
+        nextReport.valuationAnalysis = args.valuationAnalysis.trim();
+        updatedFields.push("valuationAnalysis");
+      }
+      if (Array.isArray(args.addInvestmentRisks) && args.addInvestmentRisks.length > 0) {
+        const existingRisks = Array.isArray(nextReport.investmentRisks)
+          ? nextReport.investmentRisks.filter(
+              (r: unknown) => typeof r === "string" && r.trim() && !r.toLowerCase().includes("not assessed")
+            )
+          : [];
+        nextReport.investmentRisks = Array.from(
+          new Set([...existingRisks, ...args.addInvestmentRisks.map((r: unknown) => String(r).trim()).filter(Boolean)])
+        );
+        updatedFields.push("investmentRisks");
+      }
+      if (Array.isArray(args.addCatalysts) && args.addCatalysts.length > 0) {
+        const existingCats = Array.isArray(nextReport.catalysts)
+          ? nextReport.catalysts.filter(
+              (c: unknown) => typeof c === "string" && c.trim() && !c.toLowerCase().includes("not assessed")
+            )
+          : [];
+        const merged = Array.from(
+          new Set([...existingCats, ...args.addCatalysts.map((c: unknown) => String(c).trim()).filter(Boolean)])
+        );
+        nextReport.catalysts = merged;
+        nextReport.keyCatalysts = merged;
+        updatedFields.push("catalysts");
+      }
+      if (args.swotUpdates && typeof args.swotUpdates === "object") {
+        const swot = args.swotUpdates as Record<string, unknown>;
+        nextReport.swotAnalysis = nextReport.swotAnalysis || {
+          strengths: [],
+          weaknesses: [],
+          opportunities: [],
+          threats: [],
+        };
+        for (const k of ["strengths", "weaknesses", "opportunities", "threats"] as const) {
+          const incoming = swot[k];
+          if (Array.isArray(incoming) && incoming.length > 0) {
+            const existing = Array.isArray(nextReport.swotAnalysis[k])
+              ? nextReport.swotAnalysis[k].filter(
+                  (s: unknown) => typeof s === "string" && s.trim() && !s.toLowerCase().includes("not assessed")
+                )
+              : [];
+            nextReport.swotAnalysis[k] = Array.from(
+              new Set([...existing, ...incoming.map((s: unknown) => String(s).trim()).filter(Boolean)])
+            );
+            updatedFields.push(`swotAnalysis.${k}`);
+          }
+        }
+      }
+      if (args.sectionUpdate && typeof args.sectionUpdate === "object") {
+        const su = args.sectionUpdate as { key?: string; title?: string; content?: string };
+        const safeKey = typeof su.key === "string" ? su.key.trim() : "";
+        if (
+          safeKey &&
+          safeKey !== "__proto__" &&
+          safeKey !== "constructor" &&
+          safeKey !== "prototype" &&
+          typeof su.content === "string" &&
+          su.content.trim()
+        ) {
+          if (!Array.isArray(nextReport.sections)) nextReport.sections = [];
+          const idx = nextReport.sections.findIndex(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (s: any) => s.key === safeKey || s.id === safeKey
+          );
+          if (idx >= 0) {
+            nextReport.sections[idx] = {
+              ...nextReport.sections[idx],
+              title: su.title || nextReport.sections[idx].title,
+              content: su.content,
+            };
+          } else {
+            nextReport.sections.push({
+              id: safeKey,
+              key: safeKey,
+              title: su.title || safeKey,
+              content: su.content,
+            });
+          }
+          updatedFields.push(`sections.${safeKey}`);
+        }
+      }
+
+      if (updatedFields.length === 0) {
+        return { success: false, error: "No report fields provided to update." };
+      }
+
+      const contentHash = computeSHA256(nextReport);
+      const nextVersionNo = (targetRow.versionNo ?? 1) + 1;
+
+      await prisma.reportHistory.update({
+        where: { id: targetRow.id },
+        data: {
+          reportData: nextReport,
+          contentHash,
+          versionNo: nextVersionNo,
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          reportId: targetRow.id,
+          actorType: "mcp",
+          action: "MCP_REPORT_UPDATE",
+          fromState: targetRow.status,
+          toState: targetRow.status,
+          metadata: {
+            reason,
+            updatedFields,
+            versionNo: nextVersionNo,
+            contentHash,
+          },
+        },
+      }).catch(() => {});
+
+      return {
+        success: true,
+        reportId: targetRow.id,
+        ticker: cleanTicker,
+        versionNo: nextVersionNo,
+        updatedFields,
+        contentHash,
+      };
+    }
+
+    case "workspace_propose_changes": {
+      if (!context?.orgId) {
+        return {
+          success: false,
+          error: "Unauthorized: organization context is required to propose workspace changes.",
+        };
+      }
+      const cleanTicker = String(args.ticker || "").trim().toUpperCase();
+      const proposals = Array.isArray(args.proposals) ? args.proposals : [];
+      if (!cleanTicker || proposals.length === 0) {
+        throw new Error("ticker and non-empty proposals array are required");
+      }
+
+      const orgId = context.orgId;
+      let workspace = await prisma.companyWorkspace.findUnique({
+        where: { orgId_ticker: { orgId, ticker: cleanTicker } },
+      });
+      if (!workspace) {
+        workspace = await prisma.companyWorkspace.create({
+          data: {
+            orgId,
+            ticker: cleanTicker,
+            companyName: `${cleanTicker} Limited`,
+            currentVersion: "v1",
+          },
+        });
+      }
+
+      const created = [];
+      for (const p of proposals) {
+        const item = p as Record<string, unknown>;
+        const row = await prisma.workspaceProposal.create({
+          data: {
+            workspaceId: workspace.id,
+            source: "mcp",
+            title: `Revision: ${String(item.metric || "Driver")}`,
+            cellId: String(item.cellId || "Assumptions!B2"),
+            metric: String(item.metric || "Driver"),
+            sheet: String(item.sheet || "Assumptions"),
+            oldValue: String(item.oldValue ?? "—"),
+            newValue: String(item.newValue ?? "—"),
+            delta: item.delta ? String(item.delta) : null,
+            reason: item.reason ? String(item.reason) : "Proposed via MCP",
+            citation: item.citation ? String(item.citation) : "MCP Agent",
+            status: "pending",
+          },
+        });
+        created.push(row);
+      }
+
+      return {
+        success: true,
+        ticker: cleanTicker,
+        createdCount: created.length,
+        proposalIds: created.map((c) => c.id),
       };
     }
 

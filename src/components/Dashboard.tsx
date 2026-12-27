@@ -504,18 +504,21 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  // Polling interval to auto-update status when any item is running or pending
+  // Polling interval to auto-update status when any item is running or pending,
+  // plus lightweight 15s sync in report/workspace views so MCP report edits appear live.
   useEffect(() => {
     const hasRunning = history.some((item) => item.status === "running" || item.status === "pending");
-    if (!hasRunning) return;
+    if (!hasRunning && activeViewMode !== "report" && activeViewMode !== "workspace") return;
 
+    const intervalMs = hasRunning ? 4000 : 15000;
     const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       fetchHistory(false);
-    }, 4000);
+    }, intervalMs);
 
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history]);
+  }, [history, activeViewMode]);
 
   // Select Report
   const handleSelectReport = (item: DashboardHistoryItem) => {
@@ -1092,11 +1095,35 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   const handleUpdateReportData = (updated: EquityResearchData) => {
     setReportData(updated);
     if (activeReportId) {
-      setHistory((prev) =>
-        prev.map((item) =>
-          item.id === activeReportId ? { ...item, reportData: updated } : item
-        )
+      const cleanActiveId = activeReportId.replace(/^rep_/, "");
+      const matchedItem = historyRef.current.find(
+        (item) =>
+          item.id === activeReportId ||
+          item.id === `rep_${cleanActiveId}` ||
+          item.id.replace(/^rep_/, "") === cleanActiveId
       );
+      const targetId = matchedItem?.id || `rep_${cleanActiveId}`;
+
+      setHistory((prev) =>
+        prev.map((item) => {
+          const cleanItemId = item.id.replace(/^rep_/, "");
+          return item.id === activeReportId || cleanItemId === cleanActiveId
+            ? { ...item, reportData: updated }
+            : item;
+        })
+      );
+
+      // Persist the updated reportData to PostgreSQL so edits survive page refresh
+      fetch("/api/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: targetId,
+          companyName: matchedItem?.companyName || companyName || "Research Report",
+          fileName: matchedItem?.fileName || "Autonomous Research",
+          reportData: updated,
+        }),
+      }).catch((err) => console.warn("[Dashboard] Failed to persist reportData update:", err));
     }
     showToast(`Report for ${companyName} modified & updated live by AI Copilot!`, "success");
   };

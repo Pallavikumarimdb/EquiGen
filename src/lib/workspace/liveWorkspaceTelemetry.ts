@@ -139,6 +139,22 @@ export interface WorkspacePatchProposal {
       ebitdaMargin?: number;
       revenueGrowthRate?: number;
       executiveSummary?: string;
+      addInvestmentRisks?: string[];
+      addCatalysts?: string[];
+      businessDescription?: string;
+      financialAnalysis?: string;
+      valuationAnalysis?: string;
+      swotUpdates?: {
+        strengths?: string[];
+        weaknesses?: string[];
+        opportunities?: string[];
+        threats?: string[];
+      };
+      sectionUpdate?: {
+        key: string;
+        title?: string;
+        content: string;
+      };
     };
   };
   undoSnapshot?: {
@@ -611,6 +627,92 @@ export function applyWorkspacePatchClient(
     if (typeof u.executiveSummary === "string" && u.executiveSummary.trim()) {
       nextReport.executiveSummary = u.executiveSummary.trim();
     }
+    if (Array.isArray(u.addInvestmentRisks) && u.addInvestmentRisks.length > 0) {
+      const existingRisks = Array.isArray(nextReport.investmentRisks)
+        ? nextReport.investmentRisks.filter(
+            (r) => typeof r === "string" && r.trim() && !r.toLowerCase().includes("not assessed")
+          )
+        : [];
+      const mergedRisks = Array.from(
+        new Set([...existingRisks, ...u.addInvestmentRisks.map((r) => r.trim()).filter(Boolean)])
+      );
+      nextReport.investmentRisks = mergedRisks;
+      if (nextReport.swotAnalysis) {
+        const existingThreats = Array.isArray(nextReport.swotAnalysis.threats)
+          ? nextReport.swotAnalysis.threats.filter(
+              (t) => typeof t === "string" && t.trim() && !t.toLowerCase().includes("not assessed")
+            )
+          : [];
+        nextReport.swotAnalysis.threats = Array.from(
+          new Set([...existingThreats, ...u.addInvestmentRisks.map((r) => r.trim()).filter(Boolean)])
+        );
+      }
+    }
+    if (Array.isArray(u.addCatalysts) && u.addCatalysts.length > 0) {
+      const repAny = nextReport as unknown as { catalysts?: string[]; keyCatalysts?: string[] };
+      const existingCats = Array.isArray(repAny.catalysts)
+        ? repAny.catalysts.filter(
+            (c) => typeof c === "string" && c.trim() && !c.toLowerCase().includes("not assessed")
+          )
+        : [];
+      const mergedCats = Array.from(
+        new Set([...existingCats, ...u.addCatalysts.map((c) => c.trim()).filter(Boolean)])
+      );
+      repAny.catalysts = mergedCats;
+      repAny.keyCatalysts = mergedCats;
+    }
+    if (typeof u.businessDescription === "string" && u.businessDescription.trim()) {
+      (nextReport as unknown as Record<string, unknown>).businessDescription = u.businessDescription.trim();
+    }
+    if (typeof u.financialAnalysis === "string" && u.financialAnalysis.trim()) {
+      (nextReport as unknown as Record<string, unknown>).financialAnalysis = u.financialAnalysis.trim();
+    }
+    if (typeof u.valuationAnalysis === "string" && u.valuationAnalysis.trim()) {
+      nextReport.valuationAnalysis = u.valuationAnalysis.trim();
+    }
+    if (u.swotUpdates) {
+      nextReport.swotAnalysis = nextReport.swotAnalysis || {
+        strengths: [],
+        weaknesses: [],
+        opportunities: [],
+        threats: [],
+      };
+      const mergeSwotField = (existing: string[] | undefined, incoming: string[] | undefined) => {
+        if (!Array.isArray(incoming) || incoming.length === 0) return existing || [];
+        const cleanExisting = Array.isArray(existing)
+          ? existing.filter((s) => typeof s === "string" && s.trim() && !s.toLowerCase().includes("not assessed"))
+          : [];
+        return Array.from(new Set([...cleanExisting, ...incoming.map((s) => s.trim()).filter(Boolean)]));
+      };
+      if (u.swotUpdates.strengths) nextReport.swotAnalysis.strengths = mergeSwotField(nextReport.swotAnalysis.strengths, u.swotUpdates.strengths);
+      if (u.swotUpdates.weaknesses) nextReport.swotAnalysis.weaknesses = mergeSwotField(nextReport.swotAnalysis.weaknesses, u.swotUpdates.weaknesses);
+      if (u.swotUpdates.opportunities) nextReport.swotAnalysis.opportunities = mergeSwotField(nextReport.swotAnalysis.opportunities, u.swotUpdates.opportunities);
+      if (u.swotUpdates.threats) nextReport.swotAnalysis.threats = mergeSwotField(nextReport.swotAnalysis.threats, u.swotUpdates.threats);
+    }
+    if (u.sectionUpdate?.key && u.sectionUpdate.content) {
+      const repWithSections = nextReport as unknown as {
+        sections?: Array<{ id?: string; key?: string; title?: string; content?: string }>;
+      };
+      if (Array.isArray(repWithSections.sections)) {
+        const idx = repWithSections.sections.findIndex(
+          (s) => s.key === u.sectionUpdate!.key || s.id === u.sectionUpdate!.key
+        );
+        if (idx >= 0) {
+          repWithSections.sections[idx] = {
+            ...repWithSections.sections[idx],
+            title: u.sectionUpdate.title || repWithSections.sections[idx].title,
+            content: u.sectionUpdate.content,
+          };
+        } else {
+          repWithSections.sections.push({
+            id: u.sectionUpdate.key,
+            key: u.sectionUpdate.key,
+            title: u.sectionUpdate.title || u.sectionUpdate.key,
+            content: u.sectionUpdate.content,
+          });
+        }
+      }
+    }
     if (
       typeof u.wacc === "number" ||
       typeof u.terminalGrowth === "number" ||
@@ -660,6 +762,54 @@ export function applyWorkspacePatchClient(
         delta: u.rating,
         isNegative: u.rating === "SELL",
         reason: patch.reason || "Copilot Rating Update",
+        citation: patch.citation || "AI Copilot Diff-Card",
+      });
+    }
+    if (Array.isArray(u.addInvestmentRisks) && u.addInvestmentRisks.length > 0) {
+      reportAuditChanges.push({
+        cellId: "Report!InvestmentRisks",
+        metric: "Downside & Investment Risks",
+        sheet: "Research Report",
+        oldValue: `${previousReport.investmentRisks?.length ?? 0} risk(s)`,
+        newValue: `+${u.addInvestmentRisks.length} risk(s): ${u.addInvestmentRisks[0].slice(0, 60)}`,
+        delta: `+${u.addInvestmentRisks.length} risk(s)`,
+        isNegative: true,
+        reason: patch.reason || "Copilot Risk Addition",
+        citation: patch.citation || "AI Copilot Diff-Card",
+      });
+    }
+    if (Array.isArray(u.addCatalysts) && u.addCatalysts.length > 0) {
+      reportAuditChanges.push({
+        cellId: "Report!Catalysts",
+        metric: "Investment Catalysts",
+        sheet: "Research Report",
+        oldValue: "Existing catalysts",
+        newValue: `+${u.addCatalysts.length} catalyst(s): ${u.addCatalysts[0].slice(0, 60)}`,
+        delta: `+${u.addCatalysts.length} catalyst(s)`,
+        isNegative: false,
+        reason: patch.reason || "Copilot Catalyst Addition",
+        citation: patch.citation || "AI Copilot Diff-Card",
+      });
+    }
+    if (u.businessDescription || u.financialAnalysis || u.valuationAnalysis || u.swotUpdates || u.sectionUpdate) {
+      const updatedLabels = [
+        u.businessDescription && "Business Description",
+        u.financialAnalysis && "Financial Analysis",
+        u.valuationAnalysis && "Valuation Analysis",
+        u.swotUpdates && "SWOT",
+        u.sectionUpdate && (u.sectionUpdate.title || u.sectionUpdate.key),
+      ]
+        .filter(Boolean)
+        .join(", ");
+      reportAuditChanges.push({
+        cellId: `Report!${u.sectionUpdate?.key || "Sections"}`,
+        metric: updatedLabels || "Report Section",
+        sheet: "Research Report",
+        oldValue: "Prior draft",
+        newValue: `Updated ${updatedLabels}`,
+        delta: "Section Updated",
+        isNegative: false,
+        reason: patch.reason || "Copilot Section Update",
         citation: patch.citation || "AI Copilot Diff-Card",
       });
     }

@@ -433,7 +433,42 @@ function CompanyWorkspace({
     return getWorkspaceChangelog(ticker).length;
   }, [ticker, workbookReloadKey]);
   const companyProfile = useMemo(() => getCompanyProfile(ticker, name), [ticker, name]);
-  const proposalsCount = companyProfile.keyDrivers?.length ?? 0;
+  const [liveDbProposalsCount, setLiveDbProposalsCount] = useState<number>(0);
+  const proposalsCount = (companyProfile.keyDrivers?.length ?? 0) + liveDbProposalsCount;
+  const lastWorkspaceSigRef = useRef<string>("");
+
+  // Sync live workspace versions & proposals from PostgreSQL (picks up MCP / external edits in real time)
+  useEffect(() => {
+    if (!ticker) return;
+    let cancelled = false;
+    const syncWorkspaceFromDb = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      try {
+        const res = await fetch(`/api/workspace/${encodeURIComponent(ticker)}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const dbProposals = Array.isArray(data?.proposals) ? data.proposals : [];
+        const pendingDb = dbProposals.filter((p: { status?: string }) => p.status === "pending").length;
+        setLiveDbProposalsCount(pendingDb);
+
+        const versions = Array.isArray(data?.versions) ? data.versions : [];
+        const sig = `${versions.length}:${data?.workspace?.currentVersion || ""}:${dbProposals.length}:${pendingDb}`;
+        if (lastWorkspaceSigRef.current && lastWorkspaceSigRef.current !== sig) {
+          setWorkbookReloadKey((k) => k + 1);
+          window.dispatchEvent(new CustomEvent("equigen:workspace-updated", { detail: { ticker } }));
+        }
+        lastWorkspaceSigRef.current = sig;
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+    syncWorkspaceFromDb();
+    const timer = setInterval(syncWorkspaceFromDb, 10000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [ticker]);
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
     name: string;
