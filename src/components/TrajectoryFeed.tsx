@@ -20,6 +20,7 @@ import { TrajectoryEvent, TrajectoryEventType } from "@/types/plan4";
 interface TrajectoryFeedProps {
   planId: string;
   altPlanId?: string;
+  status?: string;
   autoScroll?: boolean;
   onPlanComplete?: (planId: string) => void;
 }
@@ -52,7 +53,7 @@ const EVENT_COLORS: Record<TrajectoryEventType, string> = {
   error:            "#f87171",
 };
 
-export function TrajectoryFeed({ planId, altPlanId, autoScroll = true, onPlanComplete }: TrajectoryFeedProps) {
+export function TrajectoryFeed({ planId, altPlanId, status, autoScroll = true, onPlanComplete }: TrajectoryFeedProps) {
   const [events, setEvents] = useState<TrajectoryEvent[]>([]);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [filterType, setFilterType] = useState<string>("all");
@@ -162,7 +163,7 @@ export function TrajectoryFeed({ planId, altPlanId, autoScroll = true, onPlanCom
       eventSource.close();
       setIsConnected(false);
     };
-  }, [cleanPlanId, cleanAltId]);
+  }, [cleanPlanId, cleanAltId, status === "running"]);
 
   useEffect(() => {
     if (autoScroll && feedEndRef.current) {

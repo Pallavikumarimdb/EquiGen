@@ -82,14 +82,15 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    // Only fetch genuinely active/in-progress ResearchPlan records (running, approved, pending)
+    // Fetch active AND interrupted/stopped/failed ResearchPlan records so runs registered
+    // mid-way remain visible in Coverage Universe history even if stopped or crashed.
     const activePlans = await prisma.researchPlan.findMany({
       where: {
         ...planWhere,
-        status: { in: ["running", "pending", "approved", "throttled"] },
+        status: { in: ["running", "pending", "approved", "throttled", "paused", "cancelled", "failed"] },
       },
       orderBy: { createdAt: "desc" },
-      take: 20,
+      take: 40,
       select: {
         id: true,
         companyName: true,
@@ -97,13 +98,16 @@ export async function GET(req: NextRequest) {
         status: true,
         createdAt: true,
         goalText: true,
+        subagentRuns: {
+          select: { status: true },
+        },
       },
     }).catch((err) => {
       console.warn("[/api/history] Failed to query active plans:", err);
       return [];
     });
 
-    // Auto-mark stale extraction jobs (> 30 min) and stale research plans (> 10 min) as failed
+    // Auto-mark stale extraction jobs (> 30 min) and stale research plans (> 15 min since last start/resume) as failed
     const staleCutoff = new Date(Date.now() - 30 * 60 * 1000);
     prisma.extractionJob.updateMany({
       where: {
@@ -116,11 +120,12 @@ export async function GET(req: NextRequest) {
       },
     }).catch(() => null);
 
-    const stalePlanCutoff = new Date(Date.now() - 10 * 60 * 1000);
+    const stalePlanCutoff = new Date(Date.now() - 15 * 60 * 1000);
     await prisma.researchPlan.updateMany({
       where: {
         status: { in: ["running", "pending", "approved", "throttled"] },
         createdAt: { lt: stalePlanCutoff },
+        OR: [{ approvedAt: null }, { approvedAt: { lt: stalePlanCutoff } }],
       },
       data: {
         status: "failed",
@@ -174,7 +179,7 @@ export async function GET(req: NextRequest) {
         createdAt: j.createdAt.toISOString(),
       }));
 
-    const activePlanItems = activePlans
+    const planItems = activePlans
       .filter((p) => {
         const cleanPId = p.id.replace(/^plan_/, "").replace(/^rep_/, "");
         return (
@@ -185,9 +190,16 @@ export async function GET(req: NextRequest) {
         );
       })
       .map((p) => {
-        // If a plan is "approved", it is queued/executing.
+        // If a plan is "approved" or "pending", it is queued/executing.
         // It must be presented as "running" so it doesn't trigger false "completed" states.
         const effectiveStatus = p.status === "approved" || p.status === "pending" ? "running" : p.status;
+        const completedMilestones = Array.isArray(p.subagentRuns)
+          ? p.subagentRuns.filter((r) => r.status === "completed").length
+          : 0;
+        const stepIndex =
+          effectiveStatus === "running"
+            ? Math.min(completedMilestones + 1, 6)
+            : Math.min(Math.max(completedMilestones, p.subagentRuns?.length ? 1 : 0), 6);
         return {
           id: p.id,
           companyName: p.companyName || p.ticker || "Target Company",
@@ -198,6 +210,8 @@ export async function GET(req: NextRequest) {
             companyName: p.companyName || p.ticker,
             planId: p.id,
             status: effectiveStatus,
+            stepIndex,
+            completedMilestones,
           },
           pdfBase64: null,
           status: effectiveStatus,
@@ -211,13 +225,21 @@ export async function GET(req: NextRequest) {
         };
       });
 
+    const isRunningStatus = (s: string) => s === "running" || s === "pending" || s === "throttled";
+    const activePlanItems = planItems.filter((p) => isRunningStatus(p.status));
+    const historicalPlanItems = planItems.filter((p) => !isRunningStatus(p.status));
+
     // In-progress runs (running, pending, throttled) MUST be pinned at the TOP of the history list,
     // sorted by newest createdAt, so active runs never slide to the bottom.
     const activeRunningItems = [...activeJobItems, ...activePlanItems].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 
-    const combined = [...activeRunningItems, ...reports];
+    const historicalItems = [...reports, ...historicalPlanItems].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    const combined = [...activeRunningItems, ...historicalItems];
     return NextResponse.json(combined);
   } catch (error) {
     console.error("Failed to fetch history (returning empty list fallback):", error);

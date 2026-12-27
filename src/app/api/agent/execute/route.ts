@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { masterOrchestrator } from "@/lib/ai/orchestrator/master-orchestrator";
+import { trajectoryBus } from "@/lib/ai/trajectory-emitter";
+import { prisma } from "@/lib/db";
 import { getDecryptedApiKey } from "@/lib/utils/api-keys";
 import { assertPlanOwnership, isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
 import { orchestrationLimiter } from "@/lib/queue/concurrency-guard";
@@ -33,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { planId } = body;
+    const { planId, mode } = body as { planId?: string; mode?: "resume" | "restart" };
 
     if (!planId) {
       return NextResponse.json({ message: "planId is required." }, { status: 400 });
@@ -88,16 +90,49 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const resumeFromCheckpoint = mode === "resume";
+    if (mode === "restart") {
+      await prisma.subagentRun.deleteMany({ where: { planId } }).catch(() => {});
+      trajectoryBus.clearPlanHistory(planId);
+      trajectoryBus.emitEvent(planId, "planner_thought", {
+        reasoning: "Replaying research plan from the beginning...",
+      });
+    } else if (resumeFromCheckpoint) {
+      // Clear failed/cancelled partial subagent runs so only cleanly completed ones remain as checkpoints
+      await prisma.subagentRun.deleteMany({
+        where: { planId, status: { in: ["failed", "cancelled", "running"] } },
+      }).catch(() => {});
+      trajectoryBus.emitEvent(planId, "steering_applied", {
+        eventType: "resume",
+        summary: "Resuming research plan from last completed checkpoint...",
+      });
+    }
+
+    // Mark plan as running immediately with fresh approvedAt timestamp
+    await prisma.researchPlan.update({
+      where: { id: planId },
+      data: { status: "running", approvedAt: new Date() },
+    }).catch(() => {});
+
     // Trigger execution asynchronously within bounded concurrency semaphore
     orchestrationLimiter
-      .run(() => masterOrchestrator.executePlan(planId, apiKey ?? undefined))
-      .catch((err) => {
+      .run(() =>
+        masterOrchestrator.executePlan(planId, apiKey ?? undefined, {
+          resumeFromCheckpoint,
+        })
+      )
+      .catch(async (err) => {
         console.error("[/api/agent/execute] MasterOrchestrator background execution error:", err);
+        await prisma.researchPlan.update({
+          where: { id: planId },
+          data: { status: "failed" },
+        }).catch(() => {});
       });
 
     return NextResponse.json({
       success: true,
-      message: `Research plan ${planId} execution started in background. Monitor progress via SSE stream at /api/agent/stream?planId=${planId}`,
+      mode: mode ?? "start",
+      message: `Research plan ${planId} execution ${mode === "resume" ? "resumed" : mode === "restart" ? "restarted" : "started"} in background. Monitor progress via SSE stream at /api/agent/stream?planId=${planId}`,
     });
   } catch (error: unknown) {
     console.error("[/api/agent/execute POST] Error:", error);

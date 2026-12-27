@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
           const ALLOWED: Record<string, string[]> = {
             cancel: ["running", "pending", "paused", "approved"],
             pause: ["running"],
-            resume: ["paused"],
+            resume: ["paused", "cancelled", "failed"],
           };
           const allowedFrom = ALLOWED[eventType];
           if (allowedFrom && !allowedFrom.includes(planExists.status)) {

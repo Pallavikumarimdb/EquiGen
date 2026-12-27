@@ -109,6 +109,10 @@ export class TrajectoryBus {
     eventHistoryCache.clear();
   }
 
+  clearPlanHistory(planId: string): void {
+    eventHistoryCache.delete(planId);
+  }
+
   /**
    * Subscribes a listener callback to trajectory events for a given planId.
    * Returns an unsubscribe cleanup function.

@@ -54,19 +54,35 @@ export async function GET(req: NextRequest) {
         ...(cleanAltId && cleanAltId !== cleanPrimaryId ? trajectoryBus.getHistory(cleanAltId) : []),
       ];
 
-      // If in-memory history cache is empty (e.g. process restart or completed historical run),
-      // hydrate historical trajectory events directly from persisted SubagentRun & SandboxArtifact records in DB
+      // If in-memory history cache is empty (e.g. process restart, serverless cold start, or page refresh),
+      // hydrate historical trajectory events directly from persisted ResearchPlan & SubagentRun records in DB
+      const emittedRunStatuses = new Map<string, string>();
+      let totalMilestonesCount = 6;
+      let initialDbPlanStatus: string | null = null;
+
       if (pastEvents.length === 0 && cleanPrimaryId) {
         try {
-          const dbRuns = await prisma.subagentRun.findMany({
-            where: { planId: cleanPrimaryId },
-            include: { sandboxArtifacts: true },
-            orderBy: { createdAt: "asc" },
-          });
+          const [dbPlan, dbRuns] = await Promise.all([
+            prisma.researchPlan.findUnique({
+              where: { id: cleanPrimaryId },
+              select: { status: true, milestones: true },
+            }).catch(() => null),
+            prisma.subagentRun.findMany({
+              where: { planId: cleanPrimaryId },
+              include: { sandboxArtifacts: true },
+              orderBy: { createdAt: "asc" },
+            }),
+          ]);
+
+          initialDbPlanStatus = dbPlan?.status ?? null;
+          if (Array.isArray(dbPlan?.milestones) && dbPlan.milestones.length > 0) {
+            totalMilestonesCount = dbPlan.milestones.length;
+          }
 
           if (dbRuns.length > 0) {
             const reconstructed: TrajectoryEvent[] = [];
             dbRuns.forEach((run, idx) => {
+              emittedRunStatuses.set(run.id, run.status);
               const runTime = run.createdAt.toISOString();
               // Thought
               reconstructed.push({
@@ -75,7 +91,7 @@ export async function GET(req: NextRequest) {
                 planId: cleanPrimaryId,
                 milestoneRef: run.milestoneRef ?? undefined,
                 data: {
-                  reasoning: `Step ${idx + 1}/${dbRuns.length}: Executed subagent '${run.agentType}' (${run.milestoneRef ?? "milestone"}). Status: ${run.status}.`,
+                  reasoning: `Step ${idx + 1}/${totalMilestonesCount}: Executed subagent '${run.agentType}' (${run.milestoneRef ?? "milestone"}). Status: ${run.status}.`,
                 },
               });
               // Subagent Start
@@ -88,7 +104,7 @@ export async function GET(req: NextRequest) {
                   agentType: run.agentType,
                   message: `Subagent ${run.agentType} execution for ${run.milestoneRef ?? "milestone"}`,
                   stepNum: idx + 1,
-                  totalSteps: dbRuns.length,
+                  totalSteps: totalMilestonesCount,
                 },
               });
               // Sandbox / Tools if present
@@ -118,7 +134,7 @@ export async function GET(req: NextRequest) {
                   }
                 });
               }
-              // Milestone Done
+              // Milestone Done or Failed
               if (run.status === "completed") {
                 reconstructed.push({
                   eventType: "milestone_done",
@@ -127,24 +143,62 @@ export async function GET(req: NextRequest) {
                   milestoneRef: run.milestoneRef ?? undefined,
                   data: {
                     milestoneId: run.milestoneRef,
+                    stepNum: idx + 1,
+                    totalSteps: totalMilestonesCount,
                     status: "completed",
                     agentType: run.agentType,
                     latencyMs: run.latencyMs ?? 0,
                   },
                 });
+              } else if (run.status === "failed" || run.status === "cancelled") {
+                const errOut = run.outputJson as Record<string, unknown> | null;
+                reconstructed.push({
+                  eventType: "error",
+                  timestamp: runTime,
+                  planId: cleanPrimaryId,
+                  milestoneRef: run.milestoneRef ?? undefined,
+                  data: {
+                    milestoneRef: run.milestoneRef,
+                    message: typeof errOut?.error === "string"
+                      ? errOut.error
+                      : `Milestone ${run.milestoneRef ?? run.agentType} ${run.status}.`,
+                  },
+                });
               }
             });
 
-            // Final completion marker
-            reconstructed.push({
-              eventType: "plan_complete",
-              timestamp: new Date().toISOString(),
-              planId: cleanPrimaryId,
-              data: {
+            // Only emit terminal event if the ResearchPlan itself has reached a terminal state
+            if (initialDbPlanStatus === "completed") {
+              reconstructed.push({
+                eventType: "plan_complete",
+                timestamp: new Date().toISOString(),
                 planId: cleanPrimaryId,
-                summary: `Research plan completed. ${dbRuns.length} subagent milestones executed and audited.`,
-              },
-            });
+                data: {
+                  planId: cleanPrimaryId,
+                  summary: `Research plan completed. ${dbRuns.length} subagent milestones executed and audited.`,
+                },
+              });
+            } else if (initialDbPlanStatus === "failed") {
+              reconstructed.push({
+                eventType: "error",
+                timestamp: new Date().toISOString(),
+                planId: cleanPrimaryId,
+                data: {
+                  planId: cleanPrimaryId,
+                  message: "Research plan failed or crashed. You can Resume or Replay from the controls above.",
+                },
+              });
+            } else if (initialDbPlanStatus === "cancelled" || initialDbPlanStatus === "paused") {
+              reconstructed.push({
+                eventType: "steering_applied",
+                timestamp: new Date().toISOString(),
+                planId: cleanPrimaryId,
+                data: {
+                  eventType: initialDbPlanStatus === "cancelled" ? "cancel" : "pause",
+                  summary: `Research plan ${initialDbPlanStatus === "cancelled" ? "stopped" : "paused"} at step ${dbRuns.length}/${totalMilestonesCount}.`,
+                },
+              });
+            }
 
             pastEvents = reconstructed;
           }
@@ -182,16 +236,66 @@ export async function GET(req: NextRequest) {
         );
       });
 
-      // Keepalive + DB completion check every 6s (recovers across serverless instances or page refreshes)
-      let terminalEmitted = false;
+      // Keepalive + DB progress & completion check every 4s (recovers across serverless instances or page refreshes)
+      let terminalEmitted =
+        initialDbPlanStatus === "completed" ||
+        initialDbPlanStatus === "failed" ||
+        initialDbPlanStatus === "cancelled";
       const keepAliveInterval = setInterval(async () => {
         try {
           controller.enqueue(encoder.encode(": keepalive\n\n"));
           if (!terminalEmitted && cleanPrimaryId && !cleanPrimaryId.startsWith("plan_") && !cleanPrimaryId.startsWith("ws_") && !cleanPrimaryId.startsWith("job_")) {
-            const dbPlan = await prisma.researchPlan.findUnique({
-              where: { id: cleanPrimaryId },
-              select: { status: true },
-            }).catch(() => null);
+            const [dbPlan, latestRuns] = await Promise.all([
+              prisma.researchPlan.findUnique({
+                where: { id: cleanPrimaryId },
+                select: { status: true },
+              }).catch(() => null),
+              prisma.subagentRun.findMany({
+                where: { planId: cleanPrimaryId },
+                orderBy: { createdAt: "asc" },
+                select: { id: true, agentType: true, milestoneRef: true, status: true, latencyMs: true, createdAt: true },
+              }).catch(() => []),
+            ]);
+
+            // Emit any newly started or completed SubagentRuns when trajectoryBus memory isn't shared
+            latestRuns.forEach((run, idx) => {
+              const prevStatus = emittedRunStatuses.get(run.id);
+              if (prevStatus === run.status) return;
+              emittedRunStatuses.set(run.id, run.status);
+              if (!prevStatus) {
+                const startEv: TrajectoryEvent = {
+                  eventType: "subagent_start",
+                  timestamp: run.createdAt.toISOString(),
+                  planId: cleanPrimaryId,
+                  milestoneRef: run.milestoneRef ?? undefined,
+                  data: {
+                    agentType: run.agentType,
+                    message: `Subagent ${run.agentType} execution for ${run.milestoneRef ?? "milestone"}`,
+                    stepNum: idx + 1,
+                    totalSteps: totalMilestonesCount,
+                  },
+                };
+                controller.enqueue(encoder.encode(`event: subagent_start\ndata: ${JSON.stringify(startEv)}\n\n`));
+              }
+              if (run.status === "completed") {
+                const doneEv: TrajectoryEvent = {
+                  eventType: "milestone_done",
+                  timestamp: new Date().toISOString(),
+                  planId: cleanPrimaryId,
+                  milestoneRef: run.milestoneRef ?? undefined,
+                  data: {
+                    milestoneId: run.milestoneRef,
+                    stepNum: idx + 1,
+                    totalSteps: totalMilestonesCount,
+                    status: "completed",
+                    agentType: run.agentType,
+                    latencyMs: run.latencyMs ?? 0,
+                  },
+                };
+                controller.enqueue(encoder.encode(`event: milestone_done\ndata: ${JSON.stringify(doneEv)}\n\n`));
+              }
+            });
+
             if (dbPlan?.status === "completed") {
               terminalEmitted = true;
               const ev = {
@@ -215,7 +319,7 @@ export async function GET(req: NextRequest) {
         } catch {
           clearInterval(keepAliveInterval);
         }
-      }, 6000);
+      }, 4000);
 
       req.signal.addEventListener("abort", () => {
         clearInterval(keepAliveInterval);

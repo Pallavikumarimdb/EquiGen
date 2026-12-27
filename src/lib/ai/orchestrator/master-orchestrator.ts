@@ -62,6 +62,10 @@ function extractTickerFromGoalText(goalText: string): { ticker: string; companyN
 
 // ─── Master Orchestrator ───────────────────────────────────────────────────────
 
+export interface ExecutePlanOptions {
+  resumeFromCheckpoint?: boolean;
+}
+
 export class MasterOrchestrator {
   /**
    * Executes a complete ResearchPlan milestone sequence.
@@ -70,9 +74,11 @@ export class MasterOrchestrator {
    */
   public async executePlan(
     planId: string,
-    apiKey?: string
+    apiKey?: string,
+    options?: ExecutePlanOptions
   ): Promise<OrchestrationResult> {
     const startTime = Date.now();
+    const resumeFromCheckpoint = Boolean(options?.resumeFromCheckpoint);
 
     // 1. Fetch Plan record from DB with linked session
     const plan = await prisma.researchPlan.findUnique({
@@ -179,20 +185,72 @@ export class MasterOrchestrator {
     console.log(`[MasterOrchestrator] Plan ID: ${planId} | Total Milestones: ${milestones.length}`);
     console.log(`================================================================================\n`);
 
-    // Mark plan as running
+    // Mark plan as running and refresh approvedAt so stale-plan cleanup doesn't prematurely fail resumed runs
     await prisma.researchPlan.update({
       where: { id: planId },
-      data: { status: "running" },
+      data: { status: "running", approvedAt: new Date() },
     }).catch(() => {});
+
+    // Load previously completed milestones when resuming from checkpoint
+    const completedRunsByMilestone = new Map<string, Record<string, unknown>>();
+    if (resumeFromCheckpoint) {
+      const priorRuns = await prisma.subagentRun.findMany({
+        where: { planId, status: "completed" },
+        orderBy: { createdAt: "asc" },
+      }).catch(() => []);
+      for (const run of priorRuns) {
+        if (run.milestoneRef && run.outputJson && typeof run.outputJson === "object") {
+          completedRunsByMilestone.set(run.milestoneRef, run.outputJson as Record<string, unknown>);
+        }
+      }
+      if (completedRunsByMilestone.size > 0) {
+        trajectoryBus.emitEvent(planId, "planner_thought", {
+          reasoning: `Resuming research plan from checkpoint (${completedRunsByMilestone.size} completed milestone(s) restored).`,
+        });
+      }
+    }
 
     // 3. Iterate through milestones
     let finalAnalystName: string | undefined = undefined;
     let finalSebiRegNo: string | undefined = undefined;
 
+    try {
     for (let i = 0; i < milestones.length; i++) {
       const milestone = milestones[i];
       const milestoneRunId = `run_${milestone.id}_${Date.now()}`;
       const milestoneStartTime = Date.now();
+
+      // If resuming and this milestone already completed cleanly, restore its outputs and skip re-running it
+      if (resumeFromCheckpoint && completedRunsByMilestone.has(milestone.id)) {
+        const saved = completedRunsByMilestone.get(milestone.id)!;
+        if (milestone.type === "fetch_documents" && saved.documentOutput !== undefined) {
+          documentOutput = saved.documentOutput;
+        } else if (milestone.type === "extract_financials") {
+          if (saved.documentOutput !== undefined) documentOutput = saved.documentOutput;
+          if (saved.effectiveFin !== undefined) effectiveFin = saved.effectiveFin as typeof effectiveFin;
+        } else if (milestone.type === "build_financial_model" && saved.modelingOutput !== undefined) {
+          modelingOutput = saved.modelingOutput;
+        } else if (milestone.type === "peer_benchmark" && saved.marketIntelOutput !== undefined) {
+          marketIntelOutput = saved.marketIntelOutput;
+        } else if (milestone.type === "synthesise") {
+          if (saved.synthesisOutput !== undefined) synthesisOutput = saved.synthesisOutput;
+          if (saved.effectiveFin !== undefined) effectiveFin = saved.effectiveFin as typeof effectiveFin;
+        } else if (milestone.type === "compliance_audit") {
+          if (saved.complianceOutput !== undefined) complianceOutput = saved.complianceOutput;
+          if (typeof saved.finalAnalystName === "string") finalAnalystName = saved.finalAnalystName;
+          if (typeof saved.finalSebiRegNo === "string") finalSebiRegNo = saved.finalSebiRegNo;
+        }
+        completedMilestones.push(milestone.id);
+        trajectoryBus.emitEvent(planId, "milestone_done", {
+          milestoneRef: milestone.id,
+          milestoneLabel: milestone.label,
+          stepNum: i + 1,
+          totalSteps: milestones.length,
+          resumed: true,
+          summary: `Restored completed milestone ${i + 1}/${milestones.length}: ${milestone.label}`,
+        }, milestone.id);
+        continue;
+      }
 
       console.log(`--------------------------------------------------------------------------------`);
       console.log(`[MasterOrchestrator] Step ${i + 1}/${milestones.length}: Executing '${milestone.label}' [${milestone.type}]`);
@@ -666,8 +724,34 @@ export class MasterOrchestrator {
           completedMilestones.push(milestone.id);
         }
 
-        const stepDuration = ((Date.now() - milestoneStartTime) / 1000).toFixed(1);
+        const stepDurationMs = Date.now() - milestoneStartTime;
+        const stepDuration = (stepDurationMs / 1000).toFixed(1);
         console.log(`[MasterOrchestrator] ✓ Milestone ${i + 1}/${milestones.length} '${milestone.label}' COMPLETED in ${stepDuration}s\n`);
+
+        // Persist milestone checkpoint so a crash, pause, or refresh can resume from here
+        let checkpointPayload: Record<string, unknown> = {};
+        if (milestone.type === "fetch_documents") {
+          checkpointPayload = { documentOutput };
+        } else if (milestone.type === "extract_financials") {
+          checkpointPayload = { documentOutput, effectiveFin };
+        } else if (milestone.type === "build_financial_model") {
+          checkpointPayload = { modelingOutput };
+        } else if (milestone.type === "peer_benchmark") {
+          checkpointPayload = { marketIntelOutput };
+        } else if (milestone.type === "synthesise") {
+          checkpointPayload = { synthesisOutput, effectiveFin };
+        } else if (milestone.type === "compliance_audit") {
+          checkpointPayload = { complianceOutput, finalAnalystName, finalSebiRegNo };
+        }
+
+        await prisma.subagentRun.update({
+          where: { id: milestoneRunId },
+          data: {
+            status: "completed",
+            latencyMs: stepDurationMs,
+            outputJson: checkpointPayload as Prisma.InputJsonValue,
+          },
+        }).catch(() => {});
 
         trajectoryBus.emitEvent(planId, "milestone_done", {
           milestoneRef: milestone.id,
@@ -677,16 +761,44 @@ export class MasterOrchestrator {
           summary: `Completed milestone ${i + 1}/${milestones.length}: ${milestone.label}`,
         }, milestone.id);
       } catch (err) {
-        const stepDuration = ((Date.now() - milestoneStartTime) / 1000).toFixed(1);
+        const stepDurationMs = Date.now() - milestoneStartTime;
+        const stepDuration = (stepDurationMs / 1000).toFixed(1);
         const errMsg = err instanceof Error ? err.message : String(err);
         console.error(`[MasterOrchestrator] ❌ FAILED Milestone ${i + 1}/${milestones.length} '${milestone.label}' after ${stepDuration}s:`);
         console.error(`[MasterOrchestrator] Exception Details: ${errMsg}\n`);
+
+        await prisma.subagentRun.update({
+          where: { id: milestoneRunId },
+          data: {
+            status: "failed",
+            latencyMs: stepDurationMs,
+            outputJson: { error: errMsg } as Prisma.InputJsonValue,
+          },
+        }).catch(() => {});
 
         trajectoryBus.emitEvent(planId, "error", {
           milestoneRef: milestone.id,
           message: errMsg,
         });
         // Continue with remaining milestones — partial results are better than none
+      }
+
+      // Check if analyst cancelled or paused while this milestone was executing
+      const postMilestoneState = await prisma.researchPlan.findUnique({
+        where: { id: planId },
+        select: { status: true },
+      }).catch(() => null);
+
+      if (postMilestoneState?.status === "cancelled" || postMilestoneState?.status === "paused") {
+        console.log(`[MasterOrchestrator] Halting after milestone ${milestone.id} due to status=${postMilestoneState.status}.`);
+        return {
+          planId,
+          status: postMilestoneState.status,
+          completedMilestones,
+          skippedMilestones,
+          finalReportSections: [],
+          latencyMs: Date.now() - startTime,
+        };
       }
     }
 
@@ -1285,12 +1397,39 @@ export class MasterOrchestrator {
 
     return {
       planId,
-      status: "completed",
+      status: finalStatus === "failed" ? "failed" : "completed",
       completedMilestones,
       skippedMilestones,
       finalReportSections: finalSections,
       latencyMs: Date.now() - startTime,
     };
+    } catch (fatalErr) {
+      const fatalMsg = fatalErr instanceof Error ? fatalErr.message : String(fatalErr);
+      console.error(`[MasterOrchestrator] 💥 Fatal crash executing plan ${planId}:`, fatalErr);
+      await prisma.researchPlan.update({
+        where: { id: planId },
+        data: { status: "failed" },
+      }).catch(() => {});
+      await prisma.subagentRun.updateMany({
+        where: { planId, status: "running" },
+        data: {
+          status: "failed",
+          outputJson: { error: fatalMsg } as Prisma.InputJsonValue,
+        },
+      }).catch(() => {});
+      trajectoryBus.emitEvent(planId, "error", {
+        planId,
+        message: `Agent crashed: ${fatalMsg}`,
+      });
+      return {
+        planId,
+        status: "failed",
+        completedMilestones,
+        skippedMilestones,
+        finalReportSections: [],
+        latencyMs: Date.now() - startTime,
+      };
+    }
   }
 }
 

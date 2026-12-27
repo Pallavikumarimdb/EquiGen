@@ -457,9 +457,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
         const targetItem = initialItem || runningItem || savedItem || (uniqueItems.length > 0 ? uniqueItems[0] : null);
 
         if (targetItem) {
-          const targetMode = targetItem.status === "running" || targetItem.status === "pending"
-            ? "workspace"
-            : (initialReportId ? initialViewMode : "workspace");
+          const targetMode = initialReportId
+            ? initialViewMode
+            : (targetItem.status === "running" || targetItem.status === "pending" ? "agent" : "workspace");
           const cleanTargetId = targetItem.id.replace(/^rep_/, "");
           setActiveReportId(cleanTargetId);
           setActiveSessionId(cleanTargetId);
@@ -625,6 +625,83 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
     } catch (err) {
       console.error("Failed to stop process:", err);
       showToast("Failed to stop agent process", "error");
+    }
+  };
+
+  // Resume (from last checkpoint) or Replay (from start) a stopped, paused, or crashed agent run
+  const handleResumeOrReplay = async (
+    e?: React.MouseEvent,
+    idToRun?: string,
+    mode: "resume" | "restart" = "resume"
+  ) => {
+    if (e) e.stopPropagation();
+    const targetId = idToRun || activeReportId;
+    if (!targetId) return;
+
+    const cleanId = targetId.replace(/^rep_/, "");
+    completedPlanIdsRef.current.delete(cleanId);
+
+    const matchedItem = history.find(
+      (h) => h.id === targetId || h.id.replace(/^rep_/, "") === cleanId
+    );
+
+    setHistory((prev) =>
+      prev.map((h) =>
+        h.id === targetId || h.id.replace(/^rep_/, "") === cleanId
+          ? { ...h, status: "running" }
+          : h
+      )
+    );
+
+    if (matchedItem) {
+      setActiveReportId(cleanId);
+      setActiveSessionId(cleanId);
+      setCompanyName(matchedItem.companyName);
+      const resolved = resolveConsistentTickerAndCompany(
+        matchedItem.reportData?.company?.ticker,
+        matchedItem.companyName
+      );
+      setActiveTicker(resolved.ticker);
+    }
+    setActiveReportStatus("running");
+    setActiveViewMode("agent");
+    syncUrl(cleanId, "agent");
+
+    try {
+      showToast(
+        mode === "resume"
+          ? "Resuming agent from last checkpoint..."
+          : "Replaying agent run from start...",
+        "info"
+      );
+      const res = await fetch("/api/agent/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId: cleanId, mode }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || `Failed to ${mode} agent (HTTP ${res.status})`);
+      }
+
+      showToast(
+        mode === "resume" ? "Agent resumed from checkpoint" : "Agent replaying from start",
+        "success"
+      );
+      fetchHistory(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Failed to ${mode} agent`;
+      console.error(`[Dashboard] handleResumeOrReplay(${mode}) error:`, err);
+      setHistory((prev) =>
+        prev.map((h) =>
+          h.id === targetId || h.id.replace(/^rep_/, "") === cleanId
+            ? { ...h, status: "failed" }
+            : h
+        )
+      );
+      setActiveReportStatus("failed");
+      showToast(msg, "error");
     }
   };
 
@@ -904,13 +981,25 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
           }).catch(() => { });
 
           // Trigger Master Orchestrator background execution
-          fetch("/api/agent/execute", {
+          const execRes = await fetch("/api/agent/execute", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ planId: plan.id }),
-          }).catch((err) => console.warn("[Dashboard] Failed to trigger execution:", err));
+          }).catch((err) => {
+            console.warn("[Dashboard] Failed to trigger execution:", err);
+            return null;
+          });
 
-          showToast(`Autonomous swarm running for ${compName}`, "success");
+          if (execRes && !execRes.ok) {
+            const execErr = await execRes.json().catch(() => ({}));
+            setHistory((prev) =>
+              prev.map((item) => (item.id === plan.id ? { ...item, status: "failed" } : item))
+            );
+            setActiveReportStatus("failed");
+            showToast(execErr.message || `Agent failed to start (HTTP ${execRes.status})`, "error");
+          } else {
+            showToast(`Autonomous swarm running for ${compName}`, "success");
+          }
           fetchHistory(false);
         }
       } else {
@@ -1411,7 +1500,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   }, [activeReportId, syncUrl]);
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-full min-w-0 flex flex-col bg-[#F6F4EE] text-[#1A1917] antialiased font-sans overflow-hidden">
+    <div className={`${process.env.NEXT_PUBLIC_EQUIGEN_RUNTIME === "desktop" ? "h-[calc(100dvh-2rem)]" : "h-[100dvh]"} w-full max-w-full min-w-0 flex flex-col bg-[#F6F4EE] text-[#1A1917] antialiased font-sans overflow-hidden`}>
       {/* ── Top Command Bar ─────────────────────────────────────────────── */}
       <HeaderNav
         activeViewMode={activeViewMode}
@@ -1434,7 +1523,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       />
 
       {/* ── Main Workspace Body ─────────────────────────────────────────── */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Left Collapsible Coverage Universe Sidebar */}
         <CoverageSidebar
           isOpen={isSidebarOpen}
@@ -1444,6 +1533,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
           onSelectReport={handleSelectReport}
           onDeleteReport={handleDeleteReport}
           onStopProcess={handleStopProcess}
+          onResumeProcess={(e, id) => handleResumeOrReplay(e, id, "resume")}
+          onReplayProcess={(e, id) => handleResumeOrReplay(e, id, "restart")}
           historyFilter={historyFilter}
           onFilterChange={setHistoryFilter}
           searchQuery={searchQuery}
@@ -1614,6 +1705,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
               onSwitchToReport={handleSwitchToReport}
               onPlanComplete={handlePlanComplete}
               onStopAgent={() => handleStopProcess(undefined, activeReportId || undefined)}
+              onResumeAgent={() => handleResumeOrReplay(undefined, activeReportId || undefined, "resume")}
+              onReplayAgent={() => handleResumeOrReplay(undefined, activeReportId || undefined, "restart")}
               initialStudioTab={agentStudioTab}
               onDownloadPdf={handleDownloadPdf}
               onDownloadExcel={handleDownloadExcel}

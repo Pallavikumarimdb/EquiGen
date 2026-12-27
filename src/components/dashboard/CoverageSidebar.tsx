@@ -12,6 +12,8 @@ import {
   Settings,
   Square,
   Crown,
+  Play,
+  RotateCcw,
 } from "lucide-react";
 import { DashboardHistoryItem, HistoryFilterType, UserSessionProfile } from "./types";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
@@ -29,6 +31,8 @@ interface CoverageSidebarProps {
   onSelectReport: (item: DashboardHistoryItem) => void;
   onDeleteReport: (e: React.MouseEvent, id: string) => void;
   onStopProcess?: (e: React.MouseEvent, id: string) => void;
+  onResumeProcess?: (e: React.MouseEvent, id: string) => void;
+  onReplayProcess?: (e: React.MouseEvent, id: string) => void;
   historyFilter?: HistoryFilterType;
   onFilterChange?: (filter: HistoryFilterType) => void;
   searchQuery: string;
@@ -45,6 +49,8 @@ export function CoverageSidebar({
   onSelectReport,
   onDeleteReport,
   onStopProcess,
+  onResumeProcess,
+  onReplayProcess,
   historyFilter = "all",
   searchQuery,
   onOpenNewResearch,
@@ -164,7 +170,10 @@ export function CoverageSidebar({
             const targetPrice = item.reportData?.recommendation?.targetPrice;
             const ticker = item.reportData?.company?.ticker;
             const isRunning = item.status === "running" || item.status === "pending";
+            const isPaused = item.status === "paused";
             const isCancelled = item.status === "cancelled";
+            const isFailed = item.status === "failed";
+            const canResumeOrReplay = isPaused || isCancelled || isFailed;
             const isApproved = item.status === "approved" || item.status === "published";
             const stance = getValuationStance(rating, complianceMode, isApproved);
             const tpPrefix = complianceMode === "institutional" && isApproved ? "TP" : "FV";
@@ -244,14 +253,40 @@ export function CoverageSidebar({
                         </button>
                       )}
                     </div>
-                  ) : isCancelled ? (
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-zinc-200 text-zinc-700 border border-zinc-300 shrink-0">
-                      STOPPED
-                    </span>
-                  ) : item.status === "failed" ? (
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-red-100 text-red-800 border border-red-200 shrink-0">
-                      FAILED
-                    </span>
+                  ) : canResumeOrReplay ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span
+                        className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
+                          isFailed
+                            ? "bg-red-100 text-red-800 border-red-200"
+                            : isPaused
+                            ? "bg-amber-100 text-amber-800 border-amber-200"
+                            : "bg-zinc-200 text-zinc-700 border-zinc-300"
+                        }`}
+                      >
+                        {isFailed ? "FAILED" : isPaused ? "PAUSED" : "STOPPED"}
+                      </span>
+                      {onResumeProcess && (
+                        <button
+                          type="button"
+                          onClick={(e) => onResumeProcess(e, item.id)}
+                          title="Resume from last checkpoint"
+                          className="p-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all cursor-pointer"
+                        >
+                          <Play className="w-2.5 h-2.5 fill-emerald-600" />
+                        </button>
+                      )}
+                      {onReplayProcess && (
+                        <button
+                          type="button"
+                          onClick={(e) => onReplayProcess(e, item.id)}
+                          title="Replay from start"
+                          className="p-1 rounded-md bg-white hover:bg-[#EFECE6] text-[#59554A] hover:text-[#1A1917] border border-[#D5D0C3] transition-all cursor-pointer"
+                        >
+                          <RotateCcw className="w-2.5 h-2.5" />
+                        </button>
+                      )}
+                    </div>
                   ) : rating ? (
                     <span
                       title={stance.description}

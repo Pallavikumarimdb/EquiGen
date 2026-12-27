@@ -87,6 +87,20 @@ export async function POST(req: NextRequest) {
       if (planUpdate.count > 0) {
         stoppedSomething = true;
       }
+
+      // Also mark any in-flight SubagentRun rows as cancelled so mid-way history is accurate
+      if (db.subagentRun) {
+        await db.subagentRun.updateMany({
+          where: {
+            planId: { in: [rawId, cleanId] },
+            status: "running",
+          },
+          data: {
+            status: "cancelled",
+            outputJson: { error: "Manually stopped by user." },
+          },
+        }).catch(() => ({ count: 0 }));
+      }
     }
 
     // 3. Update ReportHistory if in draft/running state

@@ -22,6 +22,8 @@ import {
   RotateCw,
   ArrowDown,
   FileSpreadsheet,
+  Play,
+  AlertTriangle,
 } from "lucide-react";
 import { PersonaType } from "../types";
 import { EquityResearchData } from "@/types";
@@ -57,6 +59,8 @@ interface AgentChatViewProps {
   status?: string;
   onPlanComplete?: (planId: string) => void;
   onStopAgent?: () => void;
+  onResumeAgent?: () => void;
+  onReplayAgent?: () => void;
   initialStudioTab?: "split" | "chat" | "excel" | "word" | "pipeline";
   onDownloadPdf?: () => void;
   onDownloadExcel?: () => void;
@@ -82,6 +86,8 @@ export function AgentChatView({
   status,
   onPlanComplete,
   onStopAgent,
+  onResumeAgent,
+  onReplayAgent,
   initialStudioTab = "chat",
   onDownloadPdf: _onDownloadPdf,
   onDownloadExcel: _onDownloadExcel,
@@ -140,12 +146,13 @@ export function AgentChatView({
     status === "running" ||
     status === "pending" ||
     (status === "approved" && !rawReportData?.approvedAt && !reportData?.executiveSummary);
+  const isInterrupted = status === "cancelled" || status === "paused" || status === "failed";
 
   const userToggledStudioRef = useRef(false);
   const prevFirstAgentRunningRef = useRef(isFirstAgentRunning);
 
   const [studioView, setStudioView] = useState<"split" | "chat">(() => {
-    if (isFirstAgentRunning) return "split";
+    if (isFirstAgentRunning || isInterrupted) return "split";
     if (initialStudioTab === "split" || initialStudioTab === "pipeline") return "split";
     return "chat";
   });
@@ -992,6 +999,34 @@ export function AgentChatView({
             </button>
           )}
 
+          {/* Resume / Replay Buttons when Stopped, Paused, or Failed */}
+          {isInterrupted && (onResumeAgent || onReplayAgent) && (
+            <div className="flex items-center gap-1.5">
+              {onResumeAgent && (
+                <button
+                  type="button"
+                  onClick={onResumeAgent}
+                  title="Resume from last completed milestone"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                >
+                  <Play className="w-3 h-3 fill-white" />
+                  <span>Resume</span>
+                </button>
+              )}
+              {onReplayAgent && (
+                <button
+                  type="button"
+                  onClick={onReplayAgent}
+                  title="Replay research run from Step 1"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-[#FAF8F5] hover:bg-[#EFECE6] text-[#1A1917] border border-[#DDD9CE] rounded-lg text-xs font-bold transition-all cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span className="hidden sm:inline">Replay</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Direct Bridge to Dedicated Model Workspace */}
           {onOpenWorkspace && (
             <button
@@ -1114,6 +1149,67 @@ export function AgentChatView({
                         style={{ width: `${Math.round((Math.min(Math.max(liveStepIndex, 1), 6) / 6) * 100)}%` }}
                       />
                     </div>
+                  </div>
+                )}
+
+                {/* Interrupted / Stopped / Crashed Recovery Banner */}
+                {isInterrupted && (
+                  <div
+                    className={`p-3.5 rounded-xl border shadow-2xs space-y-2.5 animate-fadeIn select-none ${
+                      status === "failed"
+                        ? "bg-rose-50/80 border-rose-200"
+                        : "bg-amber-50/80 border-amber-200"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className={`p-1.5 rounded-lg shrink-0 ${
+                            status === "failed"
+                              ? "bg-rose-100 text-rose-700"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          <AlertTriangle className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-[#1A1917]">
+                            {status === "failed"
+                              ? `Agent crashed or failed at Step ${Math.max(liveStepIndex, 1)} of 6`
+                              : status === "paused"
+                              ? `Agent paused at Step ${Math.max(liveStepIndex, 1)} of 6`
+                              : `Agent stopped at Step ${Math.max(liveStepIndex, 1)} of 6`}
+                          </div>
+                          <p className="text-[11px] text-[#59554A] mt-0.5">
+                            Execution history up to this point is preserved in the Trajectory Stream. You can resume from the last completed milestone or replay from Step 1.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    {(onResumeAgent || onReplayAgent) && (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        {onResumeAgent && (
+                          <button
+                            type="button"
+                            onClick={onResumeAgent}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1917] hover:bg-[#2E2B24] text-white rounded-lg text-[11px] font-bold transition-all cursor-pointer shadow-xs"
+                          >
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>Resume from Checkpoint</span>
+                          </button>
+                        )}
+                        {onReplayAgent && (
+                          <button
+                            type="button"
+                            onClick={onReplayAgent}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FAF8F5] text-[#1A1917] border border-[#DDD9CE] rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Replay from Start</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1504,9 +1600,15 @@ export function AgentChatView({
                     <Activity className="w-3.5 h-3.5 text-amber-600" />
                     {isUploadJob ? "Document AI Extraction Pipeline" : "Autonomous Research Milestones"}
                   </span>
-                  <span className="text-emerald-800 font-mono">
+                  <span className={`font-mono ${status === "failed" ? "text-rose-700" : isInterrupted ? "text-amber-800" : "text-emerald-800"}`}>
                     {isFirstAgentRunning
                       ? `Executing (Step ${liveStepIndex}/6)...`
+                      : status === "failed"
+                      ? `Failed at Step ${Math.max(liveStepIndex, 1)}/6`
+                      : status === "paused"
+                      ? `Paused at Step ${Math.max(liveStepIndex, 1)}/6`
+                      : status === "cancelled"
+                      ? `Stopped at Step ${Math.max(liveStepIndex, 1)}/6`
                       : "6/6 Completed"}
                   </span>
                 </div>
@@ -1537,7 +1639,7 @@ export function AgentChatView({
 
               {/* Embedded Live Trajectory Feed */}
               <div className="flex-1 min-h-0 overflow-hidden relative">
-                <TrajectoryFeed planId={cleanPlanId} altPlanId={effectiveJobId} onPlanComplete={onPlanComplete} />
+                <TrajectoryFeed planId={cleanPlanId} altPlanId={effectiveJobId} status={status} onPlanComplete={onPlanComplete} />
               </div>
             </div>
           </div>
