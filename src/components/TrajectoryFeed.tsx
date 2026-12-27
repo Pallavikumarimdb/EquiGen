@@ -147,6 +147,8 @@ export function TrajectoryFeed({ planId, altPlanId, autoScroll = true, onPlanCom
               return [...prev, parsed];
             });
             if (type === "plan_complete") {
+              eventSource.close();
+              setIsConnected(false);
               onPlanCompleteRef.current?.(parsed.planId || cleanPlanId);
             }
           }

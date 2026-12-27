@@ -91,6 +91,7 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   const [activeViewMode, setActiveViewMode] = useState<"report" | "agent" | "screener" | "events" | "workspace">(initialViewMode);
   const userSelectedViewRef = useRef(false);
   const hasHydratedHistoryRef = useRef(false);
+  const completedPlanIdsRef = useRef<Set<string>>(new Set());
   const [agentStudioTab, setAgentStudioTab] = useState<"split" | "chat" | "excel" | "word" | "pipeline">("chat");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isNewResearchOpen, setIsNewResearchOpen] = useState(false);
@@ -352,7 +353,10 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
           // Do not let "approved" or pending DB status downgrade active running state
           const isActivelyRunning = activeReportStatus === "running" || activeReportStatus === "pending";
           const existingIsRunning = existing.status === "running" || existing.status === "pending" || existing.status === "approved" || existing.status === "throttled";
-          if (isActivelyRunning && existingIsRunning) {
+          const alreadyMarkedComplete = completedPlanIdsRef.current.has(cleanExistingId);
+          if (alreadyMarkedComplete && existingIsRunning) {
+            setActiveReportStatus("completed");
+          } else if (isActivelyRunning && existingIsRunning) {
             setActiveReportStatus("running");
           } else {
             setActiveReportStatus(existing.status || "published");
@@ -360,6 +364,8 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
 
           if (existing.reportData && (isRichItem(existing) || !reportData || !isRichItem({ reportData } as DashboardHistoryItem))) {
             setReportData(existing.reportData);
+          } else if (!existing.reportData && existingIsRunning) {
+            setReportData(null);
           }
           if (existing.companyName) {
             setCompanyName(existing.companyName);
@@ -1372,11 +1378,16 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
   };
 
   const handlePlanComplete = (completedJobId?: string) => {
+    const cleanDone = (completedJobId || activeReportId || "").replace(/^rep_/, "");
+    const firstTime = cleanDone ? !completedPlanIdsRef.current.has(cleanDone) : true;
+    if (cleanDone) {
+      completedPlanIdsRef.current.add(cleanDone);
+    }
+
     setActiveReportStatus("completed");
     setHistory((prev) =>
       prev.map((item) => {
         const cleanItem = item.id.replace(/^rep_/, "");
-        const cleanDone = (completedJobId || "").replace(/^rep_/, "");
         if (
           item.id === activeReportId ||
           (cleanDone && (cleanItem === cleanDone || item.id === completedJobId))
@@ -1387,7 +1398,9 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       })
     );
     fetchHistory(false);
-    showToast("Autonomous research completed! Full research note is ready.", "success");
+    if (firstTime) {
+      showToast("Autonomous research completed! Full research note is ready.", "success");
+    }
   };
 
   const handleSwitchToReport = useCallback(() => {

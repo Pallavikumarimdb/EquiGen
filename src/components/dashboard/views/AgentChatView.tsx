@@ -318,6 +318,7 @@ export function AgentChatView({
 
     eventSource.addEventListener("plan_complete", () => {
       setLiveStepIndex(7);
+      eventSource.close();
       onPlanCompleteRef.current?.(effectiveJobId);
     });
 
