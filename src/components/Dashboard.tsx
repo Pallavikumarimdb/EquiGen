@@ -566,29 +566,50 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
     const cleanId = id.replace(/^rep_/, "");
     const repId = `rep_${cleanId}`;
 
-    let remainingAfterDelete: DashboardHistoryItem[] = [];
-    setHistory((prev) => {
-      const filtered = prev.filter((h) => h.id !== id && h.id !== cleanId && h.id !== repId);
-      remainingAfterDelete = filtered;
-      return filtered;
-    });
+    const currentHistory = historyRef.current;
+    const deletedItem = currentHistory.find(
+      (h) => h.id === id || h.id === cleanId || h.id === repId
+    );
+    const remainingAfterDelete = currentHistory.filter(
+      (h) => h.id !== id && h.id !== cleanId && h.id !== repId
+    );
+    const isCurrentActive =
+      activeReportId === id || activeReportId === cleanId || activeReportId === repId;
+
+    setHistory(remainingAfterDelete);
+
+    // Notify WorkspaceView to close any open tab for the deleted company
+    if (typeof window !== "undefined" && deletedItem) {
+      const deletedResolved = resolveConsistentTickerAndCompany(
+        deletedItem.reportData?.company?.ticker,
+        deletedItem.companyName
+      );
+      window.dispatchEvent(
+        new CustomEvent("equigen:close-workspace-company", {
+          detail: { ticker: deletedResolved.ticker, name: deletedItem.companyName },
+        })
+      );
+    }
 
     try {
-      await fetch(`/api/history?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      const isCurrentActive = activeReportId === id || activeReportId === cleanId || activeReportId === repId;
+      const res = await fetch(`/api/history?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) {
+        throw new Error(`Delete failed (HTTP ${res.status})`);
+      }
 
       if (remainingAfterDelete.length === 0) {
-        // All reports deleted from the universe: cleanly reset state and redirect to http://localhost:3000/
+        // All reports deleted from the universe: cleanly reset state and redirect to root
         resetToEmptyState();
       } else if (isCurrentActive) {
-        // Current report was deleted, switch to the next available report in the universe
+        // Current report/agent was deleted: redirect to the next most recent company
         handleSelectReport(remainingAfterDelete[0]);
       }
 
-      showToast("Report deleted from universe", "info");
-      fetchHistory();
+      showToast("Deleted from coverage universe", "info");
+      fetchHistory(false);
     } catch {
       showToast("Failed to delete report", "error");
+      fetchHistory(false);
     }
   };
 

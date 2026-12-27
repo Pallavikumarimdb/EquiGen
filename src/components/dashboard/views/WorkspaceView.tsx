@@ -1319,9 +1319,37 @@ export function WorkspaceView({
       prevInitialTickerRef.current = ticker;
     };
 
+    const handleCloseWorkspaceCompany = (e: Event) => {
+      const detail = (e as CustomEvent<{ ticker?: string; name?: string }>).detail;
+      const targetTicker = detail?.ticker;
+      const targetName = detail?.name?.toLowerCase();
+      if (!targetTicker && !targetName) return;
+
+      if (targetTicker) {
+        closedTickersRef.current.add(targetTicker);
+      }
+
+      setOpenTabs((prev) => {
+        const remaining = prev.filter(
+          (t) =>
+            t.ticker !== targetTicker &&
+            (!targetName || !t.name || t.name.toLowerCase() !== targetName)
+        );
+        setActiveTabTicker((curActive) => {
+          if (curActive === targetTicker || (targetName && prev.find((p) => p.ticker === curActive)?.name?.toLowerCase() === targetName)) {
+            return remaining[0]?.ticker || "";
+          }
+          return curActive;
+        });
+        return remaining;
+      });
+    };
+
     window.addEventListener("equigen:open-workspace-company", handleOpenWorkspaceCompany);
+    window.addEventListener("equigen:close-workspace-company", handleCloseWorkspaceCompany);
     return () => {
       window.removeEventListener("equigen:open-workspace-company", handleOpenWorkspaceCompany);
+      window.removeEventListener("equigen:close-workspace-company", handleCloseWorkspaceCompany);
     };
   }, [coverageTabs]);
 
