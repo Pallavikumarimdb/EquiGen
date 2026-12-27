@@ -103,7 +103,7 @@ export async function GET(req: NextRequest) {
       return [];
     });
 
-    // Auto-mark stale extraction jobs running for > 30 minutes in background (non-blocking)
+    // Auto-mark stale extraction jobs (> 30 min) and stale research plans (> 10 min) as failed
     const staleCutoff = new Date(Date.now() - 30 * 60 * 1000);
     prisma.extractionJob.updateMany({
       where: {
@@ -113,6 +113,17 @@ export async function GET(req: NextRequest) {
       data: {
         status: "failed",
         errorMessage: "Process timed out after exceeding maximum duration.",
+      },
+    }).catch(() => null);
+
+    const stalePlanCutoff = new Date(Date.now() - 10 * 60 * 1000);
+    await prisma.researchPlan.updateMany({
+      where: {
+        status: { in: ["running", "pending", "approved", "throttled"] },
+        createdAt: { lt: stalePlanCutoff },
+      },
+      data: {
+        status: "failed",
       },
     }).catch(() => null);
 

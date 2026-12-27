@@ -182,14 +182,40 @@ export async function GET(req: NextRequest) {
         );
       });
 
-      // Keepalive timer every 15s to prevent cloud proxy timeouts
-      const keepAliveInterval = setInterval(() => {
+      // Keepalive + DB completion check every 6s (recovers across serverless instances or page refreshes)
+      let terminalEmitted = false;
+      const keepAliveInterval = setInterval(async () => {
         try {
           controller.enqueue(encoder.encode(": keepalive\n\n"));
+          if (!terminalEmitted && cleanPrimaryId && !cleanPrimaryId.startsWith("plan_") && !cleanPrimaryId.startsWith("ws_") && !cleanPrimaryId.startsWith("job_")) {
+            const dbPlan = await prisma.researchPlan.findUnique({
+              where: { id: cleanPrimaryId },
+              select: { status: true },
+            }).catch(() => null);
+            if (dbPlan?.status === "completed") {
+              terminalEmitted = true;
+              const ev = {
+                eventType: "plan_complete",
+                timestamp: new Date().toISOString(),
+                planId: cleanPrimaryId,
+                data: { planId: cleanPrimaryId, summary: "Research plan completed." },
+              };
+              controller.enqueue(encoder.encode(`event: plan_complete\ndata: ${JSON.stringify(ev)}\n\n`));
+            } else if (dbPlan?.status === "failed" || dbPlan?.status === "cancelled") {
+              terminalEmitted = true;
+              const ev = {
+                eventType: "error",
+                timestamp: new Date().toISOString(),
+                planId: cleanPrimaryId,
+                data: { message: `Research plan ${dbPlan.status}.` },
+              };
+              controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify(ev)}\n\n`));
+            }
+          }
         } catch {
           clearInterval(keepAliveInterval);
         }
-      }, 15000);
+      }, 6000);
 
       req.signal.addEventListener("abort", () => {
         clearInterval(keepAliveInterval);
