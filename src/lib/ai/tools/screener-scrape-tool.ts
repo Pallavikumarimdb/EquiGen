@@ -120,6 +120,14 @@ export async function fetchScreenerProfile(
     scrapeError: undefined,
   };
 
+  if (process.env.ENABLE_SCREENER_SCRAPE !== "true") {
+    return {
+      ...emptyProfile,
+      scrapeError:
+        "Screener scraper is disabled by default (uses BSE/NSE filings and BYOK feeds). Set ENABLE_SCREENER_SCRAPE=true for local dev opt-in.",
+    };
+  }
+
   const urlsToTry = [
     `https://www.screener.in/company/${upperTicker}/consolidated/`,
     `https://www.screener.in/company/${upperTicker}/`,

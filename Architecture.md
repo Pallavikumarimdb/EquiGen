@@ -116,7 +116,7 @@ flowchart LR
 * **Core Role in Milestone 3**: Directly drives the **Integrated 3-Statement Circular Engine** (`ThreeStatementEngine`) and Excel compiler (`ExcelGenerator`) to produce mathematically guaranteed valuations and 160+ active spreadsheet formulas.
 * **3-Tier Data Architecture**:
   1. **Tier 1 (Audited Filings & Attached PDFs)**: Uses parsed financial statements from `DocumentAgent`.
-  2. **Tier 2 (Live Screener Scraper)**: Scrapes public Screener.in corporate metrics (Sales, Operating Profit, OPM %, Net Profit, EPS) if filing extraction lacks depth.
+  2. **Tier 2 (Opt-In Dev Scraper)**: `screener-scrape-tool.ts` is disabled by default (`ENABLE_SCREENER_SCRAPE=false`); production relies on official BSE/NSE filings, uploaded PDFs, and BYOK licensed data feeds.
   3. **Tier 3 (Explicit Fallback Baseline)**: If real filings and scrapers fail due to network restrictions or new listings, uses conservative baseline financial constants and sets `isDerivedFromRealData: false`.
 * **Quantitative Valuation Engine**:
   - Deterministic 3-statement circularity with zero balance sheet discrepancy ($\Delta = \text{₹0.00}$).
