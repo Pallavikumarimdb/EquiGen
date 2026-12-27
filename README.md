@@ -42,8 +42,11 @@
 ### 1. 🤖 Analyst-in-the-Loop Orchestration Swarm
 * **Single Workflow Run**: Initiates coverage from investment goals (e.g., *"Initiate on Reliance Industries — 5-year DCF, compare margins vs peers, extract Q3 concall guidance."*) with optional Annual Report / DRHP PDF attachments.
 * **Master 6-Milestone DAG**: Sequentially executes `Fetch Documents & Ingest Filings` ➔ `Extract Financials & Forensics` ➔ `Build 3-Statement Model` ➔ `Peer Benchmark` ➔ `Synthesise Living Draft` ➔ `SEBI Compliance Audit`.
-* **Analyst Steering Controls**: Pause, redirect, fine-tune WACC / growth assumptions, or skip milestones mid-flight.
-* **Tenant-Scoped SSE Telemetry**: Real-time event streams refuse connections unless the requester owns the organization tenant.
+* **Durable Checkpointing & Recovery**: Each milestone persists a `SubagentRun` checkpoint in the database. Refreshing the browser mid-run reconnects to the live stream and picks up from the current step; stopped, paused, or crashed runs remain in Coverage Universe history and can be **Resumed from Checkpoint** or **Replayed from Start**.
+* **Analyst Steering Controls**: Stop, pause, resume, replay, or redirect milestones mid-flight.
+* **Tenant-Scoped SSE Telemetry**: Real-time event streams (`/api/agent/stream`) refuse connections unless the requester owns the organization tenant.
+
+> 📐 For a deep dive into the system design, monorepo packages, and durability model, see [Architecture.md](./Architecture.md).
 
 ### 2. 📊 Deterministic 3-Statement Engine & Live-Formula Excel Export
 * **Circular Financial Mechanics**: P&L directly drives Balance Sheet and Cash Flow with zero balance sheet discrepancy ($\Delta = \text{₹0.00}$) asserted across every projection year.
@@ -81,8 +84,8 @@ Commercial brokerages have strict vendor licensing agreements. EquiGen clearly b
 
 1. **Statutory Corporate Filings (Public LODR Mandate)**: Audited results, concalls, and corporate announcements filed under SEBI LODR Regulations 30 & 33 are statutory public documents processed into analytical derivative works under Indian copyright law (*Eastern Book Company v. D.B. Modak*).
 2. **Delayed & Contextual Quotes**: Fallback delayed quote feeds for reference pricing and valuation band context.
-3. **Institutional BYOK (Bring-Your-Own-Key) Gateway**: Brokerages connect their existing enterprise market data licenses directly via an encrypted key vault:
-   - **Supported Enterprise Vendors**: Bloomberg B-PIPE, Refinitiv Eikon / Datastream, BSE Data Direct, NSE Real-Time Feed, Cogencis, Zerodha Kite Connect, TwelveData, Financial Modeling Prep (FMP).
+3. **Pluggable BYOK (Bring-Your-Own-Key) Registry (`src/lib/byok/providers.ts`)**: Organizations and desktop users configure their own LLM and Financial Data Provider credentials via **Settings & API Keys** without code changes:
+   - **Supported Enterprise & Data Providers**: Bloomberg B-PIPE, Refinitiv Eikon / Datastream, BSE Data Direct, NSE Real-Time Feed, Cogencis, Zerodha Kite Connect, TwelveData, Financial Modeling Prep (FMP), and extensible custom provider definitions.
    - **Zero Vendor Lock-in**: All API credentials are encrypted with tenant-specific AES-256-GCM keys.
 
 ---
@@ -105,9 +108,9 @@ EquiGen supports cloud, private BYOK, and completely air-gapped on-premise LLMs:
 ## ⚡ Quick Start & Installation
 
 ### Prerequisites
-* **Node.js 20+** and **pnpm 10+** (`packageManager` is pinned to `pnpm@10.22.0`).
-* **PostgreSQL 15 or 16** running locally or via Docker.
-* **LLM Provider** (Groq, Anthropic, OpenAI, or local Ollama).
+* **Node.js 22+** (`engines.node >= 22.0.0`) and **pnpm 10+** (`packageManager` is pinned to `pnpm@10.22.0`).
+* **PostgreSQL 15 or 16** running locally or via Docker (for web/cloud mode; Desktop mode uses embedded `PGlite`).
+* **LLM Provider** (Groq, OpenRouter, Anthropic, OpenAI, Gemini, or local Ollama).
 
 ```bash
 npm install -g pnpm
@@ -138,6 +141,8 @@ npm install -g pnpm
 
    # ── Database ──────────────────────────────────────────────────────────
    DATABASE_URL="postgresql://postgres:postgres@localhost:5432/equigen_db?sslmode=disable"
+   # Direct unpooled URL for Prisma migrations & backups (optional if not using a pooler)
+   # DIRECT_URL="postgresql://postgres:postgres@localhost:5432/equigen_db?sslmode=disable"
 
    # ── Cryptographic Secrets ─────────────────────────────────────────────
    # HMAC key for session JWTs (at least 32 chars)
@@ -149,8 +154,11 @@ npm install -g pnpm
    # Required for internal worker / headless calls
    INTERNAL_API_SECRET="generate-with-openssl-rand-hex-32"
 
-   # ── App URL ───────────────────────────────────────────────────────────
+   # ── App URL & Desktop Release Links ───────────────────────────────────
    NEXT_PUBLIC_APP_URL="http://localhost:3000"
+   # Optional overrides for landing page desktop installer download URLs
+   # NEXT_PUBLIC_DESKTOP_WIN_URL=""
+   # NEXT_PUBLIC_DESKTOP_MAC_URL=""
    ```
 
 3. **Initialize Database**:
@@ -172,7 +180,8 @@ npm install -g pnpm
 EquiGen also ships as a standalone local desktop application for **Windows** and **macOS** with the exact same workspace UI, an embedded local PostgreSQL engine (`PGlite`), and local `.xlsx` file Create / Open / Save support.
 
 - **Strict BYOK Policy**: Desktop installers contain **zero** `.env` files or pre-configured API keys. Users bring and configure their own LLM keys (Groq, OpenAI, Anthropic, Gemini, OpenRouter, or local Ollama) and optional Financial Dataset keys in **Settings & API Keys**.
-- **Local-First Persistence**: All financial models, research notes, audit trails, and encrypted BYOK credentials stay on the user's machine.
+- **Local-First Persistence & Update Banner**: All financial models, research notes, audit trails, and encrypted BYOK credentials stay on the user's machine in `PGlite`, while an in-app update banner notifies users when a newer GitHub Release is published.
+- **Direct Installer Downloads**: The web landing page serves direct downloads via `/api/download/desktop` (backed by GitHub Releases or `NEXT_PUBLIC_DESKTOP_WIN_URL` / `NEXT_PUBLIC_DESKTOP_MAC_URL`).
 
 ### Run Desktop in Development
 ```bash
@@ -220,6 +229,10 @@ pnpm desktop:start
 | `pnpm audit:secrets` | Scans git-tracked files for committed credentials. |
 | `pnpm audit:deps` | Audits dependencies for security vulnerabilities. |
 | `pnpm exec prisma studio` | Opens Prisma web GUI to inspect database records. |
+| `pnpm db:migrate:status` | Checks Prisma migration status against the database. |
+| `pnpm db:migrate:deploy` | Applies pending Prisma migrations in production/CI. |
+| `pnpm db:backup` | Creates an encrypted logical PostgreSQL backup (`docs/DATABASE_MIGRATIONS_AND_BACKUP.md`). |
+| `pnpm db:restore` | Verifies and restores a logical backup (`--dry-run`, `--mode upsert`, `--mode replace`). |
 
 ---
 
@@ -227,7 +240,7 @@ pnpm desktop:start
 
 | Endpoint Group | Key Routes | Functionality |
 | :--- | :--- | :--- |
-| **Agent Execution** | `/api/agent/plan`, `/api/agent/execute`, `/api/agent/cancel`, `/api/agent/steer`, `/api/agent/stream` | Full-lifecycle DAG execution, cancel-safe kill switch, and analyst steering. |
+| **Agent Execution** | `/api/agent/plan`, `/api/agent/execute`, `/api/agent/cancel`, `/api/agent/steer`, `/api/agent/stream` | Full-lifecycle DAG execution, checkpointed `resume`/`restart`, cancel-safe stop, and SSE telemetry. |
 | **Subagent Workers** | `/api/agent/run-document`, `/api/agent/run-modeling`, `/api/agent/run-market-intel`, `/api/agent/run-synthesis`, `/api/agent/run-compliance` | Milestone-specific subagent worker endpoints. |
 | **Workspace & Models**| `/api/workspace/[ticker]`, `/api/workspace/[ticker]/proposal`, `/api/excel/export`, `/api/excel/import` | Multi-version workspace, cell proposals, and live-formula Excel generation. |
 | **Analyst Sign-Off** | `/api/approve`, `/api/proposals`, `/api/audit`, `/api/report` | Analyst registration number field, audit trail retrieval. RA number is stored for display — not verified with SEBI. |

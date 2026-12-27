@@ -147,6 +147,28 @@ flowchart LR
 * **Mathematical Validation**: Checks that valuation multiples, target prices, and historical margins are internally consistent.
 * **Conflict of Interest**: Audits disclosures for financial interest, compensation, or market-making activity in the target security.
 
+### 7. Durable Checkpointing, Refresh Recovery & Resume / Replay
+* **Immediate Registration & Mid-Way History**: Creating a plan writes `ResearchPlan` to PostgreSQL immediately, and `/api/history` surfaces `running`, `pending`, `approved`, `throttled`, `paused`, `cancelled`, and `failed` runs in Coverage Universe so mid-way runs are never lost.
+* **Per-Milestone Checkpoints (`SubagentRun`)**: Each milestone creates a `SubagentRun` row and updates it on completion (`status: "completed"`, `latencyMs`, `outputJson` checkpoint) or failure (`status: "failed"`, error details).
+* **Refresh Recovery (`/api/agent/stream`)**: On SSE reconnect or page refresh, if the in-memory `TrajectoryBus` buffer is empty (e.g., serverless cold start or restart), `/api/agent/stream` reconstructs past steps from `ResearchPlan` + `SubagentRun` + `SandboxArtifact` rows and polls `SubagentRun` every 4s while the plan is `running`.
+* **Resume & Replay (`/api/agent/execute`)**:
+  - `mode: "resume"`: Restores outputs from completed `SubagentRun.outputJson` checkpoints, skips already-completed milestones, and resumes from the interrupted step.
+  - `mode: "restart"`: Clears prior `SubagentRun` rows and `TrajectoryBus` history for the plan and replays from Step 1.
+
+---
+
+## 🖥️ Desktop Runtime (`desktop/`) & Monorepo Packages (`packages/*`)
+
+* **Standalone Electron + PGlite Desktop App (`desktop/src/main.ts`)**: Bundles the Next.js standalone server (`NEXT_PUBLIC_EQUIGEN_RUNTIME=desktop`) with an embedded local PostgreSQL engine (`@electric-sql/pglite` via `pglite-prisma-adapter`) and automatic GitHub Release update notifications.
+* **Zero-Key Installer Guarantee**: `scripts/prepare-desktop-bundle.mjs` strips all `.env*` files when packaging `desktop/app-bundle` so desktop users bring their own LLM and Financial Data keys in **Settings & API Keys**.
+* **Pluggable BYOK Registry (`src/lib/byok/providers.ts`)**: Unified registry for LLM providers (Groq, OpenRouter, OpenAI, Anthropic, Google Gemini, Ollama) and Financial Data Providers, encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`).
+* **Workspace Monorepo Packages (`packages/*`)**:
+  - `@equigen/model-engine`: Deterministic 3-statement financial model, DCF, sensitivity matrix, and Monte Carlo engine.
+  - `@equigen/evidence-pack`: Exchange filing evidence linking and source-citation verification.
+  - `@equigen/proposal-agent`: Structured cell/report diff proposal engine for analyst-approved edits.
+  - `@equigen/results-pipeline`: Quarterly results extraction, unit normalization, and beat/miss variance reconciliation.
+  - `@equigen/critical-alerts-engine`: Coverage-filtered corporate filing/news alert classifier and multi-sink dispatcher.
+
 ---
 
 ## 🧠 LLM Multi-Provider Architecture & Model Hub

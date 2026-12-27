@@ -433,7 +433,7 @@ function CompanyWorkspace({
     return getWorkspaceChangelog(ticker).length;
   }, [ticker, workbookReloadKey]);
   const companyProfile = useMemo(() => getCompanyProfile(ticker, name), [ticker, name]);
-  const proposalsCount = companyProfile.keyDrivers?.length || 3;
+  const proposalsCount = companyProfile.keyDrivers?.length ?? 0;
   const [activeDocument, setActiveDocument] = useState<{
     id: string;
     name: string;

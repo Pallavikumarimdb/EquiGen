@@ -304,6 +304,13 @@ export function CoverageSidebar({
                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
                       COMPLETED
                     </span>
+                  ) : item.status === "pending_review" || item.status === "under_review" ? (
+                    <span
+                      title="Research complete — valuation not assessed or pending analyst review"
+                      className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
+                    >
+                      NEEDS REVIEW
+                    </span>
                   ) : null}
                 </div>
 

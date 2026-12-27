@@ -23,8 +23,8 @@ EquiGen helps equity research analysts draft faster by:
 
 ## 2. Step 1: Set Up Your Profile (2 Minutes)
 
-1. Navigate to **Dashboard → Settings → Profile**.
-2. Enter your details:
+1. Navigate to **Settings & API Keys** in the sidebar to configure your LLM key (Groq, OpenRouter, Anthropic, OpenAI, Gemini, or local Ollama) and optional Financial Data Provider keys.
+2. Navigate to **Dashboard → Settings → Profile** to enter your analyst details:
    - **Your Name** and work email
    - **Organization Name** (e.g. your firm or desk name)
    - **SEBI RA Registration Number** *(optional — for display on draft notes only; not verified)*
@@ -39,6 +39,8 @@ EquiGen helps equity research analysts draft faster by:
 3. Enter ticker, BSE Scrip Code, NSE Symbol, and ISIN.
    - Example: `TATASTEEL` (BSE: `500470`, NSE: `TATASTEEL`, ISIN: `INE081A01020`)
 4. EquiGen will begin polling BSE/NSE public announcement feeds for filings.
+
+- **Autonomous Agent Recovery**: If you stop, pause, or refresh during an autonomous research run, the run remains in your Coverage Universe history and can be **Resumed from Checkpoint** or **Replayed from Start** directly from the sidebar or Agent view.
 
 > [!NOTE]
 > Filing ingestion depends on public exchange endpoint availability. There may be delays or gaps. Do not rely on this as your sole source of filing alerts.
@@ -94,15 +96,15 @@ If your team uses Claude Desktop, Cursor, or internal Python agents:
   "mcpServers": {
     "equigen": {
       "command": "npx",
-      "args": ["-y", "@equigen/mcp-connector"],
+      "args": ["-y", "mcp-remote", "http://localhost:3000/api/mcp"],
       "env": {
-        "EQUIGEN_API_KEY": "eq_live_your_tenant_key_here",
-        "EQUIGEN_ENDPOINT": "https://app.equigen.in/api/mcp"
+        "EQUIGEN_API_KEY": "eq_your_org_api_key_optional_on_local_desktop"
       }
     }
   }
 }
 ```
+*(Replace `http://localhost:3000/api/mcp` with your hosted EquiGen URL when connecting to a cloud deployment.)*
 
 **Available MCP Tools:**
 - Modeling: `valuation_engine`, `variance_check`

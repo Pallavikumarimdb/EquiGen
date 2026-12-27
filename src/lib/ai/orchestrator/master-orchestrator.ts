@@ -599,7 +599,7 @@ export class MasterOrchestrator {
           const newsDigest = marketOut?.newsDigest;
           const screenerPrimaryProfile = marketOut?.peerProfiles?.[0];
           effectiveFin = ((marketOut?.yahooFinancials as ExtractedFinancials | undefined) ??
-            ((documentOutput as { extractedFinancials?: ExtractedFinancials }).extractedFinancials ?? null)) as (ExtractedFinancials & Record<string, unknown>) | null;
+            ((documentOutput as { extractedFinancials?: ExtractedFinancials } | null)?.extractedFinancials ?? null)) as (ExtractedFinancials & Record<string, unknown>) | null;
 
           // Reconcile authoritative metrics from Screener / primary profile (e.g. ROE, Book Value, Shares, Historical Series)
           if (screenerPrimaryProfile?.isLiveData && effectiveFin) {
