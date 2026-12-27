@@ -519,8 +519,19 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
 
   // Select Report
   const handleSelectReport = (item: DashboardHistoryItem) => {
-    // Retain user's current view mode (Report vs Workspace)
-    const targetMode = activeViewMode === "report" ? "report" : "workspace";
+    // Open Agent view for active/interrupted runs or when already in Agent mode; otherwise retain Report vs Workspace
+    const isAgentLifecycleItem =
+      item.status === "running" ||
+      item.status === "pending" ||
+      item.status === "paused" ||
+      item.status === "cancelled" ||
+      item.status === "failed";
+    const targetMode =
+      isAgentLifecycleItem || activeViewMode === "agent"
+        ? "agent"
+        : activeViewMode === "report"
+        ? "report"
+        : "workspace";
     const cleanId = item.id.replace(/^rep_/, "");
     setActiveReportId(cleanId);
     try {
@@ -645,28 +656,6 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
       (h) => h.id === targetId || h.id.replace(/^rep_/, "") === cleanId
     );
 
-    setHistory((prev) =>
-      prev.map((h) =>
-        h.id === targetId || h.id.replace(/^rep_/, "") === cleanId
-          ? { ...h, status: "running" }
-          : h
-      )
-    );
-
-    if (matchedItem) {
-      setActiveReportId(cleanId);
-      setActiveSessionId(cleanId);
-      setCompanyName(matchedItem.companyName);
-      const resolved = resolveConsistentTickerAndCompany(
-        matchedItem.reportData?.company?.ticker,
-        matchedItem.companyName
-      );
-      setActiveTicker(resolved.ticker);
-    }
-    setActiveReportStatus("running");
-    setActiveViewMode("agent");
-    syncUrl(cleanId, "agent");
-
     try {
       showToast(
         mode === "resume"
@@ -684,6 +673,30 @@ export default function Dashboard({ initialReportId, initialViewMode = "workspac
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.message || `Failed to ${mode} agent (HTTP ${res.status})`);
       }
+
+      // Only transition UI to "running" AFTER /api/agent/execute has updated the DB status
+      // and cleared prior cancel/error state, so TrajectoryFeed doesn't read stale "cancelled" from /api/agent/stream.
+      setHistory((prev) =>
+        prev.map((h) =>
+          h.id === targetId || h.id.replace(/^rep_/, "") === cleanId
+            ? { ...h, status: "running" }
+            : h
+        )
+      );
+
+      if (matchedItem) {
+        setActiveReportId(cleanId);
+        setActiveSessionId(cleanId);
+        setCompanyName(matchedItem.companyName);
+        const resolved = resolveConsistentTickerAndCompany(
+          matchedItem.reportData?.company?.ticker,
+          matchedItem.companyName
+        );
+        setActiveTicker(resolved.ticker);
+      }
+      setActiveReportStatus("running");
+      setActiveViewMode("agent");
+      syncUrl(cleanId, "agent");
 
       showToast(
         mode === "resume" ? "Agent resumed from checkpoint" : "Agent replaying from start",

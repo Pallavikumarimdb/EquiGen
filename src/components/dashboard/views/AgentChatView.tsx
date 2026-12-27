@@ -176,11 +176,11 @@ export function AgentChatView({
     }
 
     if (wasRunning && !userToggledStudioRef.current) {
-      setStudioView("chat");
+      setStudioView(isInterrupted ? "split" : "chat");
     } else if (!userToggledStudioRef.current) {
-      setStudioView(initialStudioTab === "split" || initialStudioTab === "pipeline" ? "split" : "chat");
+      setStudioView(isInterrupted || initialStudioTab === "split" || initialStudioTab === "pipeline" ? "split" : "chat");
     }
-  }, [isFirstAgentRunning, initialStudioTab]);
+  }, [isFirstAgentRunning, isInterrupted, initialStudioTab]);
 
   useEffect(() => {
     if (pendingPrompt && pendingPrompt.trim()) {
@@ -239,10 +239,14 @@ export function AgentChatView({
   useEffect(() => {
     if (status === "completed" || status === "published" || (status === "approved" && !isFirstAgentRunning)) {
       setLiveStepIndex(6);
+    } else if (isInterrupted) {
+      const savedStep = typeof rawReportData?.stepIndex === "number" && rawReportData.stepIndex > 0 ? rawReportData.stepIndex : 1;
+      setLiveStepIndex(savedStep);
     } else if (isFirstAgentRunning) {
-      setLiveStepIndex((prev) => (prev > 0 ? prev : 1));
+      const savedStep = typeof rawReportData?.stepIndex === "number" && rawReportData.stepIndex > 0 ? rawReportData.stepIndex : 1;
+      setLiveStepIndex((prev) => (prev > 0 ? prev : savedStep));
     }
-  }, [status, reportId, isFirstAgentRunning]);
+  }, [status, reportId, isFirstAgentRunning, isInterrupted, rawReportData?.stepIndex]);
 
   // Keyboard shortcut: Escape stops AI generation mid-stream
   useEffect(() => {
@@ -1619,6 +1623,10 @@ export function AgentChatView({
                       className={`p-1.5 border rounded-lg text-[10px] flex items-center justify-between ${
                         m.status === "running"
                           ? "bg-amber-50 border-amber-300 text-amber-900"
+                          : m.status === "failed"
+                          ? "bg-rose-50 border-rose-200 text-rose-900"
+                          : m.status === "cancelled"
+                          ? "bg-zinc-100 border-zinc-300 text-zinc-700"
                           : m.status === "pending"
                           ? "bg-[#FAF8F5] border-[#E5E1D7] text-[#8C877D] opacity-60"
                           : "bg-[#FAF8F5] border-[#E3DFD5] text-[#1A1917]"
@@ -1627,6 +1635,10 @@ export function AgentChatView({
                       <span className="font-semibold text-[#1A1917] truncate mr-1">{m.title}</span>
                       {m.status === "running" ? (
                         <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+                      ) : m.status === "failed" ? (
+                        <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                      ) : m.status === "cancelled" ? (
+                        <Square className="w-2.5 h-2.5 fill-zinc-500 text-zinc-500 shrink-0" />
                       ) : m.status === "pending" ? (
                         <span className="w-1.5 h-1.5 rounded-full bg-[#C5C0B4] shrink-0" />
                       ) : (

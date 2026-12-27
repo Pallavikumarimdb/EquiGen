@@ -78,6 +78,10 @@ export async function POST(req: NextRequest) {
             process.env.OLLAMA_BASE_URL,
         );
       if (!hasOtherKey) {
+        await prisma.researchPlan.update({
+          where: { id: planId },
+          data: { status: "failed" },
+        }).catch(() => {});
         return NextResponse.json(
           {
             code: "MISSING_BYOK_KEY",
@@ -102,6 +106,8 @@ export async function POST(req: NextRequest) {
       await prisma.subagentRun.deleteMany({
         where: { planId, status: { in: ["failed", "cancelled", "running"] } },
       }).catch(() => {});
+      // Clear stale cancel/error events from previous attempt so the resumed stream starts clean
+      trajectoryBus.clearPlanHistory(planId);
       trajectoryBus.emitEvent(planId, "steering_applied", {
         eventType: "resume",
         summary: "Resuming research plan from last completed checkpoint...",
