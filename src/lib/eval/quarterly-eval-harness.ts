@@ -1,5 +1,5 @@
 /**
- * Quarterly Accuracy Evaluation Harness — planv1.md (W3-3)
+ * Quarterly Accuracy Evaluation Harness
  *
  * Scores extracted quarterly results against the 20 ground-truth golden filings.
  * Reports field-level accuracy (Revenue, EBITDA, PAT, EPS, Unit detection)

@@ -122,12 +122,14 @@ function sweepExpiredEntries(now: number) {
 export async function getCachedOrFetchQuote(
   ticker: string,
   preferredExchange: "NSE" | "BSE" | undefined,
-  fetcher: () => Promise<CachedQuote>
+  fetcher: () => Promise<CachedQuote>,
+  cacheNamespace?: string
 ): Promise<CachedQuote> {
   const now = Date.now();
   sweepExpiredEntries(now);
 
-  const key = `${ticker.trim().toUpperCase()}:${preferredExchange || "NSE"}`;
+  const scope = cacheNamespace || "public";
+  const key = `${scope}:${ticker.trim().toUpperCase()}:${preferredExchange || "NSE"}`;
   const cached = quoteMemoryStore.get(key);
 
   // 1. Fresh Cache Hit
@@ -192,8 +194,13 @@ export async function getCachedOrFetchQuote(
 /**
  * Manually invalidates a cached quote (e.g. on explicit user refresh).
  */
-export function invalidateQuoteCache(ticker: string, preferredExchange?: "NSE" | "BSE"): void {
-  const key = `${ticker.trim().toUpperCase()}:${preferredExchange || "NSE"}`;
+export function invalidateQuoteCache(
+  ticker: string,
+  preferredExchange?: "NSE" | "BSE",
+  cacheNamespace?: string
+): void {
+  const scope = cacheNamespace || "public";
+  const key = `${scope}:${ticker.trim().toUpperCase()}:${preferredExchange || "NSE"}`;
   quoteMemoryStore.delete(key);
   inflightPromises.delete(key);
 }

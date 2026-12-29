@@ -1,5 +1,5 @@
 /**
- * Context Compactor Engine (Phase 3 — Agent Intelligence)
+ * Context Compactor Engine
  *
  * Condenses long conversation histories (>10 turns or >8,000 estimated tokens)
  * into high-density summary blocks to prevent Groq 413 (payload too large) / 429 errors.

@@ -1,5 +1,5 @@
 /**
- * Modeling Subagent — Phase 11 & Phase 1 (gap analysis fix) — RELIABILITY FIX
+ * Modeling Subagent
  *
  * Quantitative Subagent that:
  * 1. Takes extracted historical financials (Income Statement, Balance Sheet, Cash Flow)

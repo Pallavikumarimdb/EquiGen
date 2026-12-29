@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
 
 /**
- * GET /api/thesis?ticker=XYZ (Week 8: W8-1, W8-3)
+ * GET /api/thesis?ticker=XYZ
  *
  * Retrieves living thesis claims and historical progression for a covered company.
  */
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
 /**
  * POST /api/thesis
  *
- * Creates a new thesis claim for a company (W8-1).
+ * Creates a new thesis claim for a company.
  */
 export async function POST(req: NextRequest) {
   const guard = await requireTenantSession(req);

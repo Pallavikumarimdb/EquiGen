@@ -1,5 +1,5 @@
 /**
- * SEBI Compliance Tool (Phase 15 & Phase 1 Gap Analysis Fix)
+ * SEBI Compliance Tool (& Gap Analysis Fix)
  *
  * Enforces SEBI (Research Analysts) Regulations, 2014 rules and guidelines:
  * 1. Reg 16 & 19: Conflict of interest, financial interest, 1% shareholding, 12-month compensation.
@@ -33,14 +33,6 @@ export interface SebiAuditResult {
 }
 
 export class SebiComplianceTool {
-  private static MANDATORY_DISCLAIMERS = [
-    "SEBI Registration Number",
-    "Conflict of Interest Disclosure",
-    "Rating Definition & Target Timeframe",
-    "Standard Risk Warning",
-    "Analyst Certification",
-  ];
-
   /**
    * Performs an LLM-powered semantic SEBI compliance audit across report sections.
    * Evaluates exact regulatory requirements of SEBI RA Regulations 2014.

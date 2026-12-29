@@ -1,5 +1,5 @@
 /**
- * Screener Scraping Tool — Phase 12 (plan4.md)
+ * Screener Scraping Tool
  *
  * Scrapes Screener.in company pages to extract 10-year financial metrics,
  * valuation multiples (P/E, EV/EBITDA, P/B), promoter holding trends, and shareholding pattern.

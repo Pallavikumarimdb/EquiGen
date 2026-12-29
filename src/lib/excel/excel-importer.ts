@@ -1,5 +1,5 @@
 /**
- * Excel Round-Trip Importer & Model Driver Diff Validator — planv1.md (Week 10: Task W10-1)
+ * Excel Round-Trip Importer & Model Driver Diff Validator
  *
  * Enables institutional equity research analysts to export an Excel financial model,
  * edit drivers in Excel, and re-import with strict sanity validation, formula preservation,

@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       file.type,
     );
 
-    // Phase 0 document pipeline: per-page persistence + section targeting (PDF only, best-effort)
+    // document pipeline: per-page persistence + section targeting (PDF only, best-effort)
     const isPdf =
       file.name.toLowerCase().endsWith(".pdf") ||
       file.type === "application/pdf";

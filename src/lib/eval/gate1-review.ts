@@ -1,5 +1,5 @@
 /**
- * Gate 1 Review Harness — planv1.md (W4-4)
+ * Gate 1 Review Harness
  *
  * Validates the full results parser and variance pipeline against Gate 1 criteria:
  * - >= 98% field extraction accuracy across all 20 golden quarterly filings.

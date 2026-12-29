@@ -3,6 +3,8 @@ import { fetchNseLiveQuote } from "@/lib/ai/tools/nse-quote-tool";
 import { fetchBseCompanyFinancials } from "@/lib/ai/tools/bse-financial-data-tool";
 import { fetchYahooFinancials } from "@/lib/ai/tools/yahoo-financials-tool";
 import { fetchQuoteWithActiveProvider } from "@/lib/market-data/provider-registry";
+import { requireTenantSession, isTenantFailure } from "@/lib/utils/tenant";
+import { rateLimit } from "@/lib/utils/rate-limit";
 import {
   getCachedOrFetchQuote,
   getMarketTtls,
@@ -134,29 +136,39 @@ export async function GET(req: NextRequest) {
 
     const rawExchange = searchParams.get("exchange") || searchParams.get("preferredExchange");
     const exchange = rawExchange === "BSE" || rawExchange === "NSE" ? rawExchange : undefined;
-    const forceRefresh = searchParams.get("refresh") === "true";
-    const orgId = req.headers.get("x-org-id");
+    const requestedRefresh = searchParams.get("refresh") === "true";
+
+    // Never trust raw x-org-id on this middleware-exempt route: verify session JWT.
+    const sessionRes = await requireTenantSession(req);
+    const orgId = !isTenantFailure(sessionRes) ? sessionRes.orgId : null;
+    const cacheScope = orgId || "public";
 
     const { cacheControlHeader } = getMarketTtls();
 
-    // If explicit refresh requested, invalidate cache entries first
-    if (forceRefresh) {
-      for (const t of tickerList) {
-        invalidateQuoteCache(t, exchange);
+    // Only authenticated sessions may force-invalidate cache, subject to rate limiting.
+    if (requestedRefresh && orgId) {
+      const refreshLimit = rateLimit(`quote-refresh:${orgId}`, 20, 60_000);
+      if (refreshLimit.allowed) {
+        for (const t of tickerList) {
+          invalidateQuoteCache(t, exchange, cacheScope);
+        }
       }
     }
 
     // Single ticker path for 100% backward compatibility
     if (tickerList.length === 1 && !searchParams.get("tickers")) {
       const cleanTicker = tickerList[0];
-      const quote = await getCachedOrFetchQuote(cleanTicker, exchange, () =>
-        resolveLiveQuote(cleanTicker, exchange, orgId)
+      const quote = await getCachedOrFetchQuote(
+        cleanTicker,
+        exchange,
+        () => resolveLiveQuote(cleanTicker, exchange, orgId),
+        cacheScope
       );
 
       return NextResponse.json(quote, {
         status: 200,
         headers: {
-          "Cache-Control": cacheControlHeader,
+          "Cache-Control": orgId ? "private, no-store" : cacheControlHeader,
         },
       });
     }
@@ -164,7 +176,12 @@ export async function GET(req: NextRequest) {
     // Batch tickers path: uses request coalescing and cache for each ticker
     const quoteResults = await Promise.allSettled(
       tickerList.map((t: string) =>
-        getCachedOrFetchQuote(t, exchange, () => resolveLiveQuote(t, exchange, orgId))
+        getCachedOrFetchQuote(
+          t,
+          exchange,
+          () => resolveLiveQuote(t, exchange, orgId),
+          cacheScope
+        )
       )
     );
 
@@ -183,7 +200,7 @@ export async function GET(req: NextRequest) {
       {
         status: 200,
         headers: {
-          "Cache-Control": cacheControlHeader,
+          "Cache-Control": orgId ? "private, no-store" : cacheControlHeader,
         },
       }
     );

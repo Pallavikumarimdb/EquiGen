@@ -1,5 +1,5 @@
 /**
- * Event Poller & Ingestion Service — planv1.md (W2-1, W2-2, W2-5)
+ * Event Poller & Ingestion Service
  *
  * Coordinates continuous event polling from exchange adapters (BSE/NSE),
  * performs entity resolution by ISIN/scrip code, enforces SHA-256 deduplication,
@@ -112,7 +112,7 @@ export class EventPollerService {
       attachmentUrl: raw.attachmentUrl,
     });
 
-    // 3. Deterministic critical event classification (W3-5 rule)
+    // 3. Deterministic critical event classification
     const classification = classifyCriticalEvent(
       raw.headline,
       raw.category,

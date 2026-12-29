@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
 /**
  * POST /api/variance
  *
- * Runs deterministic variance calculation between actual results and the analyst model (W4-2).
+ * Runs deterministic variance calculation between actual results and the analyst model.
  */
 export async function POST(req: NextRequest) {
   const guard = await requireTenantSession(req);

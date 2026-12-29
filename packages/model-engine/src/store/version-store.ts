@@ -1,6 +1,5 @@
 /**
  * Model Branch, Semantic Diff, and Immutable Version Store
- * Specification Reference: planv3.specs.md (FR-6, FR-8, AC-11, AC-12, AC-14)
  */
 
 import crypto from "crypto";

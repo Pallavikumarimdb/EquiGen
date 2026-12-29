@@ -1,6 +1,5 @@
 /**
  * Core Types for Indian Quarterly Results Extraction & Reconciliation
- * Specification Reference: planv3.specs.md (FR-3, FR-4, AC-5, AC-6, AC-7, AC-17)
  */
 
 export type ReportingBasis = "consolidated" | "standalone";

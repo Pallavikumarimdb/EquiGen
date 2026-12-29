@@ -1,5 +1,5 @@
 /**
- * Results Update Note Generator & Concall Intelligence Engine (Week 7: W7-1, W7-2)
+ * Results Update Note Generator & Concall Intelligence Engine
  *
  * Produces structured institutional Results Update Research Notes following quarterly
  * filings, complete with:
@@ -225,7 +225,7 @@ export function extractConcallIntelligence(
 }
 
 /**
- * Generates the complete institutional Results Update Note draft (W7-1).
+ * Generates the complete institutional Results Update Note draft.
  */
 export function generateResultsUpdateNote(input: ResultsUpdateGeneratorInput): ResultsUpdateNoteData {
   const {

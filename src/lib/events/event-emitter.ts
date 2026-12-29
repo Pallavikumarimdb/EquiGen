@@ -1,5 +1,5 @@
 /**
- * Real-Time Market Event Emitter — planv1.md (W3-7)
+ * Real-Time Market Event Emitter
  *
  * In-memory pub/sub event bus dispatching new corporate filings and critical alerts
  * to connected SSE streams. Keeps an in-memory buffer of recent events for instant replay.

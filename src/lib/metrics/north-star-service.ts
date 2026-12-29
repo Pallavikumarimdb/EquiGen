@@ -1,5 +1,5 @@
 /**
- * North-Star Metric & Pilot Performance Service — planv1.md (Weeks 1, 11 & 12: W11-3, W12-2, W12-5)
+ * North-Star Metric & Pilot Performance Service
  *
  * North-Star Metric: Time from exchange filing release to analyst-approved update note.
  * - Week 1 Measured Baseline: 180.0 minutes (Manual workflow)

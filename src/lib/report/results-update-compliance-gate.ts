@@ -1,5 +1,5 @@
 /**
- * Results Update Compliance & Consistency Gate (Week 7: W7-3)
+ * Results Update Compliance & Consistency Gate
  *
  * Enforces zero-tolerance audit checks on Results Update Note drafts before distribution:
  *  1. Numerical Consistency Gate: Verifies that prose claims strictly match the underlying

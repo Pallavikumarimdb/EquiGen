@@ -1,6 +1,5 @@
 /**
  * Excel Model Exporter with Highlighted Changes & Change Log Sheet
- * Specification Reference: planv3.specs.md (FR-9, AC-13)
  */
 
 import ExcelJS from "exceljs";

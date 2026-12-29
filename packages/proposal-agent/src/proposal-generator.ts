@@ -1,6 +1,5 @@
 /**
  * Deterministic Driver Proposal Generator for Indian Equities
- * Specification Reference: planv3.specs.md (FR-2, FR-5, AC-4, AC-8, AC-9)
  */
 
 import { ParsedCell } from "@equigen/model-engine";

@@ -1,5 +1,5 @@
 /**
- * News / Filings Search Tool — Phase 4 Read-only Live Data Tool
+ * News / Filings Search Tool Read-only Live Data Tool
  * Searches recent corporate news updates, exchange filings, earnings announcements, and market catalysts.
  * Structurally read-only: outputs into the conversation stream, never mutating report data.
  */

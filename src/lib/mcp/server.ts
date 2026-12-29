@@ -1,5 +1,5 @@
 /**
- * EquiGen Model Context Protocol (MCP) Server — planv1.md (Week 10: Task W10-2)
+ * EquiGen Model Context Protocol (MCP) Server
  *
  * Exposes institutional research tools to external LLM clients, Claude Desktop,
  * Cursor, and internal agents via the standard MCP JSON-RPC 2.0 protocol:

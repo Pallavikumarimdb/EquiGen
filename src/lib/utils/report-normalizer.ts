@@ -154,7 +154,6 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
 
   const cmp = currentPrice;
 
-  // Task 9 Gating:
   // 1. Conglomerates (e.g. Reliance): Single corporate DCF is NOT assessed as headline. Mandates SOTP.
   // 2. Financials: Generic industrial DCF is NOT assessed.
   // 3. Unknown: Valuation is NOT assessed.
@@ -175,7 +174,7 @@ export function normalizeEquityResearchData(raw: any): EquityResearchData {
     if (modelingData?.modelType === "p_bv_banking" && typeof modelingData?.baseTargetPrice === "number" && modelingData.baseTargetPrice > 0) {
       baseTargetPrice = Math.round(modelingData.baseTargetPrice * 10) / 10;
     } else if (modelingData?.modelType === "dcf") {
-      // Task 9: Generic industrial DCF is strictly invalid and suppressed for lenders/banks
+      // Generic industrial DCF is strictly invalid and suppressed for lenders/banks
       baseTargetPrice = null;
     } else if (cmp && cmp > 0) {
       // Recalibrate bank target price using institutional P/BV multiple on 1Y forward book value (~15-18% upside)

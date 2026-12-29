@@ -1,5 +1,5 @@
 /**
- * Sector News Deep Tool — Phase 12 (plan4.md) — RELIABILITY FIX
+ * Sector News Deep Tool
  *
  * Fetches REAL news from Google News RSS, Economic Times, and MoneyControl
  * for the specific ticker and company being researched.

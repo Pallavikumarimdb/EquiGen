@@ -75,7 +75,7 @@ describe("Results Update Note Suite (Week 7: W7-1 to W7-5)", () => {
   });
 
   describe("W7-3: Compliance & Consistency Gate", () => {
-    it("approves valid note for distribution", () => {
+    it("passes numerical consistency and enforces SEBI registration gate fail-closed", () => {
       const note = generateResultsUpdateNote({
         companyName: "Tata Steel Limited",
         ticker: "TATASTEEL",
@@ -87,10 +87,18 @@ describe("Results Update Note Suite (Week 7: W7-1 to W7-5)", () => {
       });
 
       const audit = auditResultsUpdateDraft(note);
-      expect(audit.status).toBe("APPROVED_FOR_DISTRIBUTION");
       expect(audit.isConsistent).toBe(true);
-      expect(audit.isSebiCompliant).toBe(true);
-      expect(audit.blockingReasons).toHaveLength(0);
+      if (process.env.SEBI_REG_NO && /^INH\d{9}$/.test(process.env.SEBI_REG_NO)) {
+        expect(audit.status).toBe("APPROVED_FOR_DISTRIBUTION");
+        expect(audit.isSebiCompliant).toBe(true);
+        expect(audit.blockingReasons).toHaveLength(0);
+      } else {
+        expect(audit.status).toBe("BLOCKED");
+        expect(audit.isSebiCompliant).toBe(false);
+        expect(audit.sebiViolations.map((v) => v.rule)).toEqual([
+          "SEBI RA Registration Number Validity",
+        ]);
+      }
     });
 
     it("blocks distribution if SEBI registration number is invalid", () => {
@@ -160,9 +168,20 @@ describe("Results Update Note Suite (Week 7: W7-1 to W7-5)", () => {
       expect(suite.passedCount).toBe(5);
       expect(suite.allPassed).toBe(true);
 
+      const hasValidSebiEnv = Boolean(
+        process.env.SEBI_REG_NO && /^INH\d{9}$/.test(process.env.SEBI_REG_NO)
+      );
       for (const res of suite.results) {
         expect(res.isComplete).toBe(true);
-        expect(res.gateVerdict.status).toBe("APPROVED_FOR_DISTRIBUTION");
+        expect(res.gateVerdict.isConsistent).toBe(true);
+        if (hasValidSebiEnv) {
+          expect(res.gateVerdict.status).toBe("APPROVED_FOR_DISTRIBUTION");
+        } else {
+          expect(res.gateVerdict.status).toBe("BLOCKED");
+          expect(res.gateVerdict.sebiViolations.map((v) => v.rule)).toEqual([
+            "SEBI RA Registration Number Validity",
+          ]);
+        }
         expect(res.htmlLength).toBeGreaterThan(1000);
       }
     });

@@ -1,5 +1,5 @@
 /**
- * document-processor.ts — Phase 0 ingestion: parse once, persist per-page, target sections.
+ * document-processor.ts ingestion: parse once, persist per-page, target sections.
  *
  * Runs the fast native-text pass over a PDF, flags scanned/table pages, runs the section
  * detector, and persists Document → DocumentPage → DocumentTable rows so the extraction

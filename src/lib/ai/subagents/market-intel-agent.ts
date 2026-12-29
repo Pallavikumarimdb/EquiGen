@@ -1,5 +1,5 @@
 /**
- * Market Intelligence Subagent — Phase 12 (plan4.md)
+ * Market Intelligence Subagent
  *
  * Autonomous subagent that:
  * 1. Scrapes Screener profiles for peer comparison & historical multiples

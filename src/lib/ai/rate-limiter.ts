@@ -4,7 +4,7 @@
  * Also tracks tokens-per-day (TPD) so the router can switch models before Groq's
  * daily quota is exhausted (each model has its own separate daily quota).
  *
- * v2 (Phase 0): ceilings come from the ModelLimitRegistry (env > live-discovered > configured),
+ * v2: ceilings come from the ModelLimitRegistry (env > live-discovered > configured),
  * and every usage record is mirrored to the shared TokenBudgetStore so multi-instance deploys
  * converge on one budget instead of each process guessing its own. The in-process map stays the
  * fast path for the hot wait loop; store persistence is best-effort and never blocks a call.

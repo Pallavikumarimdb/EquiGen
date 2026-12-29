@@ -1,5 +1,5 @@
 /**
- * Phase 18 Quality Evaluation & Regression Harness
+ * Quality Evaluation & Regression Harness
  * Runs synthetic benchmark runs across multiple Indian equities, evaluating:
  * 1. Master Planner milestone decomposition accuracy.
  * 2. Quantitative Modeling DCF & Monte Carlo mathematical precision.

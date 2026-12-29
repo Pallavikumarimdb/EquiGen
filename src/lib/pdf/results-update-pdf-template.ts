@@ -1,5 +1,5 @@
 /**
- * Results Update PDF Template (Week 7: W7-4)
+ * Results Update PDF Template
  *
  * Generates publication-grade, 2-page institutional HTML for Puppeteer rendering:
  *  - Page 1: Executive Print Summary, Variance Table, Valuation Bridge, Multi-Year Estimates

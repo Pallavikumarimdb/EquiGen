@@ -1,6 +1,5 @@
 /**
  * Spreadsheet Calculation Engine & Formula Dependency Graph (DAG)
- * Specification Reference: planv3.specs.md (FR-1, FR-6, AC-2, AC-10, AC-14)
  */
 
 import {

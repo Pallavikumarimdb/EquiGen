@@ -1,5 +1,5 @@
 /**
- * Entity & Sector Gating Framework (Task 9)
+ * Entity & Sector Gating Framework
  *
  * Classifies securities into institutional categories:
  *  1. Non-Financial Operating Company (standard industrial/consumer operating models)
@@ -155,7 +155,7 @@ export interface ValuationSanityCheckResult {
 }
 
 /**
- * Institutional Valuation Sanity Gate (planv2.md V2-V3)
+ * Institutional Valuation Sanity Gate (V2-V3)
  *
  * If the model-implied target price diverges from current market price by more than 50%,
  * an automated buy/sell rating is prohibited. The output is labeled strictly as

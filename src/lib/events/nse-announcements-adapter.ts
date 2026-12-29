@@ -1,5 +1,5 @@
 /**
- * NSE Corporate Announcements Adapter — planv1.md (Week 9: Task W9-5)
+ * NSE Corporate Announcements Adapter
  *
  * Implements `EventSource` for National Stock Exchange of India (NSE).
  * Normalizes live exchange announcements, builds verifiable PDF links,

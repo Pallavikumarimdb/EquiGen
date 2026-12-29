@@ -1,5 +1,5 @@
 /**
- * Institutional Banking & NBFC Valuation Engine — planv1.md (Week 5: W5-1 to W5-5)
+ * Institutional Banking & NBFC Valuation Engine
  *
  * Implements deterministic commercial banking financial modeling:
  * 1. Balance Sheet: Advances (Loan Book), Deposits, Tangible Net Worth
@@ -8,7 +8,7 @@
  * 4. Valuation Frameworks:
  *    a. Gordon Growth P/BV-RoE Multiple: P/BV = (RoE - g) / (Ke - g)
  *    b. Residual Income Model: Net Worth + PV(Residual Income over 5Y) + PV(Terminal Residual Value)
- * 5. Rule W5-5: Strict suppression of non-banking working capital metrics (DSO, DIO, CCC).
+ * 5. Strict suppression of non-banking working capital metrics (DSO, DIO, CCC).
  */
 
 export interface BankingModelDrivers {

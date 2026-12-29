@@ -3,7 +3,7 @@ import { isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
 import { runWhatIfScenario, type WhatIfInput } from "@/lib/financial-modeling/what-if-engine";
 
 /**
- * POST /api/what-if (Week 6: W6-1)
+ * POST /api/what-if
  *
  * Runs a deterministic what-if re-valuation by applying driver deltas to baseline model
  * parameters using the single valuation engine. Returns baseline vs revised comparison,
