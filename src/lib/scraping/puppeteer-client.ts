@@ -1,5 +1,5 @@
 /**
- * Web Scraping Client — Phase 12 (plan4.md)
+ * Web Scraping Client
  *
  * Politeness-aware HTML fetcher with user-agent rotation, retry logic,
  * and rate-limiting. Records all jobs in `scrape_jobs` table for audit provenance.
@@ -111,8 +111,6 @@ export class WebScraperClient {
 
     assertScrapableUrl(url);
 
-    let _lastError: Error | null = null;
-
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
         // Politeness delay: 500ms jitter
@@ -151,8 +149,8 @@ export class WebScraperClient {
           status: res.status,
           fetchedAt,
         };
-      } catch (err) {
-        _lastError = err instanceof Error ? err : new Error(String(err));
+      } catch {
+        // Retry on transient fetch failure
       }
     }
 

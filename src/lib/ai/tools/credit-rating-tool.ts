@@ -1,5 +1,5 @@
 /**
- * Credit Rating Tool — Phase 12 (plan4.md) — RELIABILITY FIX
+ * Credit Rating Tool
  *
  * Attempts to find real credit rating data for Indian companies from:
  *   1. BSE filings API — credit rating categories from exchange announcements

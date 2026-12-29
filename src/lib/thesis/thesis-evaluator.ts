@@ -1,9 +1,9 @@
 /**
- * Living Thesis Claim Evaluator (Week 8: W8-1, W8-2)
+ * Living Thesis Claim Evaluator
  *
  * Tracks analyst thesis claims across quarterly results cycles:
  *  - Evaluates each claim as "intact", "drifting", or "broken" based on filing actuals.
- *  - Enforces Rule W8-2: "unknown stays not assessed — zero fabricated status".
+ *  - Enforces "unknown stays not assessed — zero fabricated status".
  *  - Cites exact numeric evidence and computes drift margin.
  */
 
@@ -50,7 +50,7 @@ export function evaluateThesisClaim(input: ThesisEvaluationInput): ThesisEvaluat
 
   const now = new Date().toISOString();
 
-  // Fail-closed rule (W8-2): Unknown stays not assessed
+  // Fail-closed rule: Unknown stays not assessed
   if (observed === null || observed === undefined || !Number.isFinite(observed)) {
     return {
       ticker: claim.ticker,

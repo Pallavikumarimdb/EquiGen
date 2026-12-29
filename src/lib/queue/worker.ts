@@ -10,7 +10,7 @@ import type { Prisma } from "@prisma/client";
 const activeJobs = new Set<string>();
 
 /**
- * Phase 0 business rules on extraction completion:
+ * business rules on extraction completion:
  *  - Any FAILED financials chunk → the job is BLOCKED (`blocked_financials`), no report is
  *    created, a reviewer notification fires. A report missing its financial statements must
  *    never silently exist.

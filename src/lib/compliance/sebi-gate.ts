@@ -1,5 +1,5 @@
 /**
- * SEBI (Research Analysts) Regulations, 2014 Verification Gate — planv1.md (Week 7/10)
+ * SEBI (Research Analysts) Regulations, 2014 Verification Gate
  *
  * Implements rule verification for equity research notes and MCP tools:
  * - Reg 19(1): Personal view certification by analyst

@@ -1,5 +1,5 @@
 /**
- * Quarterly Results Structured Extractor & Math Auditor — planv1.md (W3-1, W3-2)
+ * Quarterly Results Structured Extractor & Math Auditor
  *
  * Extracts structured financial metrics from Regulation 33 exchange filings:
  * - Standalone vs. Consolidated detection
@@ -178,7 +178,7 @@ export function extractQuarterlyResults(input: QuarterlyExtractionInput): Extrac
     /(?:net\s+npa\s+(?:ratio|percentage|\%)?|nnpa\s*[\(%]?)[^\d\n\r]*?([\d,]+\.?\d*)/i,
   ], "nnpaPercent", true);
 
-  // 4. Run Deterministic Math Audit (W3-2)
+  // 4. Run Deterministic Math Audit
   const mathErrors: string[] = [];
   const mathWarnings: string[] = [];
 

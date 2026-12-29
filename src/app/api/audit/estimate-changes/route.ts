@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
 
 /**
- * GET /api/audit/estimate-changes?ticker=XYZ (Week 6: W6-4)
+ * GET /api/audit/estimate-changes?ticker=XYZ
  *
  * Retrieves historical estimate changes and approval audit log for an organization.
  */

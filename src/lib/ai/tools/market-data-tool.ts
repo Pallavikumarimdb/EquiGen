@@ -1,5 +1,5 @@
 /**
- * Market Data Tool — Phase 4 Read-only Live Data Tool
+ * Market Data Tool Read-only Live Data Tool
  * Fetches real-time market data, valuation metrics, and 52-week price performance for a given ticker or company name.
  * Structurally read-only: does not modify report_versions or trigger state-machine forks.
  */

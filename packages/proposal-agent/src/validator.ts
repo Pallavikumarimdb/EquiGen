@@ -1,6 +1,5 @@
 /**
  * Proposal Validator for Acceptance Criteria Compliance
- * Specification Reference: planv3.specs.md (AC-4, AC-8, AC-9)
  */
 
 import { ParsedCell } from "@equigen/model-engine";

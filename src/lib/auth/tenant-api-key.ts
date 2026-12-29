@@ -1,5 +1,5 @@
 /**
- * Tenant-Scoped API Keys and Rate Limiter Enforcement — planv1.md (Week 10: Task W10-4)
+ * Tenant-Scoped API Keys and Rate Limiter Enforcement
  *
  * Provides cryptographic authentication, tenant isolation, scope enforcement,
  * and per-key rate limiting for external distribution surfaces and design partner APIs.

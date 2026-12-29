@@ -600,7 +600,7 @@ export class ExcelGenerationService {
     );
 
     // Gross Profit
-    const _rGrossProfit = addFinancialRow(
+    addFinancialRow(
       "Gross Profit",
       modelResult.baseYear.revenue - Math.round(modelResult.baseYear.revenue * (1 - drivers.ebitdaMargin * 0.65)),
       yearCols.slice(1).map((c) => `${c}${rRevenue}-${c}${rCogs}`),
@@ -883,7 +883,7 @@ export class ExcelGenerationService {
     );
 
     // Balance Sheet Check
-    const _rCheck = addFinancialRow(
+    addFinancialRow(
       "Balance Sheet Variance (Assets - Liab)",
       0,
       yearCols.slice(1).map((c) => `${c}${rTotalAssets}-${c}${rTotalLiab}`),

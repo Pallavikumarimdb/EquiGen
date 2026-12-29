@@ -13,7 +13,7 @@
  *   blocked        → document contains (almost) no readable text at all → fail loudly,
  *                    never silently produce a report missing the financial statements
  *
- * The confidence numbers are provisional Phase 0 gates; they are meant to be recalibrated
+ * The confidence numbers are provisional gates; they are meant to be recalibrated
  * from reviewer-correction telemetry after ~30 real documents (see plan).
  */
 

@@ -394,7 +394,7 @@ The orchestrator publishes lifecycle events to an in-memory `TrajectoryEventBus`
 | `plan_complete` | All 6 milestones finished; report persisted to database. |
 | `plan_failed` | Execution aborted due to quota or network failure. |
 
-### Analyst Steering Panel (`src/components/SteeringPanel.tsx`)
+### Analyst Steering Controls (`/api/agent/steer`)
 * **Human-in-the-Loop Interventions**: Certified analysts can pause execution, modify valuation assumptions (e.g. adjust WACC, terminal growth rate), skip milestones, or abort execution.
 * **Real-Time Step Synchronization**: Progress bar tracks execution milestones directly (Step 1 of 6: 17% → Step 6 of 6: 100%).
 

@@ -1,10 +1,10 @@
 /**
- * Document Agent — Phase 10 (plan4.md)
+ * Document Agent
  *
  * Autonomous subagent that:
  * 1. Fetches company filings from BSE + NSE (annual reports, quarterly results, DRHP)
  * 2. Extracts earnings call transcripts with structured management guidance
- * 3. Queues downloaded PDFs into the extraction pipeline (planv3.md ExtractionService)
+ * 3. Queues downloaded PDFs into the extraction pipeline (ExtractionService)
  * 4. Records all fetched documents in ScrapeJob table for audit provenance
  *
  * Called by the Master Planner when a FetchDocumentsMilestone is dispatched.

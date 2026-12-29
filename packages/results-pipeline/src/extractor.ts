@@ -1,6 +1,5 @@
 /**
  * Indian Quarterly Results Filing Extractor & Citation Linker
- * Specification Reference: planv3.specs.md (FR-3, AC-5, AC-6, AC-17)
  */
 
 import {

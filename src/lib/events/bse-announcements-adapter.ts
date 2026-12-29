@@ -1,5 +1,5 @@
 /**
- * BSE Announcements Adapter — planv1.md (W2-1 Data Foundation)
+ * BSE Announcements Adapter
  *
  * Implements `EventSource` for BSE India's corporate announcements API.
  * Normalizes live filings from BSE, builds direct PDF attachment links,

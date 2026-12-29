@@ -1,5 +1,5 @@
 /**
- * Phase 0 table-extraction spike (provisional gates).
+ * table-extraction spike (provisional gates).
  *
  * Generates two fixture PDFs with a KNOWN ground-truth table:
  *   A — clean text-based export (the common case for modern filings)

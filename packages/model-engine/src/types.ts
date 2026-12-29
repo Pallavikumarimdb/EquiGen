@@ -1,6 +1,5 @@
 /**
  * Core Domain Types for EquiGen V3 Model Engine
- * Specification Reference: planv3.specs.md (FR-1, FR-2, FR-5, FR-6, FR-8, FR-9)
  */
 
 export type CellRole = "actual" | "driver" | "formula" | "output" | "label" | "empty";

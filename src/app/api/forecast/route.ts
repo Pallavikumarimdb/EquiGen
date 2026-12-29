@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 /**
  * POST /api/forecast
  *
- * Upserts a quarterly forecast for a ticker (W4-1).
+ * Upserts a quarterly forecast for a ticker.
  */
 export async function POST(req: NextRequest) {
   const guard = await requireTenantSession(req);

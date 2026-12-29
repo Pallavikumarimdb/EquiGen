@@ -1,6 +1,5 @@
 /**
  * Quarterly Results Golden Dataset (20 Filings across 10 Pilot Companies)
- * planv1.md — Task W2-4
  *
  * Ground-truth figures manually compiled from official BSE/NSE Regulation 33
  * quarterly financial results filings (Q1 FY25 and Q2 FY25).

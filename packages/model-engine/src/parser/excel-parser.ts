@@ -1,6 +1,5 @@
 /**
  * Excel Model Parser & Ingestion Engine
- * Specification Reference: planv3.specs.md (FR-1, AC-1, AC-2, AC-3)
  */
 
 import crypto from "crypto";

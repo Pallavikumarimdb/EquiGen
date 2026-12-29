@@ -4,7 +4,7 @@ import { isTenantFailure, requireTenantSession } from "@/lib/utils/tenant";
 import { evaluateThesisClaim } from "@/lib/thesis/thesis-evaluator";
 
 /**
- * POST /api/thesis/assess (Week 8: W8-2)
+ * POST /api/thesis/assess
  *
  * Assesses claims against reported quarterly metrics and records evidence history.
  */

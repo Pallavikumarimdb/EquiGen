@@ -49,12 +49,6 @@ export async function fetchNseFilings(
   const fetchedAt = new Date().toISOString();
   const upperSymbol = symbol.toUpperCase();
 
-  const fromDate = new Date();
-  fromDate.setFullYear(fromDate.getFullYear() - yearsBack);
-  // NSE date format: DD-MM-YYYY
-  const _fmt = (d: Date) =>
-    `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
-
   const filings: NseFiling[] = [];
 
   try {

@@ -1,5 +1,5 @@
 /**
- * Extraction Memory Store (Phase 3 — Agent Intelligence)
+ * Extraction Memory Store
  *
  * Caches successful PDF extraction strategies, table formats, and document hints
  * per company ticker and sector. Helps future extractions recall high-accuracy

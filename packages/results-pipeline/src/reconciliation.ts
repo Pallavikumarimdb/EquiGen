@@ -1,6 +1,5 @@
 /**
  * Deterministic Reconciliation Engine for Indian Equity Models
- * Specification Reference: planv3.specs.md (FR-4, AC-5, AC-7)
  */
 
 import {

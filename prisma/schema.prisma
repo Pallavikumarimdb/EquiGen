@@ -403,7 +403,7 @@ model GoldenExample {
   createdAt       DateTime @default(now())
 }
 
-// ─── plan4.md: Autonomous AI Analyst Models ──────────────────────────────────
+// ─── Autonomous AI Analyst Models ──────────────────────────────────
 
 model ResearchPlan {
   id             String          @id @default(uuid())
@@ -521,7 +521,7 @@ model BillingEvent {
   @@index([orgId])
 }
 
-// ─── planv1.md: Results-Day & Critical Alerts Infrastructure ─────────────────
+// ─── Results-Day & Critical Alerts Infrastructure ─────────────────
 
 /** A company tracked by an organization for results-day monitoring and critical alerts. */
 model CoverageCompany {
@@ -602,9 +602,9 @@ model EventState {
   @@index([coverageCompanyId])
 }
 
-// ─── planv1.md: Actuals vs. Analyst's Model (Week 4 / Gate 1) ────────────────
+// ─── Actuals vs. Analyst's Model ─────────────────────────────────────────
 
-/** Per-quarter forecast from the 3-statement model or analyst input (W4-1). */
+/** Per-quarter forecast from the 3-statement model or analyst input. */
 model QuarterlyForecast {
   id                         String             @id @default(uuid())
   orgId                      String
@@ -630,7 +630,7 @@ model QuarterlyForecast {
   @@index([orgId, ticker])
 }
 
-/** Computed variance between filing actuals and analyst forecast (W4-2). */
+/** Computed variance between filing actuals and analyst forecast. */
 model EarningsVariance {
   id                   String             @id @default(uuid())
   orgId                String
@@ -671,7 +671,7 @@ model EarningsVariance {
   @@index([orgId, ticker, fiscalQuarter])
 }
 
-/** Historical record of approved estimate changes triggered by what-if runs or earnings releases (W6-3). */
+/** Historical record of approved estimate changes triggered by what-if runs or earnings releases. */
 model EstimateChange {
   id                   String       @id @default(uuid())
   orgId                String
@@ -697,7 +697,7 @@ model EstimateChange {
   @@index([orgId, createdAt])
 }
 
-/** Living Thesis Claim tracked across earnings cycles (W8-1). */
+/** Living Thesis Claim tracked across earnings cycles. */
 model ThesisClaim {
   id              String       @id @default(uuid())
   orgId           String
@@ -722,7 +722,7 @@ model ThesisClaim {
   @@index([orgId, ticker])
 }
 
-/** Historical evaluation record for a thesis claim after a quarterly result (W8-2). */
+/** Historical evaluation record for a thesis claim after a quarterly result. */
 model ThesisClaimHistory {
   id              String       @id @default(uuid())
   claimId         String
@@ -736,7 +736,7 @@ model ThesisClaimHistory {
   @@index([claimId])
 }
 
-/** Tenant-scoped API key for programmatic distribution & MCP integration (W10-4). */
+/** Tenant-scoped API key for programmatic distribution & MCP integration. */
 model TenantApiKey {
   id           String       @id @default(uuid())
   orgId        String

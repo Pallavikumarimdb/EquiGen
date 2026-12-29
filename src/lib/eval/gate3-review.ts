@@ -1,5 +1,5 @@
 /**
- * Gate 3 Comprehensive Review & Pilot Certification — planv1.md (Week 12: W12-5)
+ * Gate 3 Comprehensive Review & Pilot Certification
  *
  * Evaluates Gate 3 criteria:
  * 1. North-Star Metric: Time from exchange filing release to approved note (Target: < 30 mins).

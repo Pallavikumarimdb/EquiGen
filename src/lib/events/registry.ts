@@ -1,18 +1,18 @@
 /**
- * Pilot Companies Registry & Entity Resolution — planv1.md (Weeks 1 & 2)
+ * Pilot Companies Registry & Entity Resolution
  *
  * Provides:
  * 1. The official 10-pilot company universe across 2 core sectors (Industrials/Consumer & BFSI).
  * 2. Deterministic entity resolution by ISIN, BSE scrip code, NSE symbol, or company name.
  * 3. Deterministic SHA-256 event deduplication hash generator.
- * 4. Deterministic critical announcement classification rules (Rule W3-5: no LLM hallucination).
+ * 4. Deterministic critical announcement classification rules (no LLM hallucination).
  */
 
 import { createHash } from "node:crypto";
 import type { CriticalCategory, PilotCompany } from "./types";
 
 /**
- * 10 Pilot Companies chosen for the initial wedge (planv1.md W1-2):
+ * 10 Pilot Companies chosen for the initial wedge:
  * - 5 Industrial / Consumer leaders
  * - 5 Banking / Financial Services (BFSI / NBFC) leaders
  */
@@ -219,7 +219,7 @@ export function generateEventHash(input: {
 }
 
 /**
- * Deterministic Critical Event Classifier (W3-5 in planv1.md)
+ * Deterministic Critical Event Classifier
  *
  * Evaluates exchange filing headlines and categories against critical institutional triggers:
  * 1. Leadership exits (CEO, MD, CFO, Key Managerial Personnel)

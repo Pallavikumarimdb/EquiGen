@@ -17,7 +17,7 @@ export interface ApproveEstimateChangeRequest {
 }
 
 /**
- * POST /api/what-if/approve (Week 6: W6-3)
+ * POST /api/what-if/approve
  *
  * Stores an approved estimate change with trigger event, old & new drivers, approver,
  * and timestamp in both the EstimateChange table and AuditLog.
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // 2. Write immutable AuditLog entry (W6-3)
+    // 2. Write immutable AuditLog entry
     await prisma.auditLog.create({
       data: {
         reportId: reportId ?? `ticker_${ticker.toUpperCase()}`,

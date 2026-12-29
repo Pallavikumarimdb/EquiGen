@@ -1,6 +1,5 @@
 /**
  * Core Domain Types for EquiGen V3 Proposal Agent
- * Specification Reference: planv3.specs.md (FR-2, FR-5, AC-4, AC-8, AC-9)
  */
 
 import { SourceCitation } from "@equigen/model-engine";

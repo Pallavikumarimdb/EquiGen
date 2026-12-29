@@ -1,6 +1,5 @@
 /**
  * Core Domain Types for EquiGen V3 Evidence Pack & Compliance Audit
- * Specification Reference: planv3.specs.md (FR-9, FR-10, AC-15, AC-16)
  */
 
 import { SourceCitation } from "@equigen/model-engine";

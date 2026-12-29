@@ -1,5 +1,5 @@
 /**
- * Automated Compliance & SEBI Rule Checking Subagent (Phase 15)
+ * Automated Compliance & SEBI Rule Checking Subagent
  * Audits synthesized research report drafts against SEBI (Research Analysts) Regulations, 2014,
  * enforces mandatory disclaimers, appends statutory disclosures, and computes a Compliance Score.
  */

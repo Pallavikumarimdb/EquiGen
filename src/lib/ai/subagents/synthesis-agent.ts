@@ -1,5 +1,5 @@
 /**
- * Synthesis & Report Generation Subagent (Phase 14)
+ * Synthesis & Report Generation Subagent
  * Assembles multi-source intelligence from Document Agent, Modeling Agent,
  * and Market Intel Agent into publication-grade report sections.
  *

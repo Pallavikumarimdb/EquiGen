@@ -8,7 +8,7 @@ import {
 /**
  * GET /api/events/stream
  *
- * Real-time Server-Sent Events (SSE) stream for corporate filings and critical alerts (W3-7).
+ * Real-time Server-Sent Events (SSE) stream for corporate filings and critical alerts.
  * Connects research desktops directly to incoming exchange announcements within ~3 minutes.
  * Supports:
  * - `Last-Event-ID` header or `?sinceTime=` for replay on client reconnection.

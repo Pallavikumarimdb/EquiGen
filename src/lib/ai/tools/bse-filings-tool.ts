@@ -1,5 +1,5 @@
 /**
- * BSE Filings Tool — Phase 10 (plan4.md)
+ * BSE Filings Tool
  *
  * Queries BSE India's public corporate filing APIs to discover
  * annual reports, quarterly results, and exchange announcements.

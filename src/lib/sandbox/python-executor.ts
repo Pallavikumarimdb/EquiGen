@@ -1,5 +1,5 @@
 /**
- * Python Executor & Financial Engine Sandbox — Phase 11 (plan4.md)
+ * Python Executor & Financial Engine Sandbox
  *
  * Provides safe, deterministic execution of financial models (DCF, 3-statement,
  * Monte Carlo, Sensitivity Matrix) with dual execution paths:

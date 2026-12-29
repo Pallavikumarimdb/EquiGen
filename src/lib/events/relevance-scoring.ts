@@ -1,7 +1,7 @@
 /**
- * Stage 1 Deterministic Event Relevance Scoring & Lane Routing (Week 9: W9-1)
+ * Stage 1 Deterministic Event Relevance Scoring & Lane Routing
  *
- * Implements deterministic relevance scoring (Rule W9-1: zero LLM) to separate
+ * Implements deterministic relevance scoring (zero LLM) to separate
  * market announcements into:
  *  - Priority Lane (Score >= 70): Immediate pop-ups, SSE push, Critical Alert banner.
  *  - Digest Lane (Score < 70): Grouped digest, quiet timeline feed.

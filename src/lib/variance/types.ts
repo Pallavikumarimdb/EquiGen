@@ -1,5 +1,5 @@
 /**
- * Variance Types & Interfaces — planv1.md (W4-1, W4-2)
+ * Variance Types & Interfaces
  *
  * Defines contracts for calculating, persisting, and visualizing
  * actual earnings vs. the analyst's 3-statement model estimates.

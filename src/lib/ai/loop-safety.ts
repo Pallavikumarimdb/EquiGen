@@ -1,5 +1,5 @@
 /**
- * Loop Safety Guard & Repetition Detector (Phase 3 — Agent Intelligence)
+ * Loop Safety Guard & Repetition Detector
  *
  * Prevents autonomous agent loops from hanging, repeating identical tool calls,
  * or burning API token quotas uncontrollably.

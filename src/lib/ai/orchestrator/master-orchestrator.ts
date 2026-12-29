@@ -1,5 +1,5 @@
 /**
- * Master Orchestrator & LangGraph State Machine Engine (Phase 16)
+ * Master Orchestrator & LangGraph State Machine Engine
  * Coordinates the full end-to-end execution of a ResearchPlan milestone-by-milestone:
  * Document Agent -> Modeling Agent -> Market Intel Agent -> Synthesis Agent -> Compliance Agent.
  * Listens to analyst steering state (Pause, Resume, Redirect, Skip, Cancel) in real-time

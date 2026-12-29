@@ -1,5 +1,5 @@
 /**
- * plan4.md — Autonomous AI Equity Research Analyst
+ * Autonomous AI Equity Research Analyst
  * TypeScript types for the Master Planner, Subagent Swarm, and Execution Environment.
  */
 
@@ -264,7 +264,7 @@ export interface TrajectoryEvent {
   data: Record<string, unknown>;
 }
 
-// ─── Compliance Report (Phase 15) ─────────────────────────────────────────────
+// ─── Compliance Report ─────────────────────────────────────────────
 
 export type ComplianceCheckSeverity = "critical" | "warning" | "info";
 
@@ -286,7 +286,7 @@ export interface ComplianceReport {
   criticalFailures: string[];
 }
 
-// ─── DCF / Modeling Output (Phase 11) ─────────────────────────────────────────
+// ─── DCF / Modeling Output ─────────────────────────────────────────
 
 export interface SensitivityMatrix {
   rowLabel: string;   // e.g. "WACC"

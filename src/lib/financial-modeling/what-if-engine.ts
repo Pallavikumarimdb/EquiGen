@@ -1,5 +1,5 @@
 /**
- * What-If Rerun & Driver Sensitivity Engine (Week 6: W6-1)
+ * What-If Rerun & Driver Sensitivity Engine
  *
  * Implements deterministic what-if scenario re-evaluations by applying driver deltas
  * to baseline financial model parameters and routing to the single valuation engine

@@ -1,5 +1,5 @@
 /**
- * EquiGen Design-Partner API Specification (OpenAPI 3.1.0) — planv1.md (Week 10: Task W10-3)
+ * EquiGen Design-Partner API Specification (OpenAPI 3.1.0)
  *
  * Institutional API specification for design partners, quantitative desks,
  * and AI copilot integrations across Indian equity research workflows.

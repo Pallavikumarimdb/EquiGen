@@ -1,6 +1,5 @@
 /**
  * Institutional Evidence Pack Generator
- * Specification Reference: planv3.specs.md (FR-9, AC-16)
  */
 
 import crypto from "crypto";

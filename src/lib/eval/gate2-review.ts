@@ -1,5 +1,5 @@
 /**
- * Gate 2 Comprehensive Review Harness — planv1.md (Week 8: Task W8-4)
+ * Gate 2 Comprehensive Review Harness
  *
  * Runs 10 real quarterly filings across all 10 pilot companies through the complete
  * results-day pipeline:
@@ -10,7 +10,7 @@
  *  5. Results Update Note Synthesis & SEBI RA 2014 Compliance Gate
  *  6. Living Thesis Ledger Evaluation (Intact / Drifting / Broken)
  *
- * Passing Criteria (W8-4):
+ * Passing Criteria:
  *  - 10/10 filings successfully evaluated.
  *  - 0 unflagged numeric errors.
  *  - 100% distribution gate approval.

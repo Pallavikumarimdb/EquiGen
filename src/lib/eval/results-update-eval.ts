@@ -1,5 +1,5 @@
 /**
- * Results Update End-to-End Evaluation Harness (Week 7: W7-5)
+ * Results Update End-to-End Evaluation Harness
  *
  * Runs end-to-end generation and validation across 5 historical results:
  *  1. TATASTEEL Q2 FY25
@@ -8,7 +8,7 @@
  *  4. TITAN Q2 FY25
  *  5. RELIANCE Q2 FY25
  *
- * Acceptance Criteria (W7-5):
+ * Acceptance Criteria:
  *  - Each run produces a complete draft with 100% field completeness.
  *  - Zero unflagged numeric discrepancies between variance table and prose narrative.
  *  - Concall guidance and commitments extracted with verifiable citations.

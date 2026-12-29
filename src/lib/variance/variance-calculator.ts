@@ -1,5 +1,5 @@
 /**
- * Deterministic Variance Calculator & Arithmetic Auditor — planv1.md (W4-2)
+ * Deterministic Variance Calculator & Arithmetic Auditor
  *
  * Computes beat / miss / in-line verdicts between actual earnings results
  * and the analyst's own 3-statement model estimates.

@@ -12,7 +12,7 @@
  * against Indian number formats). Below the provisional quality gate a table is marked
  * `degraded` and flows into the reviewer business rules — never silently dropped.
  *
- * IMPORTANT: the 95%/85% accuracy gates are PROVISIONAL — set from the Phase 0 spike (3 fixture
+ * IMPORTANT: the 95%/85% accuracy gates are PROVISIONAL — set from the spike (3 fixture
  * pages) and meant to be recalibrated from reviewer-correction telemetry after ~30 real docs.
  */
 
@@ -41,7 +41,7 @@ export interface TableExtractionResult {
 }
 
 /**
- * Provisional quality gates from the Phase 0 spike — recalibrate after 30+ real documents
+ * Provisional quality gates from the spike — recalibrate after 30+ real documents
  * using reviewer-correction telemetry (per-detectedBy correction rates).
  */
 export const QUALITY_GATES: Record<TableDetectionSource, number> = {

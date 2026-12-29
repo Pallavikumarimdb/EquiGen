@@ -1,5 +1,5 @@
 /**
- * Event Types & Interfaces — planv1.md (Week 2 Data Foundation & Critical Alerts)
+ * Event Types & Interfaces
  *
  * Defines the core contracts for corporate event ingestion, deterministic
  * critical event categorization, and multi-tenant coverage monitoring.

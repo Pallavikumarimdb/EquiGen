@@ -21,7 +21,7 @@ export const VALID_STATUS_TRANSITIONS: Record<ReportStatus, ReportStatus[]> = {
 };
 
 /**
- * Business rule for degraded reports (Phase 0):
+ * Business rule for degraded reports:
  *  - dataQuality 'degraded'  → publish/approve requires the reviewer's explicit
  *    acknowledgement (`metadata.qualityAck === true`), e.g. the SEBI sign-off modal checkbox.
  *  - 'blocked_financials' never becomes a ReportHistory row at all — the job itself fails.
